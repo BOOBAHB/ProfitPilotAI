@@ -10,6 +10,12 @@ import { fromZodError } from "zod-validation-error";
 // Store active WebSocket connections
 const wsClients = new Set<WebSocket>();
 
+// Track if real data streaming is active
+let realDataStreamActive = false;
+let lastSuccessfulPriceFetch: Date | null = null;
+let simulatedDataInterval: NodeJS.Timeout | null = null;
+let simulatedPatternInterval: NodeJS.Timeout | null = null;
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -94,7 +100,8 @@ export async function registerRoutes(
 
       await storage.updateMt5AccountConnection(mt5Account.id, true, metaApiAccountId);
 
-      // Start streaming market data
+      // Start streaming market data and stop simulated stream
+      stopSimulatedDataStream();
       startMarketDataStream(metaApiAccountId, mt5Account.id);
 
       res.json({ 
@@ -249,6 +256,23 @@ export async function registerRoutes(
         });
       }
 
+      // SAFETY: Only allow trades when real data stream is active
+      if (!realDataStreamActive) {
+        return res.status(400).json({ 
+          error: "Cannot execute trade: Live data stream not active. Please connect your MT5 account.",
+          notConnected: true
+        });
+      }
+
+      // SAFETY: Verify we've received recent live data (within last 30 seconds)
+      const maxDataAge = 30000; // 30 seconds
+      if (!lastSuccessfulPriceFetch || (Date.now() - lastSuccessfulPriceFetch.getTime()) > maxDataAge) {
+        return res.status(400).json({ 
+          error: "Cannot execute trade: No recent live price data. Please wait for connection to stabilize.",
+          staleData: true
+        });
+      }
+
       const { mt5AccountId, symbol, type, volume, stopLoss, takeProfit } = req.body;
 
       if (!mt5AccountId || !symbol || !type || !volume) {
@@ -369,6 +393,19 @@ export async function registerRoutes(
     }
   });
 
+  // Stop simulated data stream
+  function stopSimulatedDataStream() {
+    if (simulatedDataInterval) {
+      clearInterval(simulatedDataInterval);
+      simulatedDataInterval = null;
+    }
+    if (simulatedPatternInterval) {
+      clearInterval(simulatedPatternInterval);
+      simulatedPatternInterval = null;
+    }
+    console.log('Stopped simulated data stream');
+  }
+
   // Market data streaming function using polling (REST API approach)
   async function startMarketDataStream(metaApiAccountId: string, mt5AccountId: string) {
     if (!hasMetaApiToken()) {
@@ -376,12 +413,16 @@ export async function registerRoutes(
       return;
     }
 
+    // Mark real data stream as active
+    realDataStreamActive = true;
+
     try {
       const metaApi = getMetaApiService();
       const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
 
       // Poll for prices every 2 seconds
       const pollPrices = async () => {
+        let successCount = 0;
         for (const symbol of symbols) {
           try {
             const price = await metaApi.getSymbolPrice(metaApiAccountId, symbol);
@@ -394,9 +435,16 @@ export async function registerRoutes(
               ask: price.ask,
               time: new Date().toISOString()
             });
+            successCount++;
           } catch (error) {
-            // Silently fail for individual symbols
+            // Log error for debugging
+            console.error(`Failed to fetch price for ${symbol}:`, error);
           }
+        }
+        
+        // Track successful price fetches
+        if (successCount > 0) {
+          lastSuccessfulPriceFetch = new Date();
         }
       };
 
@@ -490,6 +538,12 @@ export async function registerRoutes(
 
   // Start simulated data stream for demo mode when no MT5 connected
   function startSimulatedDataStream() {
+    // Don't start if real data is already streaming
+    if (realDataStreamActive) {
+      console.log('Real data stream active, skipping simulated stream');
+      return;
+    }
+
     const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
     const basePrices: Record<string, number> = {
       'EURUSD': 1.0850,
@@ -499,8 +553,10 @@ export async function registerRoutes(
     };
 
     const simulatePrices = () => {
+      // Skip if real data streaming became active
+      if (realDataStreamActive) return;
+      
       for (const symbol of symbols) {
-        const basePrice = basePrices[symbol];
         const spread = symbol === 'XAUUSD' ? 0.50 : 0.0002;
         const volatility = symbol === 'XAUUSD' ? 2.0 : 0.0010;
         
@@ -522,6 +578,9 @@ export async function registerRoutes(
 
     // Simulate pattern detection more frequently for demo purposes
     const simulatePatterns = () => {
+      // Skip if real data streaming became active
+      if (realDataStreamActive) return;
+
       const patterns = [
         { name: 'Bullish Engulfing', type: 'BULLISH' as const, confidence: 98.5 },
         { name: 'Hammer', type: 'BULLISH' as const, confidence: 97.2 },
@@ -558,14 +617,33 @@ export async function registerRoutes(
     };
 
     // Price updates every second, pattern detection every 2 seconds
-    setInterval(simulatePrices, 1000);
-    setInterval(simulatePatterns, 2000);
+    simulatedDataInterval = setInterval(simulatePrices, 1000);
+    simulatedPatternInterval = setInterval(simulatePatterns, 2000);
     
     console.log('Started simulated data stream for demo mode');
   }
 
-  // Start simulated data stream by default (will be replaced when MT5 connects)
-  startSimulatedDataStream();
+  // Check for any existing connected accounts and start real streaming
+  async function checkExistingConnections() {
+    try {
+      const accounts = await storage.getMt5AccountsByUserId('default-user');
+      const connectedAccount = accounts.find((a) => a.isConnected && a.metaApiAccountId);
+      
+      if (connectedAccount && connectedAccount.metaApiAccountId) {
+        console.log(`Found existing connected account: ${connectedAccount.metaApiAccountId}`);
+        await startMarketDataStream(connectedAccount.metaApiAccountId, connectedAccount.id);
+      } else {
+        // No connected account, start simulated stream
+        startSimulatedDataStream();
+      }
+    } catch (error) {
+      console.log('No existing connections found, starting simulated stream');
+      startSimulatedDataStream();
+    }
+  }
+
+  // Check for existing connections on startup
+  checkExistingConnections();
 
   return httpServer;
 }

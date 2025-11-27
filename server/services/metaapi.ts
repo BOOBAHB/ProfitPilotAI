@@ -61,7 +61,8 @@ export interface CandleData {
 }
 
 export interface MetaApiAccount {
-  id: string;
+  id?: string;
+  _id?: string; // MetaAPI sometimes uses _id instead of id
   name: string;
   type: string;
   login: string;
@@ -69,6 +70,11 @@ export interface MetaApiAccount {
   platform: string;
   state: string;
   connectionStatus: string;
+}
+
+// Helper to get the account ID regardless of which property it's in
+function getAccountId(account: MetaApiAccount): string {
+  return account.id || account._id || '';
 }
 
 export class MetaApiService {
@@ -199,18 +205,23 @@ export class MetaApiService {
         account = await this.createAccount(`MT5-${login}`, login, password, server, platform);
       }
 
+      const metaApiAccountId = getAccountId(account);
+      
       // Deploy the account if not already deployed
       if (account.state !== 'DEPLOYED') {
-        console.log(`Deploying account ${account.id}...`);
-        await this.deployAccount(account.id);
+        console.log(`Deploying account ${metaApiAccountId}...`);
+        await this.deployAccount(metaApiAccountId);
         
         // Wait for deployment to complete
         console.log('Waiting for account to connect...');
-        account = await this.waitAccountDeployed(account.id);
+        account = await this.waitAccountDeployed(metaApiAccountId);
       }
 
+      const finalAccountId = getAccountId(account);
+      console.log(`MetaAPI account connected with ID: ${finalAccountId}`);
+
       return {
-        metaApiAccountId: account.id,
+        metaApiAccountId: finalAccountId,
         account
       };
     } catch (error: any) {

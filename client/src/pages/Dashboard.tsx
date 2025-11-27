@@ -1,16 +1,55 @@
+import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { TradingChart } from "@/components/dashboard/TradingChart";
 import { TradePanel } from "@/components/dashboard/TradePanel";
-import { ActiveTrades } from "@/components/dashboard/ActiveTrades";
 import { SignalScanner } from "@/components/dashboard/SignalScanner";
-import { AIPerformance } from "@/components/dashboard/AIPerformance";
 import { MetaTraderConnect } from "@/components/dashboard/MetaTraderConnect";
 import { PatternRecognition } from "@/components/dashboard/PatternRecognition";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { AccountPanel } from "@/components/dashboard/AccountPanel";
+import { PositionsPanel } from "@/components/dashboard/PositionsPanel";
+import { AutoTrader } from "@/components/dashboard/AutoTrader";
 import { Button } from "@/components/ui/button";
-import { Bell, Menu, Settings, Cpu } from "lucide-react";
-import aiBg from "@assets/generated_images/futuristic_glowing_ai_neural_network_node.png";
+import { Bell, Settings, Cpu, Wifi, WifiOff } from "lucide-react";
+import { mt5Api } from "@/lib/api";
 
 export default function Dashboard() {
+  const [connectedAccount, setConnectedAccount] = useState<{
+    metaApiAccountId: string;
+    mt5AccountId: string;
+  } | null>(null);
+
+  // Check for connected accounts
+  const { data: accounts } = useQuery({
+    queryKey: ['mt5-accounts'],
+    queryFn: () => mt5Api.getAccounts('default-user'),
+    refetchInterval: 10000,
+  });
+
+  // Get live account info for balance
+  const { data: accountInfo } = useQuery({
+    queryKey: ['live-account-info', connectedAccount?.metaApiAccountId],
+    queryFn: () => connectedAccount?.metaApiAccountId 
+      ? mt5Api.getLiveAccountInfo(connectedAccount.metaApiAccountId) 
+      : null,
+    enabled: !!connectedAccount?.metaApiAccountId,
+    refetchInterval: 2000,
+  });
+
+  // Set connected account when accounts are loaded
+  useEffect(() => {
+    if (accounts && accounts.length > 0) {
+      const connected = accounts.find((a: any) => a.isConnected && a.metaApiAccountId);
+      if (connected) {
+        setConnectedAccount({
+          metaApiAccountId: connected.metaApiAccountId,
+          mt5AccountId: connected.id,
+        });
+      }
+    }
+  }, [accounts]);
+
+  const isConnected = !!connectedAccount?.metaApiAccountId;
+
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col overflow-hidden">
       {/* Top Navigation */}
@@ -28,6 +67,26 @@ export default function Dashboard() {
         </div>
 
         <div className="flex items-center gap-4">
+          {/* Connection Status */}
+          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${
+            isConnected 
+              ? 'bg-primary/20 text-primary border border-primary/30' 
+              : 'bg-yellow-500/20 text-yellow-500 border border-yellow-500/30'
+          }`}>
+            {isConnected ? (
+              <>
+                <Wifi className="h-3 w-3" />
+                <span>LIVE</span>
+                {accountInfo?.broker && <span className="opacity-70">• {accountInfo.broker}</span>}
+              </>
+            ) : (
+              <>
+                <WifiOff className="h-3 w-3" />
+                <span>DISCONNECTED</span>
+              </>
+            )}
+          </div>
+
           <MetaTraderConnect />
           
           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-white">
@@ -36,57 +95,38 @@ export default function Dashboard() {
           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-white">
             <Settings className="h-5 w-5" />
           </Button>
-          <div className="h-8 w-px bg-white/10 mx-2" />
-          <div className="flex items-center gap-3">
-            <div className="text-right hidden md:block">
-              <div className="text-sm font-bold text-white">Alex Trader</div>
-              <div className="text-xs text-primary">Pro License Active</div>
-            </div>
-            <Avatar className="h-9 w-9 border border-white/10">
-              <AvatarImage src="https://github.com/shadcn.png" />
-              <AvatarFallback>AT</AvatarFallback>
-            </Avatar>
-          </div>
         </div>
       </header>
 
-      <main className="flex-1 p-4 md:p-6 grid grid-cols-12 gap-6 overflow-hidden">
-        {/* Left Column - Scanner & AI Stats */}
-        <div className="col-span-12 md:col-span-3 flex flex-col gap-6 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
-          <div className="relative rounded-xl overflow-hidden border border-accent/30 shadow-[0_0_30px_hsl(var(--accent)/0.2)] shrink-0">
-            <div className="absolute inset-0 bg-accent/10 z-0"></div>
-            <img src={aiBg} alt="AI Core" className="w-full h-48 object-cover opacity-60 mix-blend-screen" />
-            <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black to-transparent z-10">
-              <div className="text-xs font-mono text-accent mb-1">SYSTEM STATUS</div>
-              <div className="text-lg font-bold text-white flex items-center gap-2">
-                <div className="h-2 w-2 rounded-full bg-primary animate-pulse-fast" />
-                ONLINE • OPTIMIZED
-              </div>
-            </div>
-          </div>
-          
-          <AIPerformance />
+      <main className="flex-1 p-4 md:p-6 grid grid-cols-12 gap-4 overflow-hidden">
+        {/* Left Column - Account & AI Controls */}
+        <div className="col-span-12 md:col-span-3 flex flex-col gap-4 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
+          <AccountPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} />
+          <AutoTrader 
+            metaApiAccountId={connectedAccount?.metaApiAccountId || null}
+            mt5AccountId={connectedAccount?.mt5AccountId || null}
+            balance={accountInfo?.balance || 0}
+          />
           <PatternRecognition />
         </div>
 
-        {/* Middle Column - Main Chart & Controls */}
-        <div className="col-span-12 md:col-span-6 flex flex-col gap-6 h-[calc(100vh-7rem)]">
+        {/* Middle Column - Main Chart & Trade Panel */}
+        <div className="col-span-12 md:col-span-6 flex flex-col gap-4 h-[calc(100vh-7rem)]">
           <div className="flex-1 min-h-0">
-            <TradingChart />
+            <TradingChart metaApiAccountId={connectedAccount?.metaApiAccountId} />
           </div>
-          <div className="h-64 shrink-0">
-            <TradePanel />
+          <div className="h-56 shrink-0">
+            <TradePanel 
+              metaApiAccountId={connectedAccount?.metaApiAccountId || null}
+              mt5AccountId={connectedAccount?.mt5AccountId || null}
+            />
           </div>
         </div>
 
-        {/* Right Column - Active Trades */}
-        <div className="col-span-12 md:col-span-3 flex flex-col gap-6 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
-          <div className="h-[50%]">
-             <ActiveTrades />
-          </div>
-          <div className="h-[50%]">
-             <SignalScanner />
-          </div>
+        {/* Right Column - Positions & Signals */}
+        <div className="col-span-12 md:col-span-3 flex flex-col gap-4 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
+          <PositionsPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} />
+          <SignalScanner />
         </div>
       </main>
     </div>

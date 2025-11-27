@@ -2,31 +2,79 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { ArrowDown, ArrowUp, Zap, Shield } from "lucide-react";
+import { ArrowDown, ArrowUp, Zap, Shield, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { tradeApi } from "@/lib/api";
+import { useTradingData } from "@/hooks/useTradingData";
 
-export function TradePanel() {
-  const [lotSize, setLotSize] = useState("1.00");
+interface TradePanelProps {
+  metaApiAccountId: string | null;
+  mt5AccountId: string | null;
+}
+
+export function TradePanel({ metaApiAccountId, mt5AccountId }: TradePanelProps) {
+  const [lotSize, setLotSize] = useState("0.10");
+  const [selectedSymbol] = useState("EURUSD");
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { getPrice, isConnected } = useTradingData();
 
-  const handleTrade = (type: 'buy' | 'sell') => {
-    toast({
-      title: "AI TRADE EXECUTED",
-      description: `${type.toUpperCase()} EUR/USD @ MARKET - PREDICTED WIN: 99.8%`,
-      className: type === 'buy' ? "border-primary text-primary" : "border-destructive text-destructive",
-    });
+  const currentPrice = getPrice(selectedSymbol);
+  const bidPrice = currentPrice?.bid || 0;
+  const askPrice = currentPrice?.ask || 0;
+
+  const executeTrade = useMutation({
+    mutationFn: (type: 'BUY' | 'SELL') => tradeApi.execute({
+      mt5AccountId: mt5AccountId!,
+      symbol: selectedSymbol,
+      type,
+      volume: parseFloat(lotSize),
+    }),
+    onSuccess: (result, type) => {
+      toast({
+        title: "Trade Executed",
+        description: `${type} ${lotSize} lots ${selectedSymbol} @ ${type === 'BUY' ? askPrice.toFixed(5) : bidPrice.toFixed(5)}`,
+        className: type === 'BUY' ? "border-primary" : "border-destructive",
+      });
+      queryClient.invalidateQueries({ queryKey: ['positions'] });
+      queryClient.invalidateQueries({ queryKey: ['live-account-info'] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Trade Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleTrade = (type: 'BUY' | 'SELL') => {
+    if (!mt5AccountId || !metaApiAccountId) {
+      toast({
+        title: "Not Connected",
+        description: "Please connect your MT5 account first",
+        variant: "destructive",
+      });
+      return;
+    }
+    executeTrade.mutate(type);
   };
+
+  const canTrade = !!mt5AccountId && !!metaApiAccountId && bidPrice > 0;
 
   return (
     <Card className="glass-panel h-full">
       <CardHeader className="pb-2">
         <CardTitle className="text-sm font-medium text-muted-foreground flex justify-between items-center">
-          <span>QUANTUM EXECUTION</span>
+          <span>MANUAL EXECUTION • {selectedSymbol}</span>
           <div className="flex items-center gap-2">
-             <span className="text-[10px] text-primary">AI AUTO-PILOT</span>
-             <Switch defaultChecked id="ai-mode" />
+            {isConnected && currentPrice ? (
+              <span className="text-[10px] text-primary animate-pulse">● LIVE PRICES</span>
+            ) : (
+              <span className="text-[10px] text-yellow-500">● DEMO</span>
+            )}
           </div>
         </CardTitle>
       </CardHeader>
@@ -38,12 +86,13 @@ export function TradePanel() {
               value={lotSize} 
               onChange={(e) => setLotSize(e.target.value)}
               className="bg-black/40 border-white/10 font-mono text-lg" 
+              data-testid="input-lot-size"
             />
           </div>
           <div className="space-y-2">
-            <Label className="text-xs text-muted-foreground">Leverage</Label>
+            <Label className="text-xs text-muted-foreground">Spread</Label>
             <div className="flex items-center h-10 px-3 rounded-md bg-black/40 border border-white/10 text-muted-foreground font-mono text-sm">
-              1:500
+              {currentPrice ? ((askPrice - bidPrice) * 10000).toFixed(1) : '0.0'} pips
             </div>
           </div>
         </div>
@@ -52,36 +101,58 @@ export function TradePanel() {
           <Button 
             variant="destructive" 
             className="h-16 flex flex-col gap-1 hover:bg-red-900/50 border border-red-900/30"
-            onClick={() => handleTrade('sell')}
+            onClick={() => handleTrade('SELL')}
+            disabled={!canTrade || executeTrade.isPending}
+            data-testid="button-sell"
           >
-            <div className="flex items-center gap-1 text-xs opacity-70">
-              <ArrowDown className="h-3 w-3" /> SELL
-            </div>
-            <span className="text-xl font-mono font-bold">1.1245</span>
+            {executeTrade.isPending ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <>
+                <div className="flex items-center gap-1 text-xs opacity-70">
+                  <ArrowDown className="h-3 w-3" /> SELL
+                </div>
+                <span className="text-xl font-mono font-bold">
+                  {bidPrice > 0 ? bidPrice.toFixed(5) : '---'}
+                </span>
+              </>
+            )}
           </Button>
           <Button 
             className="h-16 flex flex-col gap-1 bg-primary hover:bg-primary/90 text-black font-bold"
-            onClick={() => handleTrade('buy')}
+            onClick={() => handleTrade('BUY')}
+            disabled={!canTrade || executeTrade.isPending}
+            data-testid="button-buy"
           >
-             <div className="flex items-center gap-1 text-xs opacity-70">
-              <ArrowUp className="h-3 w-3" /> BUY
-            </div>
-            <span className="text-xl font-mono font-bold">1.1248</span>
+            {executeTrade.isPending ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <>
+                <div className="flex items-center gap-1 text-xs opacity-70">
+                  <ArrowUp className="h-3 w-3" /> BUY
+                </div>
+                <span className="text-xl font-mono font-bold">
+                  {askPrice > 0 ? askPrice.toFixed(5) : '---'}
+                </span>
+              </>
+            )}
           </Button>
         </div>
 
-        <div className="pt-4 space-y-3 border-t border-white/5">
+        <div className="pt-2 space-y-2 border-t border-white/5">
           <div className="flex justify-between items-center text-xs">
-             <span className="text-muted-foreground flex items-center gap-1">
-               <Zap className="h-3 w-3 text-yellow-500" /> Latency
-             </span>
-             <span className="font-mono text-primary">2ms</span>
+            <span className="text-muted-foreground flex items-center gap-1">
+              <Zap className="h-3 w-3 text-yellow-500" /> Execution
+            </span>
+            <span className="font-mono text-primary">INSTANT</span>
           </div>
           <div className="flex justify-between items-center text-xs">
-             <span className="text-muted-foreground flex items-center gap-1">
-               <Shield className="h-3 w-3 text-blue-500" /> AI Protection
-             </span>
-             <span className="font-mono text-primary">ACTIVE</span>
+            <span className="text-muted-foreground flex items-center gap-1">
+              <Shield className="h-3 w-3 text-blue-500" /> Status
+            </span>
+            <span className={`font-mono ${canTrade ? 'text-primary' : 'text-yellow-500'}`}>
+              {canTrade ? 'READY' : 'CONNECT MT5'}
+            </span>
           </div>
         </div>
       </CardContent>
