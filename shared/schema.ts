@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, timestamp, decimal, integer, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -9,10 +9,100 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
 });
 
+export const mt5Accounts = pgTable("mt5_accounts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  accountId: text("account_id").notNull(),
+  broker: text("broker").notNull(),
+  login: text("login").notNull(),
+  password: text("password").notNull(), // Encrypted
+  server: text("server").notNull(),
+  metaApiAccountId: text("meta_api_account_id"),
+  isConnected: boolean("is_connected").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const trades = pgTable("trades", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  mt5AccountId: varchar("mt5_account_id").notNull().references(() => mt5Accounts.id),
+  symbol: text("symbol").notNull(),
+  type: text("type").notNull(), // BUY or SELL
+  volume: decimal("volume", { precision: 10, scale: 2 }).notNull(),
+  openPrice: decimal("open_price", { precision: 20, scale: 5 }).notNull(),
+  closePrice: decimal("close_price", { precision: 20, scale: 5 }),
+  stopLoss: decimal("stop_loss", { precision: 20, scale: 5 }),
+  takeProfit: decimal("take_profit", { precision: 20, scale: 5 }),
+  profit: decimal("profit", { precision: 20, scale: 2 }),
+  status: text("status").notNull(), // OPEN, CLOSED, PENDING
+  orderId: text("order_id"),
+  openedAt: timestamp("opened_at").defaultNow(),
+  closedAt: timestamp("closed_at"),
+});
+
+export const detectedPatterns = pgTable("detected_patterns", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  mt5AccountId: varchar("mt5_account_id").notNull().references(() => mt5Accounts.id),
+  symbol: text("symbol").notNull(),
+  pattern: text("pattern").notNull(),
+  type: text("type").notNull(), // BULLISH, BEARISH, NEUTRAL
+  confidence: decimal("confidence", { precision: 5, scale: 2 }).notNull(),
+  timeframe: text("timeframe").notNull(),
+  price: decimal("price", { precision: 20, scale: 5 }).notNull(),
+  detectedAt: timestamp("detected_at").defaultNow(),
+});
+
+export const tradeSignals = pgTable("trade_signals", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  symbol: text("symbol").notNull(),
+  type: text("type").notNull(), // BUY or SELL
+  confidence: decimal("confidence", { precision: 5, scale: 2 }).notNull(),
+  source: text("source").notNull(),
+  price: decimal("price", { precision: 20, scale: 5 }).notNull(),
+  isExecuted: boolean("is_executed").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Insert schemas
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,
 });
 
+export const insertMt5AccountSchema = createInsertSchema(mt5Accounts).omit({
+  id: true,
+  isConnected: true,
+  createdAt: true,
+});
+
+export const insertTradeSchema = createInsertSchema(trades).omit({
+  id: true,
+  openedAt: true,
+  closedAt: true,
+});
+
+export const insertDetectedPatternSchema = createInsertSchema(detectedPatterns).omit({
+  id: true,
+  detectedAt: true,
+});
+
+export const insertTradeSignalSchema = createInsertSchema(tradeSignals).omit({
+  id: true,
+  isExecuted: true,
+  createdAt: true,
+});
+
+// Types
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+export type InsertMt5Account = z.infer<typeof insertMt5AccountSchema>;
+export type Mt5Account = typeof mt5Accounts.$inferSelect;
+
+export type InsertTrade = z.infer<typeof insertTradeSchema>;
+export type Trade = typeof trades.$inferSelect;
+
+export type InsertDetectedPattern = z.infer<typeof insertDetectedPatternSchema>;
+export type DetectedPattern = typeof detectedPatterns.$inferSelect;
+
+export type InsertTradeSignal = z.infer<typeof insertTradeSignalSchema>;
+export type TradeSignal = typeof tradeSignals.$inferSelect;
