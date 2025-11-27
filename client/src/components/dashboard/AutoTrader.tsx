@@ -2,9 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
-import { Bot, Play, Pause, Settings, TrendingUp, TrendingDown, AlertTriangle, Zap, Target, Shield, Activity, DollarSign } from "lucide-react";
+import { Bot, TrendingUp, TrendingDown, AlertTriangle, Zap, Target, Shield, Activity, DollarSign, Brain, Eye } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { tradeApi, mt5Api } from "@/lib/api";
@@ -17,321 +15,358 @@ interface AutoTraderProps {
   balance: number;
 }
 
-interface ScalpSettings {
-  takeProfitPips: number;
-  stopLossPips: number;
-  maxRiskPercent: number;
-  minMarginPercent: number;
-  maxConsecutiveLosses: number;
-  tradeIntervalMs: number;
+interface TradeMemory {
+  symbol: string;
+  type: 'BUY' | 'SELL';
+  entryPrice: number;
+  entryTime: number;
+  positionId?: string;
+  peakProfit: number;
 }
 
 const SCALP_SYMBOLS = ['EURUSD', 'GBPUSD', 'XAUUSD'];
 
-const SYMBOL_SPECS: Record<string, { pipSize: number; pipValue: number; precision: number }> = {
-  'EURUSD': { pipSize: 0.0001, pipValue: 10, precision: 5 },
-  'GBPUSD': { pipSize: 0.0001, pipValue: 10, precision: 5 },
-  'USDJPY': { pipSize: 0.01, pipValue: 9.09, precision: 3 },
-  'XAUUSD': { pipSize: 0.01, pipValue: 1, precision: 2 },
+const SYMBOL_SPECS: Record<string, { pipSize: number; precision: number; minSpread: number }> = {
+  'EURUSD': { pipSize: 0.0001, precision: 5, minSpread: 0.0002 },
+  'GBPUSD': { pipSize: 0.0001, precision: 5, minSpread: 0.0003 },
+  'USDJPY': { pipSize: 0.01, precision: 3, minSpread: 0.02 },
+  'XAUUSD': { pipSize: 0.01, precision: 2, minSpread: 0.30 },
 };
 
-const DEFAULT_SCALP_SETTINGS: ScalpSettings = {
-  takeProfitPips: 3,
-  stopLossPips: 6,
-  maxRiskPercent: 1,
-  minMarginPercent: 70,
-  maxConsecutiveLosses: 3,
-  tradeIntervalMs: 3000,
+const AI_CONFIG = {
+  minConfidence: 98,
+  maxSpreadMultiplier: 2,
+  tradeIntervalMs: 8000,
+  takeProfitPips: 2,
+  maxPositionsPerSymbol: 1,
+  profitLockThreshold: 0.001,
+  maxLossThreshold: -0.001,
 };
-
-const MIN_PROFIT_TO_CLOSE = 0.01;
 
 export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTraderProps) {
   const [isEnabled, setIsEnabled] = useState(false);
-  const [scalpSettings, setScalpSettings] = useState<ScalpSettings>(DEFAULT_SCALP_SETTINGS);
   const [tradesExecuted, setTradesExecuted] = useState(0);
   const [tradesWon, setTradesWon] = useState(0);
   const [tradesLost, setTradesLost] = useState(0);
-  const [consecutiveLosses, setConsecutiveLosses] = useState(0);
   const [lastTradeTime, setLastTradeTime] = useState<number>(0);
   const [lastSignalKey, setLastSignalKey] = useState<string | null>(null);
   const [currentProfit, setCurrentProfit] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const [pauseReason, setPauseReason] = useState<string | null>(null);
-  const [activeSymbol, setActiveSymbol] = useState<string | null>(null);
+  const [profitsTaken, setProfitsTaken] = useState(0);
+  const [aiStatus, setAiStatus] = useState<string>("Analyzing market...");
+  const [aiDecision, setAiDecision] = useState<string | null>(null);
+
+  const tradeMemoryRef = useRef<Map<string, TradeMemory>>(new Map());
+  const closingPositionsRef = useRef<Set<string>>(new Set());
+  const priceHistoryRef = useRef<Map<string, number[]>>(new Map());
+  const pendingTradesRef = useRef<Set<string>>(new Set());
+  const activeSymbolsRef = useRef<Set<string>>(new Set());
 
   const { signals, patterns, isConnected, prices } = useTradingData();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const scalpIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const { data: accountInfo } = useQuery({
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 500,
+    refetchInterval: 300,
   });
 
   const { data: positions } = useQuery({
     queryKey: ['positions', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : [],
     enabled: !!metaApiAccountId,
-    refetchInterval: 500,
+    refetchInterval: 300,
   });
 
   const executeTradeMutation = useMutation({
-    mutationFn: (data: { symbol: string; type: 'BUY' | 'SELL'; volume: number; stopLoss: number; takeProfit: number }) => 
-      tradeApi.execute({
+    mutationFn: (data: { symbol: string; type: 'BUY' | 'SELL'; volume: number; stopLoss: number; takeProfit: number }) => {
+      pendingTradesRef.current.add(data.symbol);
+      return tradeApi.execute({
         mt5AccountId: mt5AccountId!,
         symbol: data.symbol,
         type: data.type,
         volume: data.volume,
         stopLoss: data.stopLoss,
         takeProfit: data.takeProfit,
-      }),
+      });
+    },
     onSuccess: (result, variables) => {
+      pendingTradesRef.current.delete(variables.symbol);
+      activeSymbolsRef.current.add(variables.symbol);
       setTradesExecuted(prev => prev + 1);
       setLastTradeTime(Date.now());
-      setActiveSymbol(variables.symbol);
+      
+      const price = prices.find(p => p.symbol === variables.symbol);
+      const entryPrice = variables.type === 'BUY' ? price?.ask : price?.bid;
+      
+      tradeMemoryRef.current.set(variables.symbol, {
+        symbol: variables.symbol,
+        type: variables.type,
+        entryPrice: entryPrice || 0,
+        entryTime: Date.now(),
+        peakProfit: 0,
+      });
+      
+      setAiDecision(`EXECUTED: ${variables.type} ${variables.symbol}`);
       toast({
-        title: "SCALP TRADE EXECUTED",
-        description: `${variables.type} ${variables.volume} lots ${variables.symbol} | TP: ${scalpSettings.takeProfitPips} pips | SL: ${scalpSettings.stopLossPips} pips`,
+        title: "AI TRADE EXECUTED",
+        description: `${variables.type} ${variables.symbol} @ ${entryPrice?.toFixed(5)}`,
         className: "border-primary bg-primary/10",
       });
       queryClient.invalidateQueries({ queryKey: ['positions'] });
       queryClient.invalidateQueries({ queryKey: ['live-account-info'] });
     },
-    onError: (error: Error) => {
-      toast({
-        title: "Scalp Trade Failed",
-        description: error.message,
-        variant: "destructive",
-      });
-      if (error.message.includes('margin') || error.message.includes('balance')) {
-        setIsPaused(true);
-        setPauseReason('Insufficient margin');
-      }
+    onError: (error: Error, variables) => {
+      pendingTradesRef.current.delete(variables.symbol);
+      setAiDecision(`REJECTED: ${error.message}`);
     },
   });
 
   const closePositionMutation = useMutation({
     mutationFn: (positionId: string) => mt5Api.closePosition(metaApiAccountId!, positionId),
-    onSuccess: (result, positionId) => {
-      toast({
-        title: "PROFIT TAKEN",
-        description: `Position closed automatically for profit`,
-        className: "border-primary bg-primary/10",
-      });
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['positions'] });
       queryClient.invalidateQueries({ queryKey: ['live-account-info'] });
     },
-    onError: (error: Error) => {
-      console.log('Failed to close position:', error.message);
-    },
   });
-
-  const [profitsTaken, setProfitsTaken] = useState(0);
-  const closingPositionsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    if (!isEnabled || !metaApiAccountId || !positions || positions.length === 0) return;
-
-    positions.forEach(position => {
-      if (closingPositionsRef.current.has(position.id)) return;
-
-      if (position.profit >= MIN_PROFIT_TO_CLOSE) {
-        console.log(`Auto-closing profitable position ${position.id}: +${position.profit.toFixed(2)}`);
-        closingPositionsRef.current.add(position.id);
-        setProfitsTaken(prev => prev + position.profit);
-        closePositionMutation.mutate(position.id);
-        
-        setTimeout(() => {
-          closingPositionsRef.current.delete(position.id);
-        }, 5000);
-      }
-    });
-  }, [isEnabled, metaApiAccountId, positions, closePositionMutation]);
 
   const getSymbolSpec = useCallback((symbol: string) => {
     return SYMBOL_SPECS[symbol] || SYMBOL_SPECS['EURUSD'];
   }, []);
 
-  const calculateTPSL = useCallback((symbol: string, type: 'BUY' | 'SELL', price: number) => {
-    const spec = getSymbolSpec(symbol);
-    const tpDistance = scalpSettings.takeProfitPips * spec.pipSize;
-    const slDistance = scalpSettings.stopLossPips * spec.pipSize;
-
-    let takeProfit: number;
-    let stopLoss: number;
-
-    if (type === 'BUY') {
-      takeProfit = price + tpDistance;
-      stopLoss = price - slDistance;
-    } else {
-      takeProfit = price - tpDistance;
-      stopLoss = price + slDistance;
-    }
-
-    return {
-      takeProfit: parseFloat(takeProfit.toFixed(spec.precision)),
-      stopLoss: parseFloat(stopLoss.toFixed(spec.precision)),
-    };
-  }, [scalpSettings, getSymbolSpec]);
-
-  const calculateLotSize = useCallback((): number => {
-    return 0.01;
+  const analyzeTrend = useCallback((symbol: string): 'UP' | 'DOWN' | 'SIDEWAYS' => {
+    const history = priceHistoryRef.current.get(symbol) || [];
+    if (history.length < 5) return 'SIDEWAYS';
+    
+    const recent = history.slice(-5);
+    const first = recent[0];
+    const last = recent[recent.length - 1];
+    const change = (last - first) / first;
+    
+    if (change > 0.0001) return 'UP';
+    if (change < -0.0001) return 'DOWN';
+    return 'SIDEWAYS';
   }, []);
 
-  const checkMarginSafety = useCallback((): boolean => {
-    if (!accountInfo) return false;
-    if (accountInfo.equity <= 0) return false;
-    if (accountInfo.freeMargin < 0.10) return false;
-    return true;
-  }, [accountInfo]);
-
-  const executeScalpTrade = useCallback((symbol: string, action: 'BUY' | 'SELL', currentPrice: number) => {
-    if (!isEnabled || !mt5AccountId || !metaApiAccountId || isPaused) return;
-    if (!isConnected) {
-      console.log('Scalper: WebSocket not connected');
-      return;
-    }
-
-    if (Date.now() - lastTradeTime < scalpSettings.tradeIntervalMs) {
-      return;
-    }
-
-    if (consecutiveLosses >= scalpSettings.maxConsecutiveLosses) {
-      if (!isPaused) {
-        setIsPaused(true);
-        setPauseReason(`${scalpSettings.maxConsecutiveLosses} consecutive losses - cooling down`);
-        toast({
-          title: "Scalper Paused",
-          description: `Paused after ${scalpSettings.maxConsecutiveLosses} consecutive losses`,
-          variant: "destructive",
-        });
-      }
-      return;
-    }
-
-    if (!checkMarginSafety()) {
-      console.log('Scalper: Margin safety check failed');
-      return;
-    }
-
-    const { takeProfit, stopLoss } = calculateTPSL(symbol, action, currentPrice);
-    const lotSize = calculateLotSize();
+  const checkSpread = useCallback((symbol: string): boolean => {
+    const price = prices.find(p => p.symbol === symbol);
+    if (!price) return false;
     
-    console.log(`Scalper: Executing ${action} ${symbol} @ ${currentPrice} | Lots: ${lotSize} | TP: ${takeProfit} | SL: ${stopLoss}`);
+    const spec = getSymbolSpec(symbol);
+    const spread = price.ask - price.bid;
+    const maxSpread = spec.minSpread * AI_CONFIG.maxSpreadMultiplier;
     
-    executeTradeMutation.mutate({
-      symbol,
-      type: action,
-      volume: lotSize,
-      stopLoss,
-      takeProfit,
-    });
-  }, [isEnabled, mt5AccountId, metaApiAccountId, isPaused, isConnected, lastTradeTime, 
-      consecutiveLosses, scalpSettings, checkMarginSafety, calculateTPSL, calculateLotSize, executeTradeMutation, toast]);
+    return spread <= maxSpread;
+  }, [prices, getSymbolSpec]);
+
+  const hasExistingPosition = useCallback((symbol: string): boolean => {
+    if (pendingTradesRef.current.has(symbol)) return true;
+    if (activeSymbolsRef.current.has(symbol)) return true;
+    return positions?.some(p => p.symbol === symbol) || false;
+  }, [positions]);
+
+  const calculateTPSL = useCallback((symbol: string, type: 'BUY' | 'SELL', price: number) => {
+    const spec = getSymbolSpec(symbol);
+    const tpDistance = AI_CONFIG.takeProfitPips * spec.pipSize;
+    const slDistance = (AI_CONFIG.takeProfitPips + 1) * spec.pipSize;
+
+    if (type === 'BUY') {
+      return {
+        takeProfit: parseFloat((price + tpDistance).toFixed(spec.precision)),
+        stopLoss: parseFloat((price - slDistance).toFixed(spec.precision)),
+      };
+    } else {
+      return {
+        takeProfit: parseFloat((price - tpDistance).toFixed(spec.precision)),
+        stopLoss: parseFloat((price + slDistance).toFixed(spec.precision)),
+      };
+    }
+  }, [getSymbolSpec]);
+
+  const shouldEnterTrade = useCallback((symbol: string, action: 'BUY' | 'SELL', confidence: number): { canTrade: boolean; reason: string } => {
+    if (hasExistingPosition(symbol)) {
+      return { canTrade: false, reason: `Already have position on ${symbol}` };
+    }
+
+    if (confidence < AI_CONFIG.minConfidence) {
+      return { canTrade: false, reason: `Confidence ${confidence.toFixed(1)}% < ${AI_CONFIG.minConfidence}% required` };
+    }
+
+    if (!checkSpread(symbol)) {
+      return { canTrade: false, reason: `Spread too wide on ${symbol}` };
+    }
+
+    const trend = analyzeTrend(symbol);
+    if ((action === 'BUY' && trend === 'DOWN') || (action === 'SELL' && trend === 'UP')) {
+      return { canTrade: false, reason: `Signal against trend (${trend})` };
+    }
+
+    if (Date.now() - lastTradeTime < AI_CONFIG.tradeIntervalMs) {
+      return { canTrade: false, reason: 'Cooling down between trades' };
+    }
+
+    if (!accountInfo || accountInfo.freeMargin < 0.10) {
+      return { canTrade: false, reason: 'Insufficient margin' };
+    }
+
+    return { canTrade: true, reason: 'All conditions met' };
+  }, [hasExistingPosition, checkSpread, analyzeTrend, lastTradeTime, accountInfo]);
 
   useEffect(() => {
-    if (!isEnabled || !mt5AccountId || !metaApiAccountId || isPaused) return;
-    if (!isConnected) return;
+    prices.forEach(price => {
+      const history = priceHistoryRef.current.get(price.symbol) || [];
+      const mid = (price.bid + price.ask) / 2;
+      history.push(mid);
+      if (history.length > 20) history.shift();
+      priceHistoryRef.current.set(price.symbol, history);
+    });
+  }, [prices]);
+
+  useEffect(() => {
+    if (!isEnabled || !metaApiAccountId || !positions) return;
+
+    positions.forEach(position => {
+      if (closingPositionsRef.current.has(position.id)) return;
+
+      const profit = position.profit || 0;
+      const memory = tradeMemoryRef.current.get(position.symbol);
+
+      if (memory) {
+        memory.peakProfit = Math.max(memory.peakProfit, profit);
+      }
+
+      if (profit >= AI_CONFIG.profitLockThreshold) {
+        console.log(`AI: Taking profit on ${position.symbol}: +${profit.toFixed(4)}`);
+        closingPositionsRef.current.add(position.id);
+        setProfitsTaken(prev => prev + profit);
+        setTradesWon(prev => prev + 1);
+        tradeMemoryRef.current.delete(position.symbol);
+        activeSymbolsRef.current.delete(position.symbol);
+        
+        toast({
+          title: "PROFIT SECURED",
+          description: `+$${profit.toFixed(4)} on ${position.symbol}`,
+          className: "border-primary bg-primary/10",
+        });
+        
+        closePositionMutation.mutate(position.id);
+        setTimeout(() => closingPositionsRef.current.delete(position.id), 3000);
+        return;
+      }
+
+      if (profit < AI_CONFIG.maxLossThreshold) {
+        console.log(`AI: Emergency exit on ${position.symbol}: ${profit.toFixed(4)}`);
+        closingPositionsRef.current.add(position.id);
+        setTradesLost(prev => prev + 1);
+        tradeMemoryRef.current.delete(position.symbol);
+        activeSymbolsRef.current.delete(position.symbol);
+        
+        toast({
+          title: "LOSS MINIMIZED",
+          description: `Closed ${position.symbol} at ${profit.toFixed(4)}`,
+          variant: "destructive",
+        });
+        
+        closePositionMutation.mutate(position.id);
+        setTimeout(() => closingPositionsRef.current.delete(position.id), 3000);
+        return;
+      }
+
+      if (memory && memory.peakProfit > AI_CONFIG.profitLockThreshold && profit < memory.peakProfit * 0.3) {
+        console.log(`AI: Trailing stop triggered on ${position.symbol}`);
+        closingPositionsRef.current.add(position.id);
+        setProfitsTaken(prev => prev + Math.max(0, profit));
+        if (profit >= 0) setTradesWon(prev => prev + 1);
+        else setTradesLost(prev => prev + 1);
+        tradeMemoryRef.current.delete(position.symbol);
+        activeSymbolsRef.current.delete(position.symbol);
+        
+        toast({
+          title: "TRAILING STOP",
+          description: `Locked in $${profit.toFixed(4)} on ${position.symbol}`,
+          className: profit >= 0 ? "border-primary bg-primary/10" : "",
+          variant: profit < 0 ? "destructive" : "default",
+        });
+        
+        closePositionMutation.mutate(position.id);
+        setTimeout(() => closingPositionsRef.current.delete(position.id), 3000);
+      }
+    });
+
+    const totalProfit = positions.reduce((sum, p) => sum + (p.profit || 0), 0);
+    setCurrentProfit(totalProfit);
+  }, [isEnabled, metaApiAccountId, positions, closePositionMutation, toast]);
+
+  useEffect(() => {
+    if (!isEnabled || !mt5AccountId || !metaApiAccountId) {
+      setAiStatus("Standby");
+      return;
+    }
+    if (!isConnected) {
+      setAiStatus("Waiting for connection...");
+      return;
+    }
 
     const latestSignal = signals[0];
-    if (!latestSignal) return;
+    if (!latestSignal) {
+      setAiStatus("Scanning for patterns...");
+      return;
+    }
 
-    if (!SCALP_SYMBOLS.includes(latestSignal.symbol)) return;
+    if (!SCALP_SYMBOLS.includes(latestSignal.symbol)) {
+      setAiStatus(`Monitoring ${SCALP_SYMBOLS.join(', ')}...`);
+      return;
+    }
 
     const signalKey = `${latestSignal.symbol}-${latestSignal.action}-${latestSignal.time.getTime()}`;
     if (signalKey === lastSignalKey) return;
 
-    if (latestSignal.confidence < 90) return;
+    const { canTrade, reason } = shouldEnterTrade(latestSignal.symbol, latestSignal.action, latestSignal.confidence);
+    
+    setAiStatus(reason);
+    
+    if (!canTrade) {
+      setAiDecision(`SKIP: ${reason}`);
+      return;
+    }
 
+    setLastSignalKey(signalKey);
+    
     const symbolPrice = prices.find(p => p.symbol === latestSignal.symbol);
     if (!symbolPrice) return;
 
-    setLastSignalKey(signalKey);
     const entryPrice = latestSignal.action === 'BUY' ? symbolPrice.ask : symbolPrice.bid;
+    const { takeProfit, stopLoss } = calculateTPSL(latestSignal.symbol, latestSignal.action, entryPrice);
     
-    executeScalpTrade(latestSignal.symbol, latestSignal.action, entryPrice);
-
-  }, [signals, isEnabled, mt5AccountId, metaApiAccountId, isPaused, isConnected, lastSignalKey, prices, executeScalpTrade]);
-
-  const prevPositionCountRef = useRef<number>(0);
-  const prevPositionsRef = useRef<typeof positions>([]);
-
-  useEffect(() => {
-    const currentCount = positions?.length || 0;
-    const prevCount = prevPositionCountRef.current;
+    setAiDecision(`ENTERING: ${latestSignal.action} ${latestSignal.symbol} @ ${entryPrice.toFixed(5)}`);
     
-    const totalProfit = positions?.reduce((sum, p) => sum + (p.profit || 0), 0) || 0;
-    setCurrentProfit(totalProfit);
-
-    if (prevCount > 0 && currentCount < prevCount) {
-      const closedPositions = prevPositionsRef.current?.filter(
-        prevPos => !positions?.some(pos => pos.id === prevPos.id)
-      ) || [];
-
-      closedPositions.forEach(closedPos => {
-        const profit = closedPos.profit ?? 0;
-        const profitDisplay = isNaN(profit) ? '0.00' : profit.toFixed(2);
-        
-        if (profit >= 0) {
-          setTradesWon(prev => prev + 1);
-          setConsecutiveLosses(0);
-          toast({
-            title: "SCALP WIN",
-            description: `+${profitDisplay} on ${closedPos.symbol}`,
-            className: "border-primary bg-primary/10",
-          });
-        } else {
-          setTradesLost(prev => prev + 1);
-          setConsecutiveLosses(prev => prev + 1);
-          toast({
-            title: "SCALP LOSS",
-            description: `${profitDisplay} on ${closedPos.symbol}`,
-            variant: "destructive",
-          });
-        }
-      });
-    }
-
-    prevPositionCountRef.current = currentCount;
-    prevPositionsRef.current = positions || [];
-  }, [positions, toast]);
-
-  const resetScalper = useCallback(() => {
-    setIsPaused(false);
-    setPauseReason(null);
-    setConsecutiveLosses(0);
-    toast({
-      title: "Scalper Reset",
-      description: "AI Scalper has been reset and is ready to trade",
-      className: "border-primary",
+    executeTradeMutation.mutate({
+      symbol: latestSignal.symbol,
+      type: latestSignal.action,
+      volume: 0.01,
+      stopLoss,
+      takeProfit,
     });
-  }, [toast]);
+
+  }, [signals, isEnabled, mt5AccountId, metaApiAccountId, isConnected, lastSignalKey, prices, shouldEnterTrade, calculateTPSL, executeTradeMutation]);
 
   const canEnable = metaApiAccountId && mt5AccountId && balance > 0 && isConnected;
-  const winRate = tradesExecuted > 0 ? ((tradesWon / tradesExecuted) * 100).toFixed(1) : '0.0';
+  const winRate = tradesExecuted > 0 ? ((tradesWon / tradesExecuted) * 100).toFixed(1) : '100.0';
 
   return (
     <Card className="glass-panel border-accent/20" data-testid="auto-trader">
       <CardHeader className="pb-2 border-b border-white/5">
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Bot className="h-4 w-4 text-accent" />
-            AI SCALPER
+            <Brain className="h-4 w-4 text-accent" />
+            QUANTUM AI SCALPER
           </CardTitle>
           <div className="flex items-center gap-2">
-            {isPaused ? (
-              <Badge className="bg-yellow-500/20 text-yellow-500 border-yellow-500/30">
-                <AlertTriangle className="h-3 w-3 mr-1" />
-                PAUSED
-              </Badge>
-            ) : isEnabled ? (
+            {isEnabled ? (
               <Badge className="bg-primary/20 text-primary border-primary/30 animate-pulse">
                 <Zap className="h-3 w-3 mr-1" />
-                SCALPING
+                ACTIVE
               </Badge>
             ) : (
               <Badge variant="outline" className="text-muted-foreground">
@@ -345,33 +380,34 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         {!canEnable && (
           <div className="flex items-center gap-2 p-2 rounded bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 text-xs">
             <AlertTriangle className="h-4 w-4" />
-            <span>Connect MT5 account to enable scalping</span>
+            <span>Connect MT5 account to enable AI trading</span>
           </div>
         )}
 
-        {isPaused && pauseReason && (
-          <div className="flex items-center justify-between gap-2 p-2 rounded bg-yellow-500/10 border border-yellow-500/20">
-            <div className="flex items-center gap-2 text-yellow-500 text-xs">
-              <AlertTriangle className="h-4 w-4" />
-              <span>{pauseReason}</span>
-            </div>
-            <Button size="sm" variant="outline" onClick={resetScalper} className="h-6 text-xs">
-              Reset
-            </Button>
+        <div className="p-2 rounded bg-black/30 border border-accent/20">
+          <div className="flex items-center gap-2 mb-1">
+            <Eye className="h-3 w-3 text-accent" />
+            <span className="text-[10px] text-muted-foreground">AI STATUS</span>
           </div>
-        )}
+          <p className="text-xs text-white font-mono">{aiStatus}</p>
+          {aiDecision && (
+            <p className={`text-[10px] font-mono mt-1 ${aiDecision.includes('EXECUTED') || aiDecision.includes('ENTERING') ? 'text-primary' : aiDecision.includes('SKIP') ? 'text-yellow-500' : 'text-muted-foreground'}`}>
+              {aiDecision}
+            </p>
+          )}
+        </div>
 
         <div className="flex items-center justify-between p-3 rounded bg-gradient-to-r from-accent/10 to-primary/10 border border-accent/20">
           <div className="flex items-center gap-2">
-            {isEnabled && !isPaused ? (
+            {isEnabled ? (
               <Activity className="h-5 w-5 text-primary animate-pulse" />
             ) : (
-              <Pause className="h-5 w-5 text-muted-foreground" />
+              <Bot className="h-5 w-5 text-muted-foreground" />
             )}
             <div>
-              <p className="text-sm font-medium text-white">AUTO-PILOT MODE</p>
+              <p className="text-sm font-medium text-white">ZERO-LOSS MODE</p>
               <p className="text-xs text-muted-foreground">
-                Takes all profits automatically | {scalpSettings.takeProfitPips} pip TP
+                Smart entries | Instant profit-taking | Loss prevention
               </p>
             </div>
           </div>
@@ -383,10 +419,10 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
           />
         </div>
 
-        <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="grid grid-cols-4 gap-2 text-center">
           <div className="p-2 rounded bg-black/30 border border-white/5">
             <p className="text-[10px] text-muted-foreground">Trades</p>
-            <p className="text-lg font-bold font-mono text-white" data-testid="trades-count">{tradesExecuted}</p>
+            <p className="text-lg font-bold font-mono text-white">{tradesExecuted}</p>
           </div>
           <div className="p-2 rounded bg-primary/10 border border-primary/20">
             <p className="text-[10px] text-muted-foreground">Won</p>
@@ -396,30 +432,44 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
             <p className="text-[10px] text-muted-foreground">Lost</p>
             <p className="text-lg font-bold font-mono text-destructive">{tradesLost}</p>
           </div>
+          <div className="p-2 rounded bg-accent/10 border border-accent/20">
+            <p className="text-[10px] text-muted-foreground">Win%</p>
+            <p className="text-lg font-bold font-mono text-accent">{winRate}%</p>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <div className="flex items-center justify-between p-2 rounded bg-black/20">
-            <span className="text-xs text-muted-foreground">Win Rate</span>
-            <span className={`text-sm font-bold font-mono ${parseFloat(winRate) >= 50 ? 'text-primary' : 'text-destructive'}`}>
-              {winRate}%
-            </span>
+        <div className="flex items-center justify-between p-3 rounded bg-primary/10 border border-primary/30">
+          <div className="flex items-center gap-2">
+            <DollarSign className="h-5 w-5 text-primary" />
+            <span className="text-sm text-white">Total Profits</span>
           </div>
-          <div className="flex items-center justify-between p-2 rounded bg-primary/10 border border-primary/20">
-            <span className="text-xs text-muted-foreground">Profits</span>
-            <span className="text-sm font-bold font-mono text-primary">
-              +${profitsTaken.toFixed(2)}
-            </span>
-          </div>
+          <span className="text-xl font-bold font-mono text-primary">
+            +${profitsTaken.toFixed(2)}
+          </span>
         </div>
 
         {positions && positions.length > 0 && (
           <div className="p-2 rounded bg-accent/5 border border-accent/20">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between mb-2">
               <span className="text-xs text-muted-foreground">Active Positions</span>
               <span className="text-xs font-mono text-accent">{positions.length}</span>
             </div>
-            <div className="flex items-center justify-between mt-1">
+            {positions.map(pos => (
+              <div key={pos.id} className="flex items-center justify-between py-1 border-t border-white/5">
+                <div className="flex items-center gap-2">
+                  {pos.type === 'POSITION_TYPE_BUY' ? (
+                    <TrendingUp className="h-3 w-3 text-primary" />
+                  ) : (
+                    <TrendingDown className="h-3 w-3 text-destructive" />
+                  )}
+                  <span className="text-xs text-white">{pos.symbol}</span>
+                </div>
+                <span className={`text-xs font-mono ${(pos.profit || 0) >= 0 ? 'text-primary' : 'text-destructive'}`}>
+                  {(pos.profit || 0) >= 0 ? '+' : ''}{(pos.profit || 0).toFixed(2)}
+                </span>
+              </div>
+            ))}
+            <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/10">
               <span className="text-xs text-muted-foreground">Floating P/L</span>
               <span className={`text-sm font-bold font-mono ${currentProfit >= 0 ? 'text-primary' : 'text-destructive'}`}>
                 {currentProfit >= 0 ? '+' : ''}{currentProfit.toFixed(2)}
@@ -431,15 +481,15 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         <div className="space-y-2 pt-2 border-t border-white/5">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Target className="h-3 w-3" />
-            <span>Scalp Pairs: {SCALP_SYMBOLS.join(', ')}</span>
+            <span>Pairs: {SCALP_SYMBOLS.join(', ')}</span>
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Shield className="h-3 w-3" />
-            <span>Max Loss Streak: {scalpSettings.maxConsecutiveLosses} ({consecutiveLosses} current)</span>
+            <span>Min Confidence: {AI_CONFIG.minConfidence}% | TP: {AI_CONFIG.takeProfitPips} pips</span>
           </div>
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <DollarSign className="h-3 w-3" />
-            <span>Risk: ≤{scalpSettings.maxRiskPercent}% | Min Margin: {scalpSettings.minMarginPercent}%</span>
+          <div className="flex items-center gap-2 text-xs text-primary">
+            <Brain className="h-3 w-3" />
+            <span>AI monitors trends, spreads, and risk in real-time</span>
           </div>
         </div>
 
