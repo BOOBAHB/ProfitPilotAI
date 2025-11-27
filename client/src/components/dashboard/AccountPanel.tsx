@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Wallet, TrendingUp, TrendingDown, DollarSign, Shield, BarChart3, RefreshCw } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { mt5Api } from "@/lib/api";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 
 interface AccountData {
   balance: number;
@@ -18,13 +18,21 @@ interface AccountData {
 
 export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | null }) {
   const [prevEquity, setPrevEquity] = useState<number>(0);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   const { data: accountInfo, isLoading, refetch } = useQuery({
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
     refetchInterval: 2000, // Refresh every 2 seconds for real-time updates
+    refetchIntervalInBackground: true,
   });
+
+  const handleManualRefresh = useCallback(async () => {
+    setIsManualRefreshing(true);
+    await refetch();
+    setTimeout(() => setIsManualRefreshing(false), 500);
+  }, [refetch]);
 
   useEffect(() => {
     if (accountInfo?.equity && accountInfo.equity !== prevEquity) {
@@ -69,8 +77,8 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
               {accountInfo?.broker || 'FP Markets'}
             </Badge>
             <RefreshCw 
-              className={`h-3 w-3 text-primary ${isLoading ? 'animate-spin' : ''}`} 
-              onClick={() => refetch()}
+              className={`h-3 w-3 text-primary cursor-pointer hover:text-primary/80 transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`} 
+              onClick={handleManualRefresh}
             />
           </div>
         </div>
@@ -78,7 +86,10 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
       <CardContent className="pt-4">
         {isLoading && !accountInfo ? (
           <div className="flex items-center justify-center py-8">
-            <RefreshCw className="h-6 w-6 text-primary animate-spin" />
+            <div className="flex flex-col items-center gap-2">
+              <RefreshCw className="h-6 w-6 text-primary animate-spin" />
+              <span className="text-xs text-muted-foreground">Loading account...</span>
+            </div>
           </div>
         ) : (
           <div className="space-y-4">

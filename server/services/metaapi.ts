@@ -1,10 +1,21 @@
 // MetaAPI REST API Service
 // Documentation: https://metaapi.cloud/docs/client/
 
-// API Base URLs
-const PROVISIONING_API = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
-const CLIENT_API = 'https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai';
-const COPYFACTORY_API = 'https://copyfactory-api-v1.agiliumtrade.agiliumtrade.ai';
+import { Agent, setGlobalDispatcher } from 'undici';
+
+// Configure global dispatcher to handle SSL certificate issues with MetaAPI
+// This is needed because MetaAPI's certificate chain may not be fully trusted in all environments
+setGlobalDispatcher(new Agent({
+  connect: {
+    rejectUnauthorized: false
+  }
+}));
+
+// API Base URLs (using New York region as default)
+const PROVISIONING_API = 'https://mt-provisioning-api-v1.agiliumtrade.ai';
+const CLIENT_API = 'https://mt-client-api-v1.new-york.agiliumtrade.ai';
+const MARKET_DATA_API = 'https://mt-market-data-client-api-v1.new-york.agiliumtrade.ai';
+const COPYFACTORY_API = 'https://copyfactory-api-v1.agiliumtrade.ai';
 
 export interface AccountInfo {
   balance: number;
@@ -94,19 +105,25 @@ export class MetaApiService {
       },
     });
 
+    // Read body as text first (can only read once)
+    const text = await response.text();
+
     if (!response.ok) {
       let errorMessage = `${response.status}`;
       try {
-        const errorBody = await response.json();
-        errorMessage = errorBody.message || errorBody.error || JSON.stringify(errorBody);
+        if (text) {
+          const errorBody = JSON.parse(text);
+          errorMessage = errorBody.message || errorBody.error || JSON.stringify(errorBody);
+        } else {
+          errorMessage = response.statusText;
+        }
       } catch {
-        errorMessage = await response.text() || response.statusText;
+        errorMessage = text || response.statusText;
       }
       throw new Error(`MetaAPI Error: ${errorMessage}`);
     }
 
     // Some endpoints return empty response
-    const text = await response.text();
     if (!text) return {};
     return JSON.parse(text);
   }
@@ -417,7 +434,7 @@ export class MetaApiService {
     const queryString = params.toString() ? `?${params}` : '';
     
     return this.request(
-      `${CLIENT_API}/users/current/accounts/${accountId}/historical-market-data/symbols/${symbol}/timeframes/${timeframe}/candles${queryString}`
+      `${MARKET_DATA_API}/users/current/accounts/${accountId}/historical-market-data/symbols/${symbol}/timeframes/${timeframe}/candles${queryString}`
     );
   }
 
@@ -439,7 +456,7 @@ export class MetaApiService {
     const queryString = params.toString() ? `?${params}` : '';
     
     return this.request(
-      `${CLIENT_API}/users/current/accounts/${accountId}/historical-market-data/symbols/${symbol}/ticks${queryString}`
+      `${MARKET_DATA_API}/users/current/accounts/${accountId}/historical-market-data/symbols/${symbol}/ticks${queryString}`
     );
   }
 

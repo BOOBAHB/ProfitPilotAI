@@ -6,6 +6,7 @@ import { TrendingUp, TrendingDown, X, RefreshCw, Activity } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { mt5Api } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
+import { useState, useCallback } from "react";
 
 interface Position {
   id: string;
@@ -25,13 +26,21 @@ interface Position {
 export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string | null }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   const { data: positions, isLoading, refetch } = useQuery({
     queryKey: ['positions', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : [],
     enabled: !!metaApiAccountId,
     refetchInterval: 2000,
+    refetchIntervalInBackground: true,
   });
+
+  const handleManualRefresh = useCallback(async () => {
+    setIsManualRefreshing(true);
+    await refetch();
+    setTimeout(() => setIsManualRefreshing(false), 500);
+  }, [refetch]);
 
   const closeMutation = useMutation({
     mutationFn: (positionId: string) => mt5Api.closePosition(metaApiAccountId!, positionId),
@@ -90,8 +99,8 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
               {isProfit ? '+' : ''}{totalProfit.toFixed(2)}
             </div>
             <RefreshCw 
-              className={`h-3 w-3 text-accent cursor-pointer ${isLoading ? 'animate-spin' : ''}`}
-              onClick={() => refetch()}
+              className={`h-3 w-3 text-accent cursor-pointer hover:text-accent/80 transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`}
+              onClick={handleManualRefresh}
             />
           </div>
         </div>
@@ -99,7 +108,10 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
       <CardContent className="p-0 flex-1">
         {isLoading && !positions ? (
           <div className="flex items-center justify-center py-8">
-            <RefreshCw className="h-6 w-6 text-accent animate-spin" />
+            <div className="flex flex-col items-center gap-2">
+              <RefreshCw className="h-6 w-6 text-accent animate-spin" />
+              <span className="text-xs text-muted-foreground">Loading positions...</span>
+            </div>
           </div>
         ) : positions && positions.length > 0 ? (
           <ScrollArea className="h-[250px]">
