@@ -2,11 +2,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { TrendingUp, TrendingDown, X, RefreshCw, Activity } from "lucide-react";
+import { TrendingUp, TrendingDown, X, RefreshCw, Activity, Loader2 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { mt5Api } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { useTradingData } from "@/hooks/useTradingData";
 
 interface Position {
   id: string;
@@ -27,15 +28,59 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+  const [pendingTrade, setPendingTrade] = useState<string | null>(null);
+  const [newPositionIds, setNewPositionIds] = useState<Set<string>>(new Set());
+  const previousPositionIdsRef = useRef<Set<string>>(new Set());
+  
+  const { tradeExecuted, clearTradeExecuted } = useTradingData();
 
-  const { data: positions, isLoading, refetch } = useQuery({
+  const { data: positions, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['positions', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : [],
     enabled: !!metaApiAccountId,
-    refetchInterval: 500, // Ultra-fast 500ms refresh for real-time position updates
+    refetchInterval: 400,
     refetchIntervalInBackground: true,
     staleTime: 0,
   });
+
+  useEffect(() => {
+    if (tradeExecuted) {
+      setPendingTrade(tradeExecuted.trade.symbol);
+      refetch();
+      
+      const timeout = setTimeout(() => {
+        setPendingTrade(null);
+        clearTradeExecuted();
+      }, 5000);
+      
+      return () => clearTimeout(timeout);
+    }
+  }, [tradeExecuted, refetch, clearTradeExecuted]);
+
+  useEffect(() => {
+    if (positions) {
+      const currentIds = new Set(positions.map(p => p.id));
+      const prevIds = previousPositionIdsRef.current;
+      
+      const newIds = new Set<string>();
+      currentIds.forEach(id => {
+        if (!prevIds.has(id)) {
+          newIds.add(id);
+        }
+      });
+      
+      if (newIds.size > 0) {
+        setNewPositionIds(newIds);
+        setPendingTrade(null);
+        
+        setTimeout(() => {
+          setNewPositionIds(new Set());
+        }, 3000);
+      }
+      
+      previousPositionIdsRef.current = currentIds;
+    }
+  }, [positions]);
 
   const handleManualRefresh = useCallback(async () => {
     setIsManualRefreshing(true);
@@ -96,9 +141,15 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
             )}
           </CardTitle>
           <div className="flex items-center gap-2">
+            {isFetching && !isManualRefreshing && (
+              <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" title="Updating..." />
+            )}
             <div className={`text-xs font-mono font-bold ${isProfit ? 'text-primary' : 'text-destructive'}`}>
               {isProfit ? '+' : ''}{totalProfit.toFixed(2)}
             </div>
+            <Badge variant="outline" className="text-[8px] px-1 py-0 h-4 border-primary/30 text-primary">
+              LIVE
+            </Badge>
             <RefreshCw 
               className={`h-3 w-3 text-accent cursor-pointer hover:text-accent/80 transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`}
               onClick={handleManualRefresh}
@@ -116,6 +167,14 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
           </div>
         ) : positions && positions.length > 0 ? (
           <ScrollArea className="h-[250px]">
+            {pendingTrade && (
+              <div className="p-3 bg-accent/10 border-b border-accent/30 animate-pulse">
+                <div className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 text-accent animate-spin" />
+                  <span className="text-xs text-accent font-medium">Opening {pendingTrade} position...</span>
+                </div>
+              </div>
+            )}
             <div className="divide-y divide-white/5">
               {positions.map((position) => {
                 const isBuy = position.type === 'POSITION_TYPE_BUY';
@@ -123,9 +182,15 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
                 const pips = isBuy 
                   ? (position.currentPrice - position.openPrice) * 10000
                   : (position.openPrice - position.currentPrice) * 10000;
+                const isNew = newPositionIds.has(position.id);
 
                 return (
-                  <div key={position.id} className="p-3 hover:bg-white/5 transition-colors group">
+                  <div 
+                    key={position.id} 
+                    className={`p-3 hover:bg-white/5 transition-all group ${
+                      isNew ? 'bg-primary/20 animate-pulse border-l-2 border-primary' : ''
+                    }`}
+                  >
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
                         {isBuy ? (
@@ -138,6 +203,11 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
                           {isBuy ? 'BUY' : 'SELL'}
                         </Badge>
                         <span className="text-xs text-muted-foreground">{position.volume} lots</span>
+                        {isNew && (
+                          <Badge className="text-[8px] bg-primary text-black font-bold animate-pulse">
+                            NEW
+                          </Badge>
+                        )}
                       </div>
                       <Button
                         size="sm"
@@ -185,6 +255,14 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
               })}
             </div>
           </ScrollArea>
+        ) : pendingTrade ? (
+          <div className="flex flex-col items-center justify-center py-8">
+            <div className="flex items-center gap-2 mb-2">
+              <Loader2 className="h-6 w-6 text-accent animate-spin" />
+            </div>
+            <p className="text-sm text-accent font-medium">Opening {pendingTrade} position...</p>
+            <p className="text-xs text-muted-foreground mt-1">Waiting for confirmation</p>
+          </div>
         ) : (
           <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
             <Activity className="h-8 w-8 mb-2 opacity-50" />
