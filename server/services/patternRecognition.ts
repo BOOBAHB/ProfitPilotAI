@@ -31,8 +31,8 @@ export interface PatternAnalysisResult {
 }
 
 export class PatternRecognitionService {
-  private readonly STALE_THRESHOLD_MS = 60000; // 1 minute
-  private readonly DELAYED_THRESHOLD_MS = 10000; // 10 seconds
+  private readonly STALE_THRESHOLD_MS = 120000; // 2 minutes - allows for current candle + processing
+  private readonly DELAYED_THRESHOLD_MS = 90000; // 1.5 minutes - current candle is forming
 
   // Calculate data freshness
   private getDataFreshness(candle: Candle): 'REALTIME' | 'DELAYED' | 'STALE' {
