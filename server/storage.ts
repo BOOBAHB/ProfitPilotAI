@@ -5,9 +5,10 @@ import {
   type Trade, type InsertTrade,
   type DetectedPattern, type InsertDetectedPattern,
   type TradeSignal, type InsertTradeSignal,
-  users, mt5Accounts, trades, detectedPatterns, tradeSignals
+  type DailyLossTracking, type InsertDailyLossTracking,
+  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking
 } from "@shared/schema";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 
 export interface IStorage {
   // Users
@@ -36,6 +37,11 @@ export interface IStorage {
   getRecentSignals(limit?: number): Promise<TradeSignal[]>;
   createTradeSignal(signal: InsertTradeSignal): Promise<TradeSignal>;
   markSignalExecuted(id: string): Promise<void>;
+
+  // Daily Loss Tracking
+  getDailyLoss(mt5AccountId: string, date: string): Promise<DailyLossTracking | undefined>;
+  updateDailyLoss(mt5AccountId: string, date: string, lossAmount: number, maxLossPercent: number): Promise<DailyLossTracking>;
+  checkDailyLossLimit(mt5AccountId: string, date: string, accountBalance: number, maxLossPercent: number): Promise<{ isLocked: boolean; currentLoss: number; maxLoss: number }>;
 }
 
 export class DbStorage implements IStorage {
@@ -130,6 +136,61 @@ export class DbStorage implements IStorage {
 
   async markSignalExecuted(id: string): Promise<void> {
     await db.update(tradeSignals).set({ isExecuted: true }).where(eq(tradeSignals.id, id));
+  }
+
+  // Daily Loss Tracking
+  async getDailyLoss(mt5AccountId: string, date: string): Promise<DailyLossTracking | undefined> {
+    const result = await db.select().from(dailyLossTracking)
+      .where(and(
+        eq(dailyLossTracking.mt5AccountId, mt5AccountId),
+        eq(dailyLossTracking.date, date)
+      ));
+    return result[0];
+  }
+
+  async updateDailyLoss(mt5AccountId: string, date: string, lossAmount: number, maxLossPercent: number): Promise<DailyLossTracking> {
+    const existing = await this.getDailyLoss(mt5AccountId, date);
+    
+    if (existing) {
+      const newTotalLoss = parseFloat(existing.totalLoss) + lossAmount;
+      await db.update(dailyLossTracking)
+        .set({ 
+          totalLoss: newTotalLoss.toFixed(4),
+          tradeCount: existing.tradeCount + 1,
+          maxLossPercent: maxLossPercent.toFixed(2),
+          updatedAt: new Date()
+        })
+        .where(eq(dailyLossTracking.id, existing.id));
+      
+      return { ...existing, totalLoss: newTotalLoss.toFixed(4), tradeCount: existing.tradeCount + 1 };
+    } else {
+      const result = await db.insert(dailyLossTracking)
+        .values({
+          mt5AccountId,
+          date,
+          totalLoss: lossAmount.toFixed(4),
+          tradeCount: 1,
+          maxLossPercent: maxLossPercent.toFixed(2),
+          isLocked: false,
+        })
+        .returning();
+      return result[0];
+    }
+  }
+
+  async checkDailyLossLimit(mt5AccountId: string, date: string, accountBalance: number, maxLossPercent: number): Promise<{ isLocked: boolean; currentLoss: number; maxLoss: number }> {
+    const existing = await this.getDailyLoss(mt5AccountId, date);
+    const currentLoss = existing ? parseFloat(existing.totalLoss) : 0;
+    const maxLoss = accountBalance * (maxLossPercent / 100);
+    const isLocked = currentLoss >= maxLoss;
+    
+    if (isLocked && existing && !existing.isLocked) {
+      await db.update(dailyLossTracking)
+        .set({ isLocked: true })
+        .where(eq(dailyLossTracking.id, existing.id));
+    }
+    
+    return { isLocked, currentLoss, maxLoss };
   }
 }
 

@@ -199,6 +199,179 @@ export async function registerRoutes(
     }
   });
 
+  // Get risk management data (ATR-based stop loss/take profit)
+  app.get("/api/mt5/risk-analysis/:metaApiAccountId/:symbol", async (req, res) => {
+    try {
+      if (!hasMetaApiToken()) {
+        return res.status(400).json({ error: "MetaAPI token not configured" });
+      }
+
+      const { metaApiAccountId, symbol } = req.params;
+      const riskPercent = parseFloat(req.query.riskPercent as string) || 1;
+      const rewardRatio = parseFloat(req.query.rewardRatio as string) || 2;
+      
+      const metaApi = getMetaApiService();
+      const candles = await metaApi.getCandles(metaApiAccountId, symbol, '1m', undefined, 50);
+      
+      if (!candles || candles.length < 14) {
+        return res.status(400).json({ error: "Not enough candle data for ATR calculation" });
+      }
+
+      // Calculate ATR (Average True Range) for volatility-based SL/TP
+      let atrSum = 0;
+      for (let i = 1; i < Math.min(candles.length, 15); i++) {
+        const high = candles[i].high;
+        const low = candles[i].low;
+        const prevClose = candles[i - 1].close;
+        
+        const tr = Math.max(
+          high - low,
+          Math.abs(high - prevClose),
+          Math.abs(low - prevClose)
+        );
+        atrSum += tr;
+      }
+      const atr = atrSum / 14;
+      
+      // Calculate volatility level
+      const currentPrice = candles[candles.length - 1].close;
+      const atrPercentage = (atr / currentPrice) * 100;
+      let volatility: 'HIGH' | 'MEDIUM' | 'LOW' = 'MEDIUM';
+      if (atrPercentage > 0.5) volatility = 'HIGH';
+      else if (atrPercentage < 0.2) volatility = 'LOW';
+      
+      // ATR multipliers based on volatility
+      const slMultiplier = volatility === 'HIGH' ? 2.0 : volatility === 'MEDIUM' ? 1.5 : 1.0;
+      const tpMultiplier = slMultiplier * rewardRatio; // 1:2 risk/reward ratio
+      
+      // Calculate adaptive SL/TP distances
+      const stopLossDistance = atr * slMultiplier;
+      const takeProfitDistance = atr * tpMultiplier;
+      
+      // Get symbol specs for pip calculations
+      const pipSize = symbol.includes('JPY') ? 0.01 : symbol.includes('XAU') ? 0.01 : 0.0001;
+      const stopLossPips = Math.round(stopLossDistance / pipSize);
+      const takeProfitPips = Math.round(takeProfitDistance / pipSize);
+      
+      res.json({
+        symbol,
+        atr,
+        atrPercentage,
+        volatility,
+        riskPercent,
+        rewardRatio,
+        stopLossDistance,
+        takeProfitDistance,
+        stopLossPips,
+        takeProfitPips,
+        currentPrice,
+        recommendedSL: {
+          buy: currentPrice - stopLossDistance,
+          sell: currentPrice + stopLossDistance
+        },
+        recommendedTP: {
+          buy: currentPrice + takeProfitDistance,
+          sell: currentPrice - takeProfitDistance
+        }
+      });
+    } catch (error: any) {
+      console.error("Risk analysis error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  const SERVER_ENFORCED_MAX_DAILY_LOSS_PERCENT = 5;
+
+  // Daily Loss Tracking Routes
+  app.get("/api/risk/daily-loss/:mt5AccountId", async (req, res) => {
+    try {
+      const { mt5AccountId } = req.params;
+      
+      const mt5Account = await storage.getMt5Account(mt5AccountId);
+      if (!mt5Account || !mt5Account.metaApiAccountId) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      
+      const metaApi = getMetaApiService();
+      const accountInfo = await metaApi.getAccountInformation(mt5Account.metaApiAccountId);
+      const accountBalance = accountInfo.balance || 100;
+      
+      const maxLossPercent = SERVER_ENFORCED_MAX_DAILY_LOSS_PERCENT;
+      
+      const today = new Date().toISOString().split('T')[0];
+      const result = await storage.checkDailyLossLimit(mt5AccountId, today, accountBalance, maxLossPercent);
+      
+      res.json({
+        date: today,
+        currentLoss: result.currentLoss,
+        maxLoss: result.maxLoss,
+        isLocked: result.isLocked,
+        lossPercent: accountBalance > 0 ? (result.currentLoss / accountBalance) * 100 : 0,
+        remainingLoss: Math.max(0, result.maxLoss - result.currentLoss)
+      });
+    } catch (error: any) {
+      console.error("Daily loss check error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/risk/record-loss", async (req, res) => {
+    try {
+      const { mt5AccountId, lossAmount } = req.body;
+      
+      if (!mt5AccountId || lossAmount === undefined) {
+        return res.status(400).json({ error: "Missing mt5AccountId or lossAmount" });
+      }
+      
+      const maxLossPercent = SERVER_ENFORCED_MAX_DAILY_LOSS_PERCENT;
+      
+      const today = new Date().toISOString().split('T')[0];
+      const result = await storage.updateDailyLoss(mt5AccountId, today, Math.abs(lossAmount), maxLossPercent);
+      
+      res.json({
+        success: true,
+        totalLoss: parseFloat(result.totalLoss),
+        tradeCount: result.tradeCount
+      });
+    } catch (error: any) {
+      console.error("Record loss error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/risk/can-trade/:mt5AccountId", async (req, res) => {
+    try {
+      const { mt5AccountId } = req.params;
+      
+      const mt5Account = await storage.getMt5Account(mt5AccountId);
+      if (!mt5Account || !mt5Account.metaApiAccountId) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      
+      const metaApi = getMetaApiService();
+      const accountInfo = await metaApi.getAccountInformation(mt5Account.metaApiAccountId);
+      const accountBalance = accountInfo.balance || 100;
+      
+      const maxLossPercent = SERVER_ENFORCED_MAX_DAILY_LOSS_PERCENT;
+      
+      const today = new Date().toISOString().split('T')[0];
+      const { isLocked, currentLoss, maxLoss } = await storage.checkDailyLossLimit(mt5AccountId, today, accountBalance, maxLossPercent);
+      
+      res.json({
+        canTrade: !isLocked,
+        reason: isLocked 
+          ? `Daily loss limit reached ($${currentLoss.toFixed(2)} of $${maxLoss.toFixed(2)} max)` 
+          : `Risk OK: $${currentLoss.toFixed(2)} / $${maxLoss.toFixed(2)} (${((currentLoss/maxLoss)*100).toFixed(1)}% of limit)`,
+        currentLoss,
+        maxLoss,
+        remainingCapacity: Math.max(0, maxLoss - currentLoss)
+      });
+    } catch (error: any) {
+      console.error("Can trade check error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Close a position
   app.post("/api/mt5/close-position", async (req, res) => {
     try {

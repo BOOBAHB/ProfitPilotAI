@@ -92,6 +92,23 @@ export const mt5Api = {
       method: 'POST',
       body: JSON.stringify({ metaApiAccountId, positionId }),
     }),
+
+  getRiskAnalysis: (metaApiAccountId: string, symbol: string, riskPercent: number = 1, rewardRatio: number = 2) =>
+    request<{
+      symbol: string;
+      atr: number;
+      atrPercentage: number;
+      volatility: 'HIGH' | 'MEDIUM' | 'LOW';
+      riskPercent: number;
+      rewardRatio: number;
+      stopLossDistance: number;
+      takeProfitDistance: number;
+      stopLossPips: number;
+      takeProfitPips: number;
+      currentPrice: number;
+      recommendedSL: { buy: number; sell: number };
+      recommendedTP: { buy: number; sell: number };
+    }>(`/mt5/risk-analysis/${metaApiAccountId}/${symbol}?riskPercent=${riskPercent}&rewardRatio=${rewardRatio}`),
 };
 
 // Trade API
@@ -129,4 +146,32 @@ export const patternApi = {
 // Signal API
 export const signalApi = {
   getRecent: () => request<any[]>('/signals'),
+};
+
+// Risk Management API
+export const riskApi = {
+  getDailyLoss: (mt5AccountId: string) =>
+    request<{
+      date: string;
+      currentLoss: number;
+      maxLoss: number;
+      isLocked: boolean;
+      lossPercent: number;
+      remainingLoss: number;
+    }>(`/risk/daily-loss/${mt5AccountId}`),
+
+  recordLoss: (mt5AccountId: string, lossAmount: number) =>
+    request<{ success: boolean; totalLoss: number; tradeCount: number }>('/risk/record-loss', {
+      method: 'POST',
+      body: JSON.stringify({ mt5AccountId, lossAmount }),
+    }),
+
+  canTrade: (mt5AccountId: string) =>
+    request<{
+      canTrade: boolean;
+      reason: string;
+      currentLoss: number;
+      maxLoss: number;
+      remainingCapacity: number;
+    }>(`/risk/can-trade/${mt5AccountId}`),
 };

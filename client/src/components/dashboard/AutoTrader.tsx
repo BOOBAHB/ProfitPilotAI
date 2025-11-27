@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Bot, TrendingUp, TrendingDown, AlertTriangle, Zap, Target, Shield, Activity, DollarSign, Brain, Eye, Flame, Crosshair, Gauge, Crown } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
-import { tradeApi, mt5Api } from "@/lib/api";
+import { tradeApi, mt5Api, riskApi } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { useTradingData } from "@/hooks/useTradingData";
 
@@ -28,6 +28,15 @@ interface TradeMemory {
 
 type TradingMode = 'quantum' | 'trend' | 'pattern' | 'momentum' | 'guardian';
 
+interface RiskConfig {
+  riskPercentPerTrade: number;
+  rewardRatio: number;
+  useATRStops: boolean;
+  atrMultiplier: number;
+  maxDailyLossPercent: number;
+  minRiskRewardRatio: number;
+}
+
 interface ModeConfig {
   name: string;
   icon: React.ReactNode;
@@ -44,6 +53,7 @@ interface ModeConfig {
   trailingStopPercent: number;
   requireTrendConfirm: boolean;
   symbols: string[];
+  risk: RiskConfig;
 }
 
 const TRADING_MODES: Record<TradingMode, ModeConfig> = {
@@ -52,7 +62,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Zap className="w-4 h-4" />,
     color: "text-cyan-400",
     bgColor: "bg-cyan-500/20 border-cyan-500/50",
-    description: "Ultra-fast micro scalping with instant profit capture",
+    description: "Ultra-fast scalping with 1:2 risk/reward & ATR stops",
     minConfidence: 95,
     maxSpreadMultiplier: 2.5,
     tradeIntervalMs: 5000,
@@ -63,13 +73,21 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     trailingStopPercent: 0.3,
     requireTrendConfirm: false,
     symbols: ['EURUSD', 'GBPUSD', 'XAUUSD'],
+    risk: {
+      riskPercentPerTrade: 0.5,
+      rewardRatio: 2,
+      useATRStops: true,
+      atrMultiplier: 1.0,
+      maxDailyLossPercent: 3,
+      minRiskRewardRatio: 1.5,
+    },
   },
   trend: {
     name: "Trend Rider",
     icon: <TrendingUp className="w-4 h-4" />,
     color: "text-green-400",
     bgColor: "bg-green-500/20 border-green-500/50",
-    description: "Follows major trends for bigger profit swings",
+    description: "Follows trends with 1:2.5 risk/reward & volatility stops",
     minConfidence: 92,
     maxSpreadMultiplier: 3,
     tradeIntervalMs: 15000,
@@ -80,13 +98,21 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     trailingStopPercent: 0.5,
     requireTrendConfirm: true,
     symbols: ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'],
+    risk: {
+      riskPercentPerTrade: 1.0,
+      rewardRatio: 2.5,
+      useATRStops: true,
+      atrMultiplier: 1.5,
+      maxDailyLossPercent: 5,
+      minRiskRewardRatio: 2.0,
+    },
   },
   pattern: {
     name: "Pattern Master",
     icon: <Crosshair className="w-4 h-4" />,
     color: "text-purple-400",
     bgColor: "bg-purple-500/20 border-purple-500/50",
-    description: "Only trades highest-confidence pattern setups",
+    description: "High-confidence patterns with strict 1:2 risk control",
     minConfidence: 99,
     maxSpreadMultiplier: 1.5,
     tradeIntervalMs: 20000,
@@ -97,13 +123,21 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     trailingStopPercent: 0.4,
     requireTrendConfirm: true,
     symbols: ['EURUSD', 'GBPUSD', 'XAUUSD'],
+    risk: {
+      riskPercentPerTrade: 1.0,
+      rewardRatio: 2.0,
+      useATRStops: true,
+      atrMultiplier: 1.2,
+      maxDailyLossPercent: 4,
+      minRiskRewardRatio: 2.0,
+    },
   },
   momentum: {
     name: "Momentum Blitz",
     icon: <Flame className="w-4 h-4" />,
     color: "text-orange-400",
     bgColor: "bg-orange-500/20 border-orange-500/50",
-    description: "Aggressive breakout trading with quick exits",
+    description: "Breakout trading with adaptive 1:1.5 risk/reward",
     minConfidence: 90,
     maxSpreadMultiplier: 3,
     tradeIntervalMs: 3000,
@@ -114,13 +148,21 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     trailingStopPercent: 0.25,
     requireTrendConfirm: false,
     symbols: ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'],
+    risk: {
+      riskPercentPerTrade: 1.5,
+      rewardRatio: 1.5,
+      useATRStops: true,
+      atrMultiplier: 0.8,
+      maxDailyLossPercent: 6,
+      minRiskRewardRatio: 1.5,
+    },
   },
   guardian: {
     name: "Safe Guardian",
     icon: <Shield className="w-4 h-4" />,
     color: "text-blue-400",
     bgColor: "bg-blue-500/20 border-blue-500/50",
-    description: "Most conservative mode - capital preservation first",
+    description: "Capital preservation with strict 1:3 risk/reward",
     minConfidence: 99,
     maxSpreadMultiplier: 1,
     tradeIntervalMs: 30000,
@@ -131,15 +173,31 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     trailingStopPercent: 0.6,
     requireTrendConfirm: true,
     symbols: ['EURUSD'],
+    risk: {
+      riskPercentPerTrade: 0.5,
+      rewardRatio: 3.0,
+      useATRStops: true,
+      atrMultiplier: 2.0,
+      maxDailyLossPercent: 2,
+      minRiskRewardRatio: 2.5,
+    },
   },
 };
 
-const SYMBOL_SPECS: Record<string, { pipSize: number; precision: number; minSpread: number }> = {
-  'EURUSD': { pipSize: 0.0001, precision: 5, minSpread: 0.0002 },
-  'GBPUSD': { pipSize: 0.0001, precision: 5, minSpread: 0.0003 },
-  'USDJPY': { pipSize: 0.01, precision: 3, minSpread: 0.02 },
-  'XAUUSD': { pipSize: 0.01, precision: 2, minSpread: 0.30 },
+const SYMBOL_SPECS: Record<string, { pipSize: number; precision: number; minSpread: number; tickValue: number; contractSize: number }> = {
+  'EURUSD': { pipSize: 0.0001, precision: 5, minSpread: 0.0002, tickValue: 10, contractSize: 100000 },
+  'GBPUSD': { pipSize: 0.0001, precision: 5, minSpread: 0.0003, tickValue: 10, contractSize: 100000 },
+  'USDJPY': { pipSize: 0.01, precision: 3, minSpread: 0.02, tickValue: 6.67, contractSize: 100000 },
+  'XAUUSD': { pipSize: 0.01, precision: 2, minSpread: 0.30, tickValue: 1, contractSize: 100 },
 };
+
+interface RiskAnalysisData {
+  symbol: string;
+  atr: number;
+  volatility: 'HIGH' | 'MEDIUM' | 'LOW';
+  stopLossDistance: number;
+  takeProfitDistance: number;
+}
 
 export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTraderProps) {
   const [isEnabled, setIsEnabled] = useState(false);
@@ -153,6 +211,8 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
   const [profitsTaken, setProfitsTaken] = useState(0);
   const [aiStatus, setAiStatus] = useState<string>("Analyzing market...");
   const [aiDecision, setAiDecision] = useState<string | null>(null);
+  const [dailyLoss, setDailyLoss] = useState(0);
+  const [riskAnalysisCache, setRiskAnalysisCache] = useState<Map<string, RiskAnalysisData>>(new Map());
   const [modeStats, setModeStats] = useState<Record<TradingMode, { trades: number; profit: number }>>({
     quantum: { trades: 0, profit: 0 },
     trend: { trades: 0, profit: 0 },
@@ -183,6 +243,13 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : [],
     enabled: !!metaApiAccountId,
     refetchInterval: 300,
+  });
+
+  const { data: dailyLossData } = useQuery({
+    queryKey: ['daily-loss', mt5AccountId],
+    queryFn: () => mt5AccountId ? riskApi.getDailyLoss(mt5AccountId) : null,
+    enabled: !!mt5AccountId,
+    refetchInterval: 5000,
   });
 
   const executeTradeMutation = useMutation({
@@ -281,20 +348,100 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     return currentCount >= config.maxPositionsPerSymbol;
   }, [countSymbolPositions, config]);
 
-  const calculateTPSL = useCallback((symbol: string, type: 'BUY' | 'SELL', price: number) => {
+  const fetchRiskAnalysis = useCallback(async (symbol: string): Promise<RiskAnalysisData | null> => {
+    if (!metaApiAccountId) return null;
+    
+    const cacheKey = `${symbol}-${activeMode}-${config.risk.atrMultiplier}`;
+    const cached = riskAnalysisCache.get(cacheKey);
+    if (cached) return cached;
+    
+    try {
+      const analysis = await mt5Api.getRiskAnalysis(
+        metaApiAccountId, 
+        symbol, 
+        config.risk.riskPercentPerTrade, 
+        config.risk.rewardRatio
+      );
+      
+      const data: RiskAnalysisData = {
+        symbol,
+        atr: analysis.atr,
+        volatility: analysis.volatility,
+        stopLossDistance: analysis.stopLossDistance * config.risk.atrMultiplier,
+        takeProfitDistance: analysis.takeProfitDistance * config.risk.atrMultiplier,
+      };
+      
+      setRiskAnalysisCache(prev => new Map(prev).set(cacheKey, data));
+      return data;
+    } catch (error) {
+      console.error('Risk analysis fetch failed:', error);
+      return null;
+    }
+  }, [metaApiAccountId, config.risk, riskAnalysisCache, activeMode]);
+
+  const calculatePositionSize = useCallback((
+    symbol: string, 
+    stopLossDistance: number,
+    accountBalance: number
+  ): number => {
+    const riskAmount = accountBalance * (config.risk.riskPercentPerTrade / 100);
     const spec = getSymbolSpec(symbol);
-    const tpDistance = config.takeProfitPips * spec.pipSize;
-    const slDistance = (config.takeProfitPips + 1) * spec.pipSize;
+    
+    const stopLossPips = stopLossDistance / spec.pipSize;
+    
+    const pipValuePerLot = spec.tickValue;
+    const riskPerLot = stopLossPips * pipValuePerLot;
+    
+    let volume = riskAmount / riskPerLot;
+    
+    const minVolume = 0.01;
+    const maxVolume = Math.min(0.10, accountBalance / (spec.contractSize * 0.001));
+    volume = Math.max(minVolume, Math.min(maxVolume, Math.round(volume * 100) / 100));
+    
+    console.log(`[Position Size] ${symbol}: Risk $${riskAmount.toFixed(2)} / SL ${stopLossPips.toFixed(1)} pips / PipValue $${pipValuePerLot} = ${volume} lots`);
+    
+    return volume;
+  }, [config.risk.riskPercentPerTrade, getSymbolSpec]);
+
+  const calculateTPSL = useCallback((
+    symbol: string, 
+    type: 'BUY' | 'SELL', 
+    price: number,
+    riskData?: RiskAnalysisData | null
+  ) => {
+    const spec = getSymbolSpec(symbol);
+    
+    let slDistance: number;
+    let tpDistance: number;
+    
+    if (config.risk.useATRStops && riskData) {
+      slDistance = riskData.stopLossDistance;
+      tpDistance = riskData.takeProfitDistance;
+      
+      console.log(`[Risk Mgmt] ${symbol} ATR-based: SL=${(slDistance / spec.pipSize).toFixed(1)}pips, TP=${(tpDistance / spec.pipSize).toFixed(1)}pips, Volatility=${riskData.volatility}`);
+    } else {
+      tpDistance = config.takeProfitPips * spec.pipSize;
+      slDistance = tpDistance / config.risk.rewardRatio;
+    }
+    
+    const minSlDistance = 2 * spec.pipSize;
+    const maxSlDistance = 50 * spec.pipSize;
+    slDistance = Math.max(minSlDistance, Math.min(maxSlDistance, slDistance));
+    tpDistance = slDistance * config.risk.rewardRatio;
 
     if (type === 'BUY') {
       return {
         takeProfit: parseFloat((price + tpDistance).toFixed(spec.precision)),
         stopLoss: parseFloat((price - slDistance).toFixed(spec.precision)),
+        slPips: slDistance / spec.pipSize,
+        tpPips: tpDistance / spec.pipSize,
       };
     } else {
       return {
         takeProfit: parseFloat((price - tpDistance).toFixed(spec.precision)),
         stopLoss: parseFloat((price + slDistance).toFixed(spec.precision)),
+        slPips: slDistance / spec.pipSize,
+        tpPips: tpDistance / spec.pipSize,
       };
     }
   }, [getSymbolSpec, config]);
@@ -329,8 +476,12 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       return { canTrade: false, reason: 'Insufficient margin' };
     }
 
-    return { canTrade: true, reason: 'All conditions met' };
-  }, [hasExistingPosition, checkSpread, analyzeTrend, lastTradeTime, accountInfo, config]);
+    if (dailyLossData?.isLocked) {
+      return { canTrade: false, reason: `Daily loss limit reached ($${dailyLossData.currentLoss.toFixed(2)}/${dailyLossData.maxLoss.toFixed(2)})` };
+    }
+
+    return { canTrade: true, reason: `Risk: ${config.risk.riskPercentPerTrade}% | R:R 1:${config.risk.rewardRatio}` };
+  }, [hasExistingPosition, checkSpread, analyzeTrend, lastTradeTime, accountInfo, config, dailyLossData]);
 
   useEffect(() => {
     prices.forEach(price => {
@@ -436,11 +587,18 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         console.log(`AI [${originConfig.name}]: Emergency exit on ${position.symbol}: ${profit.toFixed(4)}`);
         closingPositionsRef.current.add(position.id);
         setTradesLost(prev => prev + 1);
+        setDailyLoss(prev => prev + Math.abs(profit));
         setModeStats(prev => ({
           ...prev,
           [originMode]: { trades: prev[originMode].trades + 1, profit: prev[originMode].profit + profit }
         }));
         if (memoryKey) tradeMemoryRef.current.delete(memoryKey);
+        
+        if (mt5AccountId) {
+          riskApi.recordLoss(mt5AccountId, Math.abs(profit))
+            .then(() => queryClient.invalidateQueries({ queryKey: ['daily-loss'] }))
+            .catch(err => console.error('Failed to record loss:', err));
+        }
         
         toast({
           title: `${originConfig.name.toUpperCase()}: LOSS MINIMIZED`,
@@ -456,6 +614,12 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       if (memory && memory.peakProfit > originConfig.profitLockThreshold && profit < memory.peakProfit * originConfig.trailingStopPercent) {
         console.log(`AI [${originConfig.name}]: Trailing stop triggered on ${position.symbol}`);
         closingPositionsRef.current.add(position.id);
+        
+        if (profit < 0 && mt5AccountId) {
+          riskApi.recordLoss(mt5AccountId, Math.abs(profit))
+            .then(() => queryClient.invalidateQueries({ queryKey: ['daily-loss'] }))
+            .catch(err => console.error('Failed to record loss:', err));
+        }
         setProfitsTaken(prev => prev + Math.max(0, profit));
         if (profit >= 0) setTradesWon(prev => prev + 1);
         else setTradesLost(prev => prev + 1);
@@ -520,19 +684,43 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     if (!symbolPrice) return;
 
     const entryPrice = latestSignal.action === 'BUY' ? symbolPrice.ask : symbolPrice.bid;
-    const { takeProfit, stopLoss } = calculateTPSL(latestSignal.symbol, latestSignal.action, entryPrice);
     
-    setAiDecision(`ENTERING: ${latestSignal.action} ${latestSignal.symbol} @ ${entryPrice.toFixed(5)}`);
+    const executeWithRiskManagement = async () => {
+      const riskData = await fetchRiskAnalysis(latestSignal.symbol);
+      
+      const { takeProfit, stopLoss, slPips, tpPips } = calculateTPSL(
+        latestSignal.symbol, 
+        latestSignal.action, 
+        entryPrice,
+        riskData
+      );
+      
+      const spec = getSymbolSpec(latestSignal.symbol);
+      const slDistance = Math.abs(entryPrice - stopLoss);
+      const volume = calculatePositionSize(latestSignal.symbol, slDistance, accountInfo?.balance || balance);
+      
+      const volatilityLabel = riskData?.volatility || 'N/A';
+      setAiDecision(`ENTERING: ${latestSignal.action} ${latestSignal.symbol} @ ${entryPrice.toFixed(5)} | SL:${slPips?.toFixed(0)}p TP:${tpPips?.toFixed(0)}p Vol:${volatilityLabel}`);
+      
+      console.log(`[Trade Execution] ${latestSignal.action} ${latestSignal.symbol}`);
+      console.log(`  Risk: ${config.risk.riskPercentPerTrade}% of $${(accountInfo?.balance || balance).toFixed(2)}`);
+      console.log(`  R:R Ratio: 1:${config.risk.rewardRatio}`);
+      console.log(`  SL: ${slPips?.toFixed(1)} pips, TP: ${tpPips?.toFixed(1)} pips`);
+      console.log(`  Volume: ${volume} lots`);
+      console.log(`  Volatility: ${volatilityLabel}`);
+      
+      executeTradeMutation.mutate({
+        symbol: latestSignal.symbol,
+        type: latestSignal.action,
+        volume,
+        stopLoss,
+        takeProfit,
+      });
+    };
     
-    executeTradeMutation.mutate({
-      symbol: latestSignal.symbol,
-      type: latestSignal.action,
-      volume: 0.01,
-      stopLoss,
-      takeProfit,
-    });
+    executeWithRiskManagement();
 
-  }, [signals, isEnabled, mt5AccountId, metaApiAccountId, isConnected, lastSignalKey, prices, shouldEnterTrade, calculateTPSL, executeTradeMutation]);
+  }, [signals, isEnabled, mt5AccountId, metaApiAccountId, isConnected, lastSignalKey, prices, shouldEnterTrade, calculateTPSL, executeTradeMutation, fetchRiskAnalysis, calculatePositionSize, getSymbolSpec, accountInfo, balance, config.risk]);
 
   const canEnable = metaApiAccountId && mt5AccountId && balance > 0 && isConnected;
   const winRate = tradesExecuted > 0 ? ((tradesWon / tradesExecuted) * 100).toFixed(1) : '100.0';
@@ -607,14 +795,34 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
               <span className={`text-xs font-bold ${config.color}`}>{config.name}</span>
             </div>
             <p className="text-[10px] text-muted-foreground">{config.description}</p>
-            <div className="grid grid-cols-3 gap-2 mt-2 text-[9px]">
+            <div className="grid grid-cols-4 gap-2 mt-2 text-[9px]">
               <div>
-                <span className="text-muted-foreground">Confidence:</span>
+                <span className="text-muted-foreground">Risk:</span>
+                <span className="text-white ml-1">{config.risk.riskPercentPerTrade}%</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">R:R:</span>
+                <span className="text-primary ml-1">1:{config.risk.rewardRatio}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Conf:</span>
                 <span className="text-white ml-1">{config.minConfidence}%</span>
               </div>
               <div>
-                <span className="text-muted-foreground">TP:</span>
-                <span className="text-white ml-1">{config.takeProfitPips}p</span>
+                <span className="text-muted-foreground">ATR:</span>
+                <span className={`ml-1 ${config.risk.useATRStops ? 'text-primary' : 'text-muted-foreground'}`}>
+                  {config.risk.useATRStops ? 'ON' : 'OFF'}
+                </span>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2 mt-1 text-[9px]">
+              <div>
+                <span className="text-muted-foreground">Max Daily Loss:</span>
+                <span className="text-destructive ml-1">{config.risk.maxDailyLossPercent}%</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Min R:R:</span>
+                <span className="text-white ml-1">{config.risk.minRiskRewardRatio}</span>
               </div>
               <div>
                 <span className="text-muted-foreground">Symbols:</span>
@@ -659,7 +867,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
           />
         </div>
 
-        <div className="grid grid-cols-4 gap-2 text-center">
+        <div className="grid grid-cols-5 gap-2 text-center">
           <div className="p-2 rounded bg-black/30 border border-white/5">
             <p className="text-[10px] text-muted-foreground">Trades</p>
             <p className="text-lg font-bold font-mono text-white">{tradesExecuted}</p>
@@ -675,6 +883,15 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
           <div className="p-2 rounded bg-accent/10 border border-accent/20">
             <p className="text-[10px] text-muted-foreground">Win%</p>
             <p className="text-lg font-bold font-mono text-accent">{winRate}%</p>
+          </div>
+          <div className="p-2 rounded bg-yellow-500/10 border border-yellow-500/20">
+            <p className="text-[10px] text-muted-foreground">Day Loss</p>
+            <p className={`text-sm font-bold font-mono ${dailyLossData?.lossPercent && dailyLossData.lossPercent > config.risk.maxDailyLossPercent * 0.8 ? 'text-destructive' : 'text-yellow-500'}`}>
+              ${(dailyLossData?.currentLoss || 0).toFixed(2)}
+            </p>
+            {dailyLossData?.isLocked && (
+              <p className="text-[8px] text-destructive animate-pulse">LOCKED</p>
+            )}
           </div>
         </div>
 
