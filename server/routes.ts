@@ -448,31 +448,58 @@ export async function registerRoutes(
         }
       };
 
-      // Analyze patterns every 30 seconds
+      // Analyze patterns with real-time data validation
       const analyzePatterns = async () => {
-        console.log('[Pattern Analysis] Starting pattern scan...');
+        console.log('[Pattern Analysis] Starting real-time pattern scan...');
         for (const symbol of symbols) {
           try {
+            // Fetch fresh candle data from MetaAPI
             const candles = await metaApi.getCandles(metaApiAccountId, symbol, '1m', undefined, 100);
             
-            if (!candles || candles.length === 0) continue;
+            if (!candles || candles.length === 0) {
+              console.log(`[Pattern Analysis] ${symbol}: No candle data available`);
+              continue;
+            }
             
+            // Format candles with volume for enhanced analysis
             const formattedCandles = candles.map((c: any) => ({
               open: c.open,
               high: c.high,
               low: c.low,
               close: c.close,
-              time: new Date(c.time)
+              time: new Date(c.time),
+              volume: c.volume || c.tickVolume || 0
             }));
 
-            const detectedPatterns = patternRecognitionService.analyzeCandles(formattedCandles);
+            // Use enhanced analysis with market context
+            const analysisResult = patternRecognitionService.analyzeWithContext(formattedCandles);
             
-            if (detectedPatterns.length > 0) {
-              console.log(`[Pattern Analysis] ${symbol}: Found ${detectedPatterns.length} patterns - ${detectedPatterns.map(p => `${p.pattern}(${p.confidence}%)`).join(', ')}`);
+            // Log data quality status
+            if (!analysisResult.dataQuality.isFresh) {
+              console.log(`[Pattern Analysis] ${symbol}: WARNING - Data is ${analysisResult.dataQuality.ageMs}ms old (${analysisResult.dataQuality.isFresh ? 'FRESH' : 'STALE'})`);
+            }
+            
+            // Log market context
+            console.log(`[Market Context] ${symbol}: Trend=${analysisResult.marketContext.trend}, Volatility=${analysisResult.marketContext.volatility}, Momentum=${analysisResult.marketContext.momentum.toFixed(2)}%`);
+            
+            if (analysisResult.patterns.length > 0) {
+              console.log(`[Pattern Analysis] ${symbol}: Found ${analysisResult.patterns.length} patterns:`);
+              analysisResult.patterns.forEach(p => {
+                console.log(`  - ${p.pattern} (${p.type}): ${p.confidence.toFixed(1)}% confidence [${p.dataFreshness}]`);
+                if (p.confirmationFactors.length > 0) {
+                  console.log(`    Confirmations: ${p.confirmationFactors.join(', ')}`);
+                }
+              });
             }
 
-            for (const pattern of detectedPatterns) {
-              // Save pattern to database
+            for (const pattern of analysisResult.patterns) {
+              // Skip stale patterns - only trade on real-time data
+              if (pattern.dataFreshness === 'STALE') {
+                console.log(`[Pattern Analysis] ${symbol}: Skipping ${pattern.pattern} - data is stale`);
+                continue;
+              }
+
+              // Save pattern to database with enhanced data
               await storage.createDetectedPattern({
                 mt5AccountId,
                 symbol,
@@ -483,27 +510,31 @@ export async function registerRoutes(
                 price: pattern.candle.close.toString()
               });
 
-              // Broadcast pattern detection
+              // Broadcast pattern detection with enhanced info
               broadcast({
                 type: "PATTERN_DETECTED",
                 symbol,
                 pattern: pattern.pattern,
                 patternType: pattern.type,
-                confidence: pattern.confidence
+                confidence: pattern.confidence,
+                confirmations: pattern.confirmationFactors,
+                dataFreshness: pattern.dataFreshness,
+                marketContext: analysisResult.marketContext
               });
 
-              // Create trade signal for high-confidence patterns (lowered to 90% for scalping)
-              if (pattern.confidence > 90) {
+              // Create trade signal for high-confidence patterns on fresh data
+              // Only create signals for REALTIME data with 90%+ confidence
+              if (pattern.confidence >= 90 && pattern.dataFreshness === 'REALTIME') {
                 const signalType = pattern.type === 'BULLISH' ? 'BUY' : pattern.type === 'BEARISH' ? 'SELL' : null;
                 
                 if (signalType) {
-                  console.log(`[Trade Signal] ${signalType} ${symbol} - ${pattern.pattern} with ${pattern.confidence}% confidence`);
+                  console.log(`[Trade Signal] ${signalType} ${symbol} - ${pattern.pattern} with ${pattern.confidence.toFixed(1)}% confidence [${pattern.confirmationFactors.length} confirmations]`);
                   
                   await storage.createTradeSignal({
                     symbol,
                     type: signalType,
                     confidence: pattern.confidence.toString(),
-                    source: `Pattern: ${pattern.pattern}`,
+                    source: `Pattern: ${pattern.pattern} | ${pattern.confirmationFactors.join(', ')}`,
                     price: pattern.candle.close.toString()
                   });
 
@@ -512,13 +543,15 @@ export async function registerRoutes(
                     symbol,
                     action: signalType,
                     confidence: pattern.confidence,
-                    pattern: pattern.pattern
+                    pattern: pattern.pattern,
+                    confirmations: pattern.confirmationFactors,
+                    marketContext: analysisResult.marketContext
                   });
                 }
               }
             }
           } catch (error) {
-            // Silently fail for individual symbols
+            console.error(`[Pattern Analysis] ${symbol}: Error -`, error);
           }
         }
       };
