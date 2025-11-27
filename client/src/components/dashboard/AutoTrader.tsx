@@ -20,7 +20,7 @@ interface AutoTraderProps {
 export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTraderProps) {
   const [isEnabled, setIsEnabled] = useState(false);
   const [riskPercent, setRiskPercent] = useState(1);
-  const [minConfidence, setMinConfidence] = useState(97);
+  const [minConfidence, setMinConfidence] = useState(95);
   const [tradesExecuted, setTradesExecuted] = useState(0);
   const [lastSignal, setLastSignal] = useState<string | null>(null);
 
