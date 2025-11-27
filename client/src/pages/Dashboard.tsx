@@ -22,7 +22,7 @@ export default function Dashboard() {
   const { data: accounts } = useQuery({
     queryKey: ['mt5-accounts'],
     queryFn: () => mt5Api.getAccounts('default-user'),
-    refetchInterval: 10000,
+    refetchInterval: 5000,
   });
 
   // Get live account info for balance
@@ -32,7 +32,9 @@ export default function Dashboard() {
       ? mt5Api.getLiveAccountInfo(connectedAccount.metaApiAccountId) 
       : null,
     enabled: !!connectedAccount?.metaApiAccountId,
-    refetchInterval: 2000,
+    refetchInterval: 250,
+    refetchIntervalInBackground: true,
+    staleTime: 0,
   });
 
   // Set connected account when accounts are loaded

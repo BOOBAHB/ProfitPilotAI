@@ -771,9 +771,9 @@ export async function registerRoutes(
         }
       };
 
-      // Start polling - fast pattern analysis for scalping
-      const priceInterval = setInterval(pollPrices, 1000); // 1 second price updates
-      const patternInterval = setInterval(analyzePatterns, 5000); // 5 second pattern analysis for scalping
+      // Start polling - ultra-fast updates for real-time trading
+      const priceInterval = setInterval(pollPrices, 500); // 500ms price updates for live data
+      const patternInterval = setInterval(analyzePatterns, 3000); // 3 second pattern analysis for scalping
 
       // Initial fetch
       await pollPrices();
@@ -871,8 +871,8 @@ export async function registerRoutes(
       }
     };
 
-    // Price updates every second, pattern detection every 2 seconds
-    simulatedDataInterval = setInterval(simulatePrices, 1000);
+    // Ultra-fast updates: 500ms prices, 2 seconds patterns
+    simulatedDataInterval = setInterval(simulatePrices, 500);
     simulatedPatternInterval = setInterval(simulatePatterns, 2000);
     
     console.log('Started simulated data stream for demo mode');

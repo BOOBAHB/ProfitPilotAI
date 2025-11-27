@@ -38,7 +38,7 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
     queryKey: ['positions', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : [],
     enabled: !!metaApiAccountId,
-    refetchInterval: 400,
+    refetchInterval: 200,
     refetchIntervalInBackground: true,
     staleTime: 0,
   });

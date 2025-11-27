@@ -76,7 +76,7 @@ export function MetaTraderConnect() {
   const { data: status, isLoading: statusLoading } = useQuery({
     queryKey: ['mt5-status'],
     queryFn: mt5Api.getStatus,
-    refetchInterval: 30000,
+    refetchInterval: 10000,
   });
 
   const connectMutation = useMutation({

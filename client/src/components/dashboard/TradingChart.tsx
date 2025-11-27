@@ -64,7 +64,8 @@ export function TradingChart({ metaApiAccountId }: TradingChartProps = {}) {
       ? mt5Api.getCandles(metaApiAccountId, symbol, timeframe, 100) 
       : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 10000, // Refresh every 10 seconds
+    refetchInterval: 2000, // Refresh every 2 seconds for live chart updates
+    staleTime: 0,
   });
 
   // Calculate technical indicators
