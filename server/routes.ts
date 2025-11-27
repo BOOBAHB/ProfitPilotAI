@@ -450,6 +450,7 @@ export async function registerRoutes(
 
       // Analyze patterns every 30 seconds
       const analyzePatterns = async () => {
+        console.log('[Pattern Analysis] Starting pattern scan...');
         for (const symbol of symbols) {
           try {
             const candles = await metaApi.getCandles(metaApiAccountId, symbol, '1m', undefined, 100);
@@ -465,6 +466,10 @@ export async function registerRoutes(
             }));
 
             const detectedPatterns = patternRecognitionService.analyzeCandles(formattedCandles);
+            
+            if (detectedPatterns.length > 0) {
+              console.log(`[Pattern Analysis] ${symbol}: Found ${detectedPatterns.length} patterns - ${detectedPatterns.map(p => `${p.pattern}(${p.confidence}%)`).join(', ')}`);
+            }
 
             for (const pattern of detectedPatterns) {
               // Save pattern to database
@@ -492,6 +497,8 @@ export async function registerRoutes(
                 const signalType = pattern.type === 'BULLISH' ? 'BUY' : pattern.type === 'BEARISH' ? 'SELL' : null;
                 
                 if (signalType) {
+                  console.log(`[Trade Signal] ${signalType} ${symbol} - ${pattern.pattern} with ${pattern.confidence}% confidence`);
+                  
                   await storage.createTradeSignal({
                     symbol,
                     type: signalType,
