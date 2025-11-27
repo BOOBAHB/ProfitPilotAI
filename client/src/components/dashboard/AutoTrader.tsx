@@ -252,6 +252,13 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     refetchInterval: 5000,
   });
 
+  const { data: dailyPnLData } = useQuery({
+    queryKey: ['daily-profit', mt5AccountId],
+    queryFn: () => mt5AccountId ? riskApi.getDailyProfit(mt5AccountId) : null,
+    enabled: !!mt5AccountId,
+    refetchInterval: 5000,
+  });
+
   const executeTradeMutation = useMutation({
     mutationFn: (data: { symbol: string; type: 'BUY' | 'SELL'; volume: number; stopLoss: number; takeProfit: number }) => {
       pendingTradesRef.current.add(data.symbol);
@@ -572,6 +579,12 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         }));
         if (memoryKey) tradeMemoryRef.current.delete(memoryKey);
         
+        if (mt5AccountId) {
+          riskApi.recordProfit(mt5AccountId, profit, true)
+            .then(() => queryClient.invalidateQueries({ queryKey: ['daily-profit'] }))
+            .catch(err => console.error('Failed to record profit:', err));
+        }
+        
         toast({
           title: `${originConfig.name.toUpperCase()}: PROFIT SECURED`,
           description: `+$${profit.toFixed(4)} on ${position.symbol}`,
@@ -598,6 +611,9 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
           riskApi.recordLoss(mt5AccountId, Math.abs(profit))
             .then(() => queryClient.invalidateQueries({ queryKey: ['daily-loss'] }))
             .catch(err => console.error('Failed to record loss:', err));
+          riskApi.recordProfit(mt5AccountId, 0, false)
+            .then(() => queryClient.invalidateQueries({ queryKey: ['daily-profit'] }))
+            .catch(err => console.error('Failed to record loss trade:', err));
         }
         
         toast({
@@ -615,10 +631,19 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         console.log(`AI [${originConfig.name}]: Trailing stop triggered on ${position.symbol}`);
         closingPositionsRef.current.add(position.id);
         
-        if (profit < 0 && mt5AccountId) {
-          riskApi.recordLoss(mt5AccountId, Math.abs(profit))
-            .then(() => queryClient.invalidateQueries({ queryKey: ['daily-loss'] }))
-            .catch(err => console.error('Failed to record loss:', err));
+        if (mt5AccountId) {
+          if (profit < 0) {
+            riskApi.recordLoss(mt5AccountId, Math.abs(profit))
+              .then(() => queryClient.invalidateQueries({ queryKey: ['daily-loss'] }))
+              .catch(err => console.error('Failed to record loss:', err));
+            riskApi.recordProfit(mt5AccountId, 0, false)
+              .then(() => queryClient.invalidateQueries({ queryKey: ['daily-profit'] }))
+              .catch(err => console.error('Failed to record loss trade:', err));
+          } else {
+            riskApi.recordProfit(mt5AccountId, profit, true)
+              .then(() => queryClient.invalidateQueries({ queryKey: ['daily-profit'] }))
+              .catch(err => console.error('Failed to record profit:', err));
+          }
         }
         setProfitsTaken(prev => prev + Math.max(0, profit));
         if (profit >= 0) setTradesWon(prev => prev + 1);
@@ -867,7 +892,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
           />
         </div>
 
-        <div className="grid grid-cols-5 gap-2 text-center">
+        <div className="grid grid-cols-4 gap-2 text-center mb-2">
           <div className="p-2 rounded bg-black/30 border border-white/5">
             <p className="text-[10px] text-muted-foreground">Trades</p>
             <p className="text-lg font-bold font-mono text-white">{tradesExecuted}</p>
@@ -882,16 +907,31 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
           </div>
           <div className="p-2 rounded bg-accent/10 border border-accent/20">
             <p className="text-[10px] text-muted-foreground">Win%</p>
-            <p className="text-lg font-bold font-mono text-accent">{winRate}%</p>
+            <p className="text-lg font-bold font-mono text-accent">{dailyPnLData?.winRate?.toFixed(1) || winRate}%</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="p-2 rounded bg-primary/10 border border-primary/20">
+            <p className="text-[10px] text-muted-foreground">Day Profit</p>
+            <p className="text-sm font-bold font-mono text-primary">
+              +${(dailyPnLData?.totalProfit || 0).toFixed(2)}
+            </p>
           </div>
           <div className="p-2 rounded bg-yellow-500/10 border border-yellow-500/20">
             <p className="text-[10px] text-muted-foreground">Day Loss</p>
             <p className={`text-sm font-bold font-mono ${dailyLossData?.lossPercent && dailyLossData.lossPercent > config.risk.maxDailyLossPercent * 0.8 ? 'text-destructive' : 'text-yellow-500'}`}>
-              ${(dailyLossData?.currentLoss || 0).toFixed(2)}
+              -${(dailyLossData?.currentLoss || 0).toFixed(2)}
             </p>
             {dailyLossData?.isLocked && (
               <p className="text-[8px] text-destructive animate-pulse">LOCKED</p>
             )}
+          </div>
+          <div className={`p-2 rounded border ${(dailyPnLData?.netPnL || 0) >= 0 ? 'bg-primary/20 border-primary/30' : 'bg-destructive/20 border-destructive/30'}`}>
+            <p className="text-[10px] text-muted-foreground">Net P&L</p>
+            <p className={`text-sm font-bold font-mono ${(dailyPnLData?.netPnL || 0) >= 0 ? 'text-primary' : 'text-destructive'}`}>
+              {(dailyPnLData?.netPnL || 0) >= 0 ? '+' : ''}${(dailyPnLData?.netPnL || 0).toFixed(2)}
+            </p>
           </div>
         </div>
 

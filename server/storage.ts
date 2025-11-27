@@ -6,7 +6,8 @@ import {
   type DetectedPattern, type InsertDetectedPattern,
   type TradeSignal, type InsertTradeSignal,
   type DailyLossTracking, type InsertDailyLossTracking,
-  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking
+  type DailyProfitTracking, type InsertDailyProfitTracking,
+  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking, dailyProfitTracking
 } from "@shared/schema";
 import { eq, desc, and } from "drizzle-orm";
 
@@ -42,6 +43,11 @@ export interface IStorage {
   getDailyLoss(mt5AccountId: string, date: string): Promise<DailyLossTracking | undefined>;
   updateDailyLoss(mt5AccountId: string, date: string, lossAmount: number, maxLossPercent: number): Promise<DailyLossTracking>;
   checkDailyLossLimit(mt5AccountId: string, date: string, accountBalance: number, maxLossPercent: number): Promise<{ isLocked: boolean; currentLoss: number; maxLoss: number }>;
+
+  // Daily Profit Tracking
+  getDailyProfit(mt5AccountId: string, date: string): Promise<DailyProfitTracking | undefined>;
+  updateDailyProfit(mt5AccountId: string, date: string, profitAmount: number, isWin: boolean): Promise<DailyProfitTracking>;
+  getDailyPnLSummary(mt5AccountId: string, date: string): Promise<{ totalProfit: number; totalLoss: number; netPnL: number; winningTrades: number; losingTrades: number; winRate: number }>;
 }
 
 export class DbStorage implements IStorage {
@@ -191,6 +197,81 @@ export class DbStorage implements IStorage {
     }
     
     return { isLocked, currentLoss, maxLoss };
+  }
+
+  // Daily Profit Tracking
+  async getDailyProfit(mt5AccountId: string, date: string): Promise<DailyProfitTracking | undefined> {
+    const result = await db.select().from(dailyProfitTracking)
+      .where(and(
+        eq(dailyProfitTracking.mt5AccountId, mt5AccountId),
+        eq(dailyProfitTracking.date, date)
+      ));
+    return result[0];
+  }
+
+  async updateDailyProfit(mt5AccountId: string, date: string, profitAmount: number, isWin: boolean): Promise<DailyProfitTracking> {
+    const existing = await this.getDailyProfit(mt5AccountId, date);
+    const lossData = await this.getDailyLoss(mt5AccountId, date);
+    const totalLoss = lossData ? parseFloat(lossData.totalLoss) : 0;
+    
+    if (existing) {
+      const newTotalProfit = parseFloat(existing.totalProfit) + (isWin ? profitAmount : 0);
+      const newWinningTrades = existing.winningTrades + (isWin ? 1 : 0);
+      const newLosingTrades = existing.losingTrades + (isWin ? 0 : 1);
+      const newNetPnL = newTotalProfit - totalLoss;
+      
+      await db.update(dailyProfitTracking)
+        .set({ 
+          totalProfit: newTotalProfit.toFixed(4),
+          winningTrades: newWinningTrades,
+          losingTrades: newLosingTrades,
+          netPnL: newNetPnL.toFixed(4),
+          updatedAt: new Date()
+        })
+        .where(eq(dailyProfitTracking.id, existing.id));
+      
+      return { 
+        ...existing, 
+        totalProfit: newTotalProfit.toFixed(4), 
+        winningTrades: newWinningTrades,
+        losingTrades: newLosingTrades,
+        netPnL: newNetPnL.toFixed(4)
+      };
+    } else {
+      const netPnL = (isWin ? profitAmount : 0) - totalLoss;
+      const result = await db.insert(dailyProfitTracking)
+        .values({
+          mt5AccountId,
+          date,
+          totalProfit: (isWin ? profitAmount : 0).toFixed(4),
+          winningTrades: isWin ? 1 : 0,
+          losingTrades: isWin ? 0 : 1,
+          netPnL: netPnL.toFixed(4),
+        })
+        .returning();
+      return result[0];
+    }
+  }
+
+  async getDailyPnLSummary(mt5AccountId: string, date: string): Promise<{ totalProfit: number; totalLoss: number; netPnL: number; winningTrades: number; losingTrades: number; winRate: number }> {
+    const profitData = await this.getDailyProfit(mt5AccountId, date);
+    const lossData = await this.getDailyLoss(mt5AccountId, date);
+    
+    const totalProfit = profitData ? parseFloat(profitData.totalProfit) : 0;
+    const totalLoss = lossData ? parseFloat(lossData.totalLoss) : 0;
+    const winningTrades = profitData ? profitData.winningTrades : 0;
+    const losingTrades = profitData ? profitData.losingTrades : 0;
+    const totalTrades = winningTrades + losingTrades;
+    const winRate = totalTrades > 0 ? (winningTrades / totalTrades) * 100 : 0;
+    
+    return {
+      totalProfit,
+      totalLoss,
+      netPnL: totalProfit - totalLoss,
+      winningTrades,
+      losingTrades,
+      winRate
+    };
   }
 }
 

@@ -73,6 +73,17 @@ export const dailyLossTracking = pgTable("daily_loss_tracking", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export const dailyProfitTracking = pgTable("daily_profit_tracking", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  mt5AccountId: varchar("mt5_account_id").notNull().references(() => mt5Accounts.id),
+  date: text("date").notNull(),
+  totalProfit: decimal("total_profit", { precision: 20, scale: 4 }).notNull().default("0"),
+  winningTrades: integer("winning_trades").notNull().default(0),
+  losingTrades: integer("losing_trades").notNull().default(0),
+  netPnL: decimal("net_pnl", { precision: 20, scale: 4 }).notNull().default("0"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
@@ -107,6 +118,11 @@ export const insertDailyLossTrackingSchema = createInsertSchema(dailyLossTrackin
   updatedAt: true,
 });
 
+export const insertDailyProfitTrackingSchema = createInsertSchema(dailyProfitTracking).omit({
+  id: true,
+  updatedAt: true,
+});
+
 // Types
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
@@ -125,3 +141,6 @@ export type TradeSignal = typeof tradeSignals.$inferSelect;
 
 export type InsertDailyLossTracking = z.infer<typeof insertDailyLossTrackingSchema>;
 export type DailyLossTracking = typeof dailyLossTracking.$inferSelect;
+
+export type InsertDailyProfitTracking = z.infer<typeof insertDailyProfitTrackingSchema>;
+export type DailyProfitTracking = typeof dailyProfitTracking.$inferSelect;

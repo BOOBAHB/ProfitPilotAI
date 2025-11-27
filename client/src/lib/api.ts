@@ -174,4 +174,21 @@ export const riskApi = {
       maxLoss: number;
       remainingCapacity: number;
     }>(`/risk/can-trade/${mt5AccountId}`),
+
+  getDailyProfit: (mt5AccountId: string) =>
+    request<{
+      date: string;
+      totalProfit: number;
+      totalLoss: number;
+      netPnL: number;
+      winningTrades: number;
+      losingTrades: number;
+      winRate: number;
+    }>(`/risk/daily-profit/${mt5AccountId}`),
+
+  recordProfit: (mt5AccountId: string, profitAmount: number, isWin: boolean) =>
+    request<{ success: boolean; totalProfit: number; winningTrades: number; losingTrades: number; netPnL: number }>('/risk/record-profit', {
+      method: 'POST',
+      body: JSON.stringify({ mt5AccountId, profitAmount, isWin }),
+    }),
 };

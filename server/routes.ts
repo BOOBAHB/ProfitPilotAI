@@ -372,6 +372,48 @@ export async function registerRoutes(
     }
   });
 
+  // Daily Profit Routes
+  app.get("/api/risk/daily-profit/:mt5AccountId", async (req, res) => {
+    try {
+      const { mt5AccountId } = req.params;
+      const today = new Date().toISOString().split('T')[0];
+      
+      const result = await storage.getDailyPnLSummary(mt5AccountId, today);
+      
+      res.json({
+        date: today,
+        ...result
+      });
+    } catch (error: any) {
+      console.error("Daily profit check error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/risk/record-profit", async (req, res) => {
+    try {
+      const { mt5AccountId, profitAmount, isWin } = req.body;
+      
+      if (!mt5AccountId || profitAmount === undefined || isWin === undefined) {
+        return res.status(400).json({ error: "Missing mt5AccountId, profitAmount, or isWin" });
+      }
+      
+      const today = new Date().toISOString().split('T')[0];
+      const result = await storage.updateDailyProfit(mt5AccountId, today, Math.abs(profitAmount), isWin);
+      
+      res.json({
+        success: true,
+        totalProfit: parseFloat(result.totalProfit),
+        winningTrades: result.winningTrades,
+        losingTrades: result.losingTrades,
+        netPnL: parseFloat(result.netPnL)
+      });
+    } catch (error: any) {
+      console.error("Record profit error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Close a position
   app.post("/api/mt5/close-position", async (req, res) => {
     try {
