@@ -4,6 +4,7 @@ import { ActiveTrades } from "@/components/dashboard/ActiveTrades";
 import { SignalScanner } from "@/components/dashboard/SignalScanner";
 import { AIPerformance } from "@/components/dashboard/AIPerformance";
 import { MetaTraderConnect } from "@/components/dashboard/MetaTraderConnect";
+import { PatternRecognition } from "@/components/dashboard/PatternRecognition";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Bell, Menu, Settings, Cpu } from "lucide-react";
@@ -51,8 +52,8 @@ export default function Dashboard() {
 
       <main className="flex-1 p-4 md:p-6 grid grid-cols-12 gap-6 overflow-hidden">
         {/* Left Column - Scanner & AI Stats */}
-        <div className="col-span-12 md:col-span-3 flex flex-col gap-6 h-[calc(100vh-7rem)] overflow-y-auto pb-10">
-          <div className="relative rounded-xl overflow-hidden border border-accent/30 shadow-[0_0_30px_hsl(var(--accent)/0.2)]">
+        <div className="col-span-12 md:col-span-3 flex flex-col gap-6 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
+          <div className="relative rounded-xl overflow-hidden border border-accent/30 shadow-[0_0_30px_hsl(var(--accent)/0.2)] shrink-0">
             <div className="absolute inset-0 bg-accent/10 z-0"></div>
             <img src={aiBg} alt="AI Core" className="w-full h-48 object-cover opacity-60 mix-blend-screen" />
             <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black to-transparent z-10">
@@ -65,7 +66,7 @@ export default function Dashboard() {
           </div>
           
           <AIPerformance />
-          <SignalScanner />
+          <PatternRecognition />
         </div>
 
         {/* Middle Column - Main Chart & Controls */}
@@ -73,14 +74,19 @@ export default function Dashboard() {
           <div className="flex-1 min-h-0">
             <TradingChart />
           </div>
-          <div className="h-64">
+          <div className="h-64 shrink-0">
             <TradePanel />
           </div>
         </div>
 
         {/* Right Column - Active Trades */}
-        <div className="col-span-12 md:col-span-3 h-[calc(100vh-7rem)]">
-          <ActiveTrades />
+        <div className="col-span-12 md:col-span-3 flex flex-col gap-6 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
+          <div className="h-[50%]">
+             <ActiveTrades />
+          </div>
+          <div className="h-[50%]">
+             <SignalScanner />
+          </div>
         </div>
       </main>
     </div>

@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Maximize2, TrendingUp, Activity } from "lucide-react";
+import { Maximize2, TrendingUp, Activity, CandlestickChart } from "lucide-react";
 
 const generateData = (points: number) => {
   const data = [];
@@ -14,6 +14,8 @@ const generateData = (points: number) => {
     data.push({
       time: new Date(Date.now() - (points - i) * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       price: value,
+      // Random pattern detection points
+      pattern: Math.random() > 0.9 ? (Math.random() > 0.5 ? "Bullish Engulfing" : "Hammer") : null
     });
   }
   return data;
@@ -30,7 +32,8 @@ export function TradingChart() {
         const newPrice = lastPrice + (Math.random() - 0.4) * 0.0010; // Upward bias
         const newPoint = {
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          price: newPrice
+          price: newPrice,
+          pattern: Math.random() > 0.95 ? "Three White Soldiers" : null
         };
         return [...prev.slice(1), newPoint];
       });
@@ -51,6 +54,10 @@ export function TradingChart() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 bg-black/40 rounded px-2 py-1 border border-white/10 mr-2">
+            <CandlestickChart className="h-4 w-4 text-accent" />
+            <span className="text-[10px] text-muted-foreground">PATTERN DETECTOR: <span className="text-accent font-bold">ON</span></span>
+          </div>
           <Tabs defaultValue="1m" className="w-auto">
             <TabsList className="bg-black/40 border border-white/10 h-8">
               <TabsTrigger value="1m" className="text-xs data-[state=active]:bg-primary/20 data-[state=active]:text-primary">1M</TabsTrigger>
@@ -65,7 +72,7 @@ export function TradingChart() {
         </div>
       </CardHeader>
       <CardContent className="p-0 h-[400px] relative">
-        <div className="absolute top-4 left-4 z-10">
+        <div className="absolute top-4 left-4 z-10 pointer-events-none">
           <div className="text-3xl font-bold font-mono tracking-tighter text-white">
             {data[data.length - 1].price.toFixed(5)}
           </div>
@@ -117,6 +124,27 @@ export function TradingChart() {
               fill="url(#colorPrice)" 
               isAnimationActive={false}
             />
+            {/* Render pattern markers */}
+            {data.map((entry, index) => {
+              if (entry.pattern) {
+                return (
+                  <ReferenceLine 
+                    key={index} 
+                    x={entry.time} 
+                    stroke="hsl(var(--accent))" 
+                    strokeDasharray="3 3"
+                    label={{ 
+                      value: entry.pattern, 
+                      position: 'top', 
+                      fill: 'hsl(var(--accent))',
+                      fontSize: 10,
+                      fontWeight: 'bold'
+                    }} 
+                  />
+                );
+              }
+              return null;
+            })}
           </AreaChart>
         </ResponsiveContainer>
       </CardContent>
