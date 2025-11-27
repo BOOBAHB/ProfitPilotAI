@@ -38,6 +38,60 @@ export const mt5Api = {
 
   getAccountInfo: (accountId: string) =>
     request<any>(`/mt5/account-info/${accountId}`),
+
+  // Live MetaAPI endpoints
+  getLiveAccountInfo: (metaApiAccountId: string) =>
+    request<{
+      balance: number;
+      equity: number;
+      margin: number;
+      freeMargin: number;
+      leverage: number;
+      currency: string;
+      broker: string;
+      server: string;
+      platform: string;
+    }>(`/mt5/live-account-info/${metaApiAccountId}`),
+
+  getPositions: (metaApiAccountId: string) =>
+    request<Array<{
+      id: string;
+      symbol: string;
+      type: 'POSITION_TYPE_BUY' | 'POSITION_TYPE_SELL';
+      volume: number;
+      openPrice: number;
+      currentPrice: number;
+      profit: number;
+      swap: number;
+      commission: number;
+      stopLoss?: number;
+      takeProfit?: number;
+      openTime: string;
+    }>>(`/mt5/positions/${metaApiAccountId}`),
+
+  getSymbolPrice: (metaApiAccountId: string, symbol: string) =>
+    request<{
+      symbol: string;
+      bid: number;
+      ask: number;
+      time: string;
+    }>(`/mt5/price/${metaApiAccountId}/${symbol}`),
+
+  getCandles: (metaApiAccountId: string, symbol: string, timeframe: string, limit: number = 100) =>
+    request<Array<{
+      time: string;
+      open: number;
+      high: number;
+      low: number;
+      close: number;
+      tickVolume: number;
+    }>>(`/mt5/candles/${metaApiAccountId}/${symbol}/${timeframe}?limit=${limit}`),
+
+  closePosition: (metaApiAccountId: string, positionId: string) =>
+    request<{ success: boolean }>('/mt5/close-position', {
+      method: 'POST',
+      body: JSON.stringify({ metaApiAccountId, positionId }),
+    }),
 };
 
 // Trade API

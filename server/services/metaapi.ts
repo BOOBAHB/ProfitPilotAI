@@ -1,5 +1,10 @@
-const BASE_URL = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
-const COPYFACTORY_URL = 'https://copyfactory-api-v1.agiliumtrade.agiliumtrade.ai';
+// MetaAPI REST API Service
+// Documentation: https://metaapi.cloud/docs/client/
+
+// API Base URLs
+const PROVISIONING_API = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
+const CLIENT_API = 'https://mt-client-api-v1.agiliumtrade.agiliumtrade.ai';
+const COPYFACTORY_API = 'https://copyfactory-api-v1.agiliumtrade.agiliumtrade.ai';
 
 export interface AccountInfo {
   balance: number;
@@ -8,6 +13,9 @@ export interface AccountInfo {
   freeMargin: number;
   leverage: number;
   currency: string;
+  broker: string;
+  server: string;
+  platform: string;
 }
 
 export interface Position {
@@ -20,12 +28,47 @@ export interface Position {
   profit: number;
   swap: number;
   commission: number;
+  stopLoss?: number;
+  takeProfit?: number;
+  openTime: string;
+}
+
+export interface SymbolPrice {
+  symbol: string;
+  bid: number;
+  ask: number;
+  profitTickValue: number;
+  lossTickValue: number;
+  time: string;
 }
 
 export interface TradeResult {
   orderId: string;
   positionId: string;
   price: number;
+  stringCode: string;
+}
+
+export interface CandleData {
+  time: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  tickVolume: number;
+  spread: number;
+  volume: number;
+}
+
+export interface MetaApiAccount {
+  id: string;
+  name: string;
+  type: string;
+  login: string;
+  server: string;
+  platform: string;
+  state: string;
+  connectionStatus: string;
 }
 
 export class MetaApiService {
@@ -46,62 +89,125 @@ export class MetaApiService {
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`MetaAPI Error: ${response.status} - ${error}`);
+      let errorMessage = `${response.status}`;
+      try {
+        const errorBody = await response.json();
+        errorMessage = errorBody.message || errorBody.error || JSON.stringify(errorBody);
+      } catch {
+        errorMessage = await response.text() || response.statusText;
+      }
+      throw new Error(`MetaAPI Error: ${errorMessage}`);
     }
 
-    return response.json();
+    // Some endpoints return empty response
+    const text = await response.text();
+    if (!text) return {};
+    return JSON.parse(text);
   }
 
-  async createAccount(name: string, login: string, password: string, server: string, platform: string = 'mt5') {
-    try {
-      const account = await this.request(`${BASE_URL}/users/current/accounts`, {
-        method: 'POST',
-        body: JSON.stringify({
-          name,
-          type: 'cloud',
-          login,
-          password,
-          server,
-          platform,
-          magic: 123456,
-          application: 'MetaApi',
-        }),
-      });
+  // ==================== PROVISIONING API ====================
+  // Used for account management (create, deploy, undeploy, delete)
 
-      return account;
-    } catch (error: any) {
-      throw new Error(`Failed to create account: ${error.message}`);
-    }
+  async createAccount(
+    name: string, 
+    login: string, 
+    password: string, 
+    server: string, 
+    platform: string = 'mt5'
+  ): Promise<MetaApiAccount> {
+    const account = await this.request(`${PROVISIONING_API}/users/current/accounts`, {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        type: 'cloud',
+        login,
+        password,
+        server,
+        platform,
+        magic: Math.floor(Math.random() * 1000000),
+        application: 'MetaApi',
+        provisioningProfileId: undefined, // Use default provisioning profile
+      }),
+    });
+    return account;
   }
 
-  async getAccounts() {
-    return this.request(`${BASE_URL}/users/current/accounts`);
+  async getAccounts(): Promise<MetaApiAccount[]> {
+    return this.request(`${PROVISIONING_API}/users/current/accounts`);
   }
 
-  async getAccount(accountId: string) {
-    return this.request(`${BASE_URL}/users/current/accounts/${accountId}`);
+  async getAccount(accountId: string): Promise<MetaApiAccount> {
+    return this.request(`${PROVISIONING_API}/users/current/accounts/${accountId}`);
   }
 
-  async deployAccount(accountId: string) {
-    return this.request(`${BASE_URL}/users/current/accounts/${accountId}/deploy`, {
+  async deployAccount(accountId: string): Promise<void> {
+    await this.request(`${PROVISIONING_API}/users/current/accounts/${accountId}/deploy`, {
       method: 'POST',
     });
   }
 
-  async connectAccount(accountId: string, login: string, password: string, server: string, platform: string = 'mt5') {
+  async undeployAccount(accountId: string): Promise<void> {
+    await this.request(`${PROVISIONING_API}/users/current/accounts/${accountId}/undeploy`, {
+      method: 'POST',
+    });
+  }
+
+  async deleteAccount(accountId: string): Promise<void> {
+    await this.request(`${PROVISIONING_API}/users/current/accounts/${accountId}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async waitAccountDeployed(accountId: string, timeoutMs: number = 120000): Promise<MetaApiAccount> {
+    const startTime = Date.now();
+    
+    while (Date.now() - startTime < timeoutMs) {
+      const account = await this.getAccount(accountId);
+      
+      if (account.state === 'DEPLOYED' && account.connectionStatus === 'CONNECTED') {
+        return account;
+      }
+      
+      if (account.state === 'DEPLOY_FAILED') {
+        throw new Error('Account deployment failed');
+      }
+      
+      // Wait 5 seconds before checking again
+      await new Promise(resolve => setTimeout(resolve, 5000));
+    }
+    
+    throw new Error('Account deployment timeout');
+  }
+
+  async connectAccount(
+    accountId: string, 
+    login: string, 
+    password: string, 
+    server: string, 
+    platform: string = 'mt5'
+  ): Promise<{ metaApiAccountId: string; account: MetaApiAccount }> {
     try {
-      // First check if account already exists
+      // First check if account already exists with this login
       const accounts = await this.getAccounts();
-      let account = accounts.find((a: any) => a.login === login && a.server === server);
+      let account = accounts.find((a: MetaApiAccount) => 
+        a.login === login && a.server === server
+      );
 
       if (!account) {
         // Create new account
+        console.log(`Creating MetaAPI account for login ${login}...`);
         account = await this.createAccount(`MT5-${login}`, login, password, server, platform);
       }
 
-      // Deploy the account
-      await this.deployAccount(account.id);
+      // Deploy the account if not already deployed
+      if (account.state !== 'DEPLOYED') {
+        console.log(`Deploying account ${account.id}...`);
+        await this.deployAccount(account.id);
+        
+        // Wait for deployment to complete
+        console.log('Waiting for account to connect...');
+        account = await this.waitAccountDeployed(account.id);
+      }
 
       return {
         metaApiAccountId: account.id,
@@ -113,20 +219,50 @@ export class MetaApiService {
     }
   }
 
+  // ==================== CLIENT API ====================
+  // Used for trading operations (get info, positions, execute trades)
+
   async getAccountInformation(accountId: string): Promise<AccountInfo> {
-    const info = await this.request(`${BASE_URL}/users/current/accounts/${accountId}/account-information`);
+    const info = await this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/account-information`
+    );
     return {
-      balance: info.balance,
-      equity: info.equity,
-      margin: info.margin,
-      freeMargin: info.freeMargin,
-      leverage: info.leverage,
-      currency: info.currency,
+      balance: info.balance || 0,
+      equity: info.equity || 0,
+      margin: info.margin || 0,
+      freeMargin: info.freeMargin || 0,
+      leverage: info.leverage || 0,
+      currency: info.currency || 'USD',
+      broker: info.broker || '',
+      server: info.server || '',
+      platform: info.platform || 'mt5',
     };
   }
 
   async getOpenPositions(accountId: string): Promise<Position[]> {
-    return this.request(`${BASE_URL}/users/current/accounts/${accountId}/positions`);
+    const positions = await this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/positions`
+    );
+    return positions.map((p: any) => ({
+      id: p.id,
+      symbol: p.symbol,
+      type: p.type,
+      volume: p.volume,
+      openPrice: p.openPrice,
+      currentPrice: p.currentPrice,
+      profit: p.profit || p.unrealizedProfit || 0,
+      swap: p.swap || 0,
+      commission: p.commission || 0,
+      stopLoss: p.stopLoss,
+      takeProfit: p.takeProfit,
+      openTime: p.time || p.openTime,
+    }));
+  }
+
+  async getOrders(accountId: string) {
+    return this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/orders`
+    );
   }
 
   async executeTrade(
@@ -139,46 +275,189 @@ export class MetaApiService {
   ): Promise<TradeResult> {
     const actionType = type === 'BUY' ? 'ORDER_TYPE_BUY' : 'ORDER_TYPE_SELL';
     
-    const result = await this.request(`${BASE_URL}/users/current/accounts/${accountId}/trade`, {
-      method: 'POST',
-      body: JSON.stringify({
-        actionType,
-        symbol,
-        volume,
-        stopLoss,
-        takeProfit,
-      }),
-    });
+    const body: any = {
+      actionType,
+      symbol,
+      volume,
+    };
+
+    if (stopLoss !== undefined) {
+      body.stopLoss = stopLoss;
+    }
+    if (takeProfit !== undefined) {
+      body.takeProfit = takeProfit;
+    }
+    
+    const result = await this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/trade`, 
+      {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }
+    );
 
     return {
-      orderId: result.orderId,
-      positionId: result.positionId,
-      price: result.price,
+      orderId: result.orderId || result.tradeResults?.[0]?.orderId || '',
+      positionId: result.positionId || result.tradeResults?.[0]?.positionId || '',
+      price: result.price || result.tradeResults?.[0]?.price || 0,
+      stringCode: result.stringCode || 'TRADE_RETCODE_DONE',
     };
   }
 
-  async closePosition(accountId: string, positionId: string) {
-    return this.request(`${BASE_URL}/users/current/accounts/${accountId}/positions/${positionId}/close`, {
-      method: 'POST',
-    });
+  async modifyPosition(
+    accountId: string, 
+    positionId: string, 
+    stopLoss?: number, 
+    takeProfit?: number
+  ): Promise<void> {
+    const body: any = {};
+    if (stopLoss !== undefined) body.stopLoss = stopLoss;
+    if (takeProfit !== undefined) body.takeProfit = takeProfit;
+
+    await this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/trade`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          actionType: 'POSITION_MODIFY',
+          positionId,
+          ...body,
+        }),
+      }
+    );
   }
 
-  async getCandles(accountId: string, symbol: string, timeframe: string, startTime?: Date, limit: number = 100) {
-    const params = new URLSearchParams({
-      symbol,
-      timeframe,
-      limit: limit.toString(),
-    });
+  async closePosition(accountId: string, positionId: string): Promise<void> {
+    await this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/trade`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          actionType: 'POSITION_CLOSE_ID',
+          positionId,
+        }),
+      }
+    );
+  }
+
+  async closePositionPartially(
+    accountId: string, 
+    positionId: string, 
+    volume: number
+  ): Promise<void> {
+    await this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/trade`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          actionType: 'POSITION_CLOSE_ID',
+          positionId,
+          volume,
+        }),
+      }
+    );
+  }
+
+  // ==================== MARKET DATA ====================
+
+  async getSymbolPrice(accountId: string, symbol: string): Promise<SymbolPrice> {
+    const price = await this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/symbols/${symbol}/current-price`
+    );
+    return {
+      symbol: price.symbol || symbol,
+      bid: price.bid,
+      ask: price.ask,
+      profitTickValue: price.profitTickValue || 0,
+      lossTickValue: price.lossTickValue || 0,
+      time: price.time || new Date().toISOString(),
+    };
+  }
+
+  async getSymbolSpecification(accountId: string, symbol: string) {
+    return this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/symbols/${symbol}/specification`
+    );
+  }
+
+  async getSymbols(accountId: string): Promise<string[]> {
+    const result = await this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/symbols`
+    );
+    return result.symbols || result;
+  }
+
+  async getCandles(
+    accountId: string, 
+    symbol: string, 
+    timeframe: string, 
+    startTime?: Date, 
+    limit: number = 100
+  ): Promise<CandleData[]> {
+    const params = new URLSearchParams();
     
     if (startTime) {
       params.append('startTime', startTime.toISOString());
     }
+    if (limit) {
+      params.append('limit', limit.toString());
+    }
 
-    return this.request(`${BASE_URL}/users/current/accounts/${accountId}/historical-market-data/candles?${params}`);
+    const queryString = params.toString() ? `?${params}` : '';
+    
+    return this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/historical-market-data/symbols/${symbol}/timeframes/${timeframe}/candles${queryString}`
+    );
   }
 
-  async getSymbolPrice(accountId: string, symbol: string) {
-    return this.request(`${BASE_URL}/users/current/accounts/${accountId}/symbols/${symbol}/current-price`);
+  async getTicks(
+    accountId: string, 
+    symbol: string, 
+    startTime?: Date, 
+    limit: number = 1000
+  ) {
+    const params = new URLSearchParams();
+    
+    if (startTime) {
+      params.append('startTime', startTime.toISOString());
+    }
+    if (limit) {
+      params.append('limit', limit.toString());
+    }
+
+    const queryString = params.toString() ? `?${params}` : '';
+    
+    return this.request(
+      `${CLIENT_API}/users/current/accounts/${accountId}/historical-market-data/symbols/${symbol}/ticks${queryString}`
+    );
+  }
+
+  // ==================== COPYFACTORY API ====================
+  // For copy trading functionality
+
+  async getStrategies() {
+    return this.request(`${COPYFACTORY_API}/users/current/configuration/strategies`);
+  }
+
+  async getProviders() {
+    return this.request(`${COPYFACTORY_API}/users/current/configuration/providers`);
+  }
+
+  async subscribeToStrategy(
+    strategyId: string, 
+    subscriberAccountId: string, 
+    copyRatio: number = 1
+  ) {
+    return this.request(`${COPYFACTORY_API}/users/current/configuration/subscribers`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: `Subscriber-${subscriberAccountId}`,
+        subscriptions: [{
+          strategyId,
+          multiplier: copyRatio,
+        }],
+      }),
+    });
   }
 }
 
@@ -198,4 +477,9 @@ export function getMetaApiService(): MetaApiService {
 
 export function hasMetaApiToken(): boolean {
   return !!process.env.METAAPI_TOKEN;
+}
+
+// Reset service (useful for testing or token changes)
+export function resetMetaApiService(): void {
+  metaApiService = null;
 }

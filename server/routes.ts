@@ -122,6 +122,105 @@ export async function registerRoutes(
     }
   });
 
+  // Get live account info from MetaAPI
+  app.get("/api/mt5/live-account-info/:metaApiAccountId", async (req, res) => {
+    try {
+      if (!hasMetaApiToken()) {
+        return res.status(400).json({ error: "MetaAPI token not configured" });
+      }
+
+      const { metaApiAccountId } = req.params;
+      const metaApi = getMetaApiService();
+      const accountInfo = await metaApi.getAccountInformation(metaApiAccountId);
+      res.json(accountInfo);
+    } catch (error: any) {
+      console.error("Get live account info error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get open positions from MetaAPI
+  app.get("/api/mt5/positions/:metaApiAccountId", async (req, res) => {
+    try {
+      if (!hasMetaApiToken()) {
+        return res.status(400).json({ error: "MetaAPI token not configured" });
+      }
+
+      const { metaApiAccountId } = req.params;
+      const metaApi = getMetaApiService();
+      const positions = await metaApi.getOpenPositions(metaApiAccountId);
+      res.json(positions);
+    } catch (error: any) {
+      console.error("Get positions error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get current price for a symbol
+  app.get("/api/mt5/price/:metaApiAccountId/:symbol", async (req, res) => {
+    try {
+      if (!hasMetaApiToken()) {
+        return res.status(400).json({ error: "MetaAPI token not configured" });
+      }
+
+      const { metaApiAccountId, symbol } = req.params;
+      const metaApi = getMetaApiService();
+      const price = await metaApi.getSymbolPrice(metaApiAccountId, symbol);
+      res.json(price);
+    } catch (error: any) {
+      console.error("Get price error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get historical candles
+  app.get("/api/mt5/candles/:metaApiAccountId/:symbol/:timeframe", async (req, res) => {
+    try {
+      if (!hasMetaApiToken()) {
+        return res.status(400).json({ error: "MetaAPI token not configured" });
+      }
+
+      const { metaApiAccountId, symbol, timeframe } = req.params;
+      const limit = parseInt(req.query.limit as string) || 100;
+      
+      const metaApi = getMetaApiService();
+      const candles = await metaApi.getCandles(metaApiAccountId, symbol, timeframe, undefined, limit);
+      res.json(candles);
+    } catch (error: any) {
+      console.error("Get candles error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Close a position
+  app.post("/api/mt5/close-position", async (req, res) => {
+    try {
+      if (!hasMetaApiToken()) {
+        return res.status(400).json({ error: "MetaAPI token not configured" });
+      }
+
+      const { metaApiAccountId, positionId } = req.body;
+      
+      if (!metaApiAccountId || !positionId) {
+        return res.status(400).json({ error: "Missing metaApiAccountId or positionId" });
+      }
+
+      const metaApi = getMetaApiService();
+      await metaApi.closePosition(metaApiAccountId, positionId);
+      
+      // Broadcast position closed
+      broadcast({
+        type: "POSITION_CLOSED",
+        positionId
+      });
+
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Close position error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.get("/api/mt5/account-info/:accountId", async (req, res) => {
     try {
       const { accountId } = req.params;
