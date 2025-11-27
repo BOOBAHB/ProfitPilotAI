@@ -492,8 +492,8 @@ export async function registerRoutes(
                 confidence: pattern.confidence
               });
 
-              // Create trade signal for high-confidence patterns
-              if (pattern.confidence > 95) {
+              // Create trade signal for high-confidence patterns (lowered to 90% for scalping)
+              if (pattern.confidence > 90) {
                 const signalType = pattern.type === 'BULLISH' ? 'BUY' : pattern.type === 'BEARISH' ? 'SELL' : null;
                 
                 if (signalType) {
@@ -523,9 +523,9 @@ export async function registerRoutes(
         }
       };
 
-      // Start polling
-      const priceInterval = setInterval(pollPrices, 2000);
-      const patternInterval = setInterval(analyzePatterns, 30000);
+      // Start polling - fast pattern analysis for scalping
+      const priceInterval = setInterval(pollPrices, 1000); // 1 second price updates
+      const patternInterval = setInterval(analyzePatterns, 5000); // 5 second pattern analysis for scalping
 
       // Initial fetch
       await pollPrices();
