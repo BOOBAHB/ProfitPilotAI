@@ -1,0 +1,103 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { tradingWS, WebSocketMessage } from '@/lib/websocket';
+
+export interface PriceData {
+  symbol: string;
+  bid: number;
+  ask: number;
+  time: string;
+}
+
+export interface PatternData {
+  symbol: string;
+  pattern: string;
+  type: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+  confidence: number;
+  time: Date;
+}
+
+export interface SignalData {
+  symbol: string;
+  action: 'BUY' | 'SELL';
+  confidence: number;
+  pattern: string;
+  time: Date;
+}
+
+export function useTradingData() {
+  const [prices, setPrices] = useState<Map<string, PriceData>>(new Map());
+  const [patterns, setPatterns] = useState<PatternData[]>([]);
+  const [signals, setSignals] = useState<SignalData[]>([]);
+  const [isConnected, setIsConnected] = useState(false);
+  const [hasReceivedData, setHasReceivedData] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    tradingWS.connect();
+
+    const unsubscribeConnection = tradingWS.onConnectionChange((connected) => {
+      if (mountedRef.current) {
+        setIsConnected(connected);
+      }
+    });
+
+    const unsubscribe = tradingWS.subscribe((message: WebSocketMessage) => {
+      if (!mountedRef.current) return;
+      
+      setHasReceivedData(true);
+      
+      switch (message.type) {
+        case 'PRICE_UPDATE':
+          setPrices(prev => {
+            const newPrices = new Map(prev);
+            newPrices.set(message.symbol, {
+              symbol: message.symbol,
+              bid: message.bid,
+              ask: message.ask,
+              time: message.time,
+            });
+            return newPrices;
+          });
+          break;
+
+        case 'PATTERN_DETECTED':
+          setPatterns(prev => [{
+            symbol: message.symbol,
+            pattern: message.pattern,
+            type: message.patternType,
+            confidence: message.confidence,
+            time: new Date(),
+          }, ...prev.slice(0, 19)]);
+          break;
+
+        case 'TRADE_SIGNAL':
+          setSignals(prev => [{
+            symbol: message.symbol,
+            action: message.action,
+            confidence: message.confidence,
+            pattern: message.pattern,
+            time: new Date(),
+          }, ...prev.slice(0, 19)]);
+          break;
+      }
+    });
+
+    return () => {
+      mountedRef.current = false;
+      unsubscribeConnection();
+      unsubscribe();
+    };
+  }, []);
+
+  const getPrice = useCallback((symbol: string) => prices.get(symbol), [prices]);
+
+  return {
+    prices: Array.from(prices.values()),
+    patterns,
+    signals,
+    isConnected,
+    hasReceivedData,
+    getPrice,
+  };
+}

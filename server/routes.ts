@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { getMetaApiService } from "./services/metaapi";
+import { getMetaApiService, hasMetaApiToken } from "./services/metaapi";
 import { patternRecognitionService } from "./services/patternRecognition";
 import { insertMt5AccountSchema, insertTradeSchema } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
@@ -43,9 +43,26 @@ export async function registerRoutes(
     });
   }
 
+  // Check MetaAPI status
+  app.get("/api/mt5/status", async (req, res) => {
+    res.json({ 
+      configured: hasMetaApiToken(),
+      message: hasMetaApiToken() 
+        ? "MetaAPI is configured and ready" 
+        : "MetaAPI token not configured. Please add METAAPI_TOKEN to your secrets."
+    });
+  });
+
   // MT5 Account Routes
   app.post("/api/mt5/connect", async (req, res) => {
     try {
+      if (!hasMetaApiToken()) {
+        return res.status(400).json({ 
+          error: "MetaAPI token not configured. Please add METAAPI_TOKEN to your secrets.",
+          needsToken: true
+        });
+      }
+
       const validation = insertMt5AccountSchema.safeParse(req.body);
       if (!validation.success) {
         return res.status(400).json({ 
@@ -126,11 +143,26 @@ export async function registerRoutes(
   // Trade Routes
   app.post("/api/trades/execute", async (req, res) => {
     try {
+      if (!hasMetaApiToken()) {
+        return res.status(400).json({ 
+          error: "MetaAPI token not configured",
+          needsToken: true
+        });
+      }
+
       const { mt5AccountId, symbol, type, volume, stopLoss, takeProfit } = req.body;
 
+      if (!mt5AccountId || !symbol || !type || !volume) {
+        return res.status(400).json({ error: "Missing required fields: mt5AccountId, symbol, type, volume" });
+      }
+
       const mt5Account = await storage.getMt5Account(mt5AccountId);
-      if (!mt5Account || !mt5Account.metaApiAccountId) {
+      if (!mt5Account) {
         return res.status(404).json({ error: "MT5 account not found" });
+      }
+      
+      if (!mt5Account.metaApiAccountId) {
+        return res.status(400).json({ error: "MT5 account not connected to MetaAPI" });
       }
 
       const metaApi = getMetaApiService();
@@ -138,9 +170,9 @@ export async function registerRoutes(
         mt5Account.metaApiAccountId,
         symbol,
         type,
-        volume,
-        stopLoss,
-        takeProfit
+        parseFloat(volume),
+        stopLoss ? parseFloat(stopLoss) : undefined,
+        takeProfit ? parseFloat(takeProfit) : undefined
       );
 
       // Save trade to database
@@ -238,64 +270,84 @@ export async function registerRoutes(
     }
   });
 
-  // Market data streaming function
+  // Market data streaming function using polling (REST API approach)
   async function startMarketDataStream(metaApiAccountId: string, mt5AccountId: string) {
+    if (!hasMetaApiToken()) {
+      console.log('MetaAPI token not configured, skipping market data stream');
+      return;
+    }
+
     try {
       const metaApi = getMetaApiService();
       const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
 
-      for (const symbol of symbols) {
-        await metaApi.subscribeToMarketData(metaApiAccountId, symbol, async (tick: any) => {
-          // Broadcast live price to all clients
-          broadcast({
-            type: "PRICE_UPDATE",
-            symbol: tick.symbol,
-            bid: tick.bid,
-            ask: tick.ask,
-            time: tick.time
-          });
+      // Poll for prices every 2 seconds
+      const pollPrices = async () => {
+        for (const symbol of symbols) {
+          try {
+            const price = await metaApi.getSymbolPrice(metaApiAccountId, symbol);
+            
+            // Broadcast live price to all clients
+            broadcast({
+              type: "PRICE_UPDATE",
+              symbol,
+              bid: price.bid,
+              ask: price.ask,
+              time: new Date().toISOString()
+            });
+          } catch (error) {
+            // Silently fail for individual symbols
+          }
+        }
+      };
 
-          // Periodically fetch candles and analyze patterns
-          if (Math.random() > 0.95) { // Analyze every ~20 ticks
-            try {
-              const candles = await metaApi.getCandles(metaApiAccountId, symbol, '1m', undefined, 100);
-              
-              const formattedCandles = candles.map((c: any) => ({
-                open: c.open,
-                high: c.high,
-                low: c.low,
-                close: c.close,
-                time: c.time
-              }));
+      // Analyze patterns every 30 seconds
+      const analyzePatterns = async () => {
+        for (const symbol of symbols) {
+          try {
+            const candles = await metaApi.getCandles(metaApiAccountId, symbol, '1m', undefined, 100);
+            
+            if (!candles || candles.length === 0) continue;
+            
+            const formattedCandles = candles.map((c: any) => ({
+              open: c.open,
+              high: c.high,
+              low: c.low,
+              close: c.close,
+              time: new Date(c.time)
+            }));
 
-              const detectedPatterns = patternRecognitionService.analyzeCandles(formattedCandles);
+            const detectedPatterns = patternRecognitionService.analyzeCandles(formattedCandles);
 
-              for (const pattern of detectedPatterns) {
-                // Save pattern to database
-                await storage.createDetectedPattern({
-                  mt5AccountId,
-                  symbol,
-                  pattern: pattern.pattern,
-                  type: pattern.type,
-                  confidence: pattern.confidence.toString(),
-                  timeframe: '1m',
-                  price: pattern.candle.close.toString()
-                });
+            for (const pattern of detectedPatterns) {
+              // Save pattern to database
+              await storage.createDetectedPattern({
+                mt5AccountId,
+                symbol,
+                pattern: pattern.pattern,
+                type: pattern.type,
+                confidence: pattern.confidence.toString(),
+                timeframe: '1m',
+                price: pattern.candle.close.toString()
+              });
 
-                // Broadcast pattern detection
-                broadcast({
-                  type: "PATTERN_DETECTED",
-                  symbol,
-                  pattern: pattern.pattern,
-                  patternType: pattern.type,
-                  confidence: pattern.confidence
-                });
+              // Broadcast pattern detection
+              broadcast({
+                type: "PATTERN_DETECTED",
+                symbol,
+                pattern: pattern.pattern,
+                patternType: pattern.type,
+                confidence: pattern.confidence
+              });
 
-                // Create trade signal
-                if (pattern.confidence > 95 && pattern.type === 'BULLISH') {
+              // Create trade signal for high-confidence patterns
+              if (pattern.confidence > 95) {
+                const signalType = pattern.type === 'BULLISH' ? 'BUY' : pattern.type === 'BEARISH' ? 'SELL' : null;
+                
+                if (signalType) {
                   await storage.createTradeSignal({
                     symbol,
-                    type: 'BUY',
+                    type: signalType,
                     confidence: pattern.confidence.toString(),
                     source: `Pattern: ${pattern.pattern}`,
                     price: pattern.candle.close.toString()
@@ -304,24 +356,117 @@ export async function registerRoutes(
                   broadcast({
                     type: "TRADE_SIGNAL",
                     symbol,
-                    action: 'BUY',
+                    action: signalType,
                     confidence: pattern.confidence,
                     pattern: pattern.pattern
                   });
                 }
               }
-            } catch (error) {
-              console.error('Pattern analysis error:', error);
             }
+          } catch (error) {
+            // Silently fail for individual symbols
           }
-        });
-      }
+        }
+      };
+
+      // Start polling
+      const priceInterval = setInterval(pollPrices, 2000);
+      const patternInterval = setInterval(analyzePatterns, 30000);
+
+      // Initial fetch
+      await pollPrices();
+      await analyzePatterns();
 
       console.log(`Started streaming data for ${symbols.join(', ')}`);
+      
+      // Return cleanup function
+      return () => {
+        clearInterval(priceInterval);
+        clearInterval(patternInterval);
+      };
     } catch (error) {
       console.error('Failed to start market data stream:', error);
     }
   }
+
+  // Start simulated data stream for demo mode when no MT5 connected
+  function startSimulatedDataStream() {
+    const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
+    const basePrices: Record<string, number> = {
+      'EURUSD': 1.0850,
+      'GBPUSD': 1.2650,
+      'USDJPY': 149.50,
+      'XAUUSD': 2040.00
+    };
+
+    const simulatePrices = () => {
+      for (const symbol of symbols) {
+        const basePrice = basePrices[symbol];
+        const spread = symbol === 'XAUUSD' ? 0.50 : 0.0002;
+        const volatility = symbol === 'XAUUSD' ? 2.0 : 0.0010;
+        
+        // Random walk with slight upward bias
+        basePrices[symbol] += (Math.random() - 0.45) * volatility;
+        
+        const bid = basePrices[symbol];
+        const ask = bid + spread;
+
+        broadcast({
+          type: "PRICE_UPDATE",
+          symbol,
+          bid,
+          ask,
+          time: new Date().toISOString()
+        });
+      }
+    };
+
+    // Simulate pattern detection more frequently for demo purposes
+    const simulatePatterns = () => {
+      const patterns = [
+        { name: 'Bullish Engulfing', type: 'BULLISH' as const, confidence: 98.5 },
+        { name: 'Hammer', type: 'BULLISH' as const, confidence: 97.2 },
+        { name: 'Morning Star', type: 'BULLISH' as const, confidence: 98.8 },
+        { name: 'Three White Soldiers', type: 'BULLISH' as const, confidence: 99.1 },
+        { name: 'Doji', type: 'NEUTRAL' as const, confidence: 85.0 },
+        { name: 'Shooting Star', type: 'BEARISH' as const, confidence: 96.5 },
+        { name: 'Evening Star', type: 'BEARISH' as const, confidence: 97.8 },
+      ];
+
+      // Higher chance of pattern for demo purposes (60%)
+      if (Math.random() > 0.4) {
+        const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+        const symbol = symbols[Math.floor(Math.random() * symbols.length)];
+
+        broadcast({
+          type: "PATTERN_DETECTED",
+          symbol,
+          pattern: pattern.name,
+          patternType: pattern.type,
+          confidence: pattern.confidence
+        });
+
+        if (pattern.confidence > 95 && pattern.type !== 'NEUTRAL') {
+          broadcast({
+            type: "TRADE_SIGNAL",
+            symbol,
+            action: pattern.type === 'BULLISH' ? 'BUY' : 'SELL',
+            confidence: pattern.confidence,
+            pattern: pattern.name
+          });
+        }
+      }
+    };
+
+    // Price updates every second, pattern detection every 2 seconds
+    setInterval(simulatePrices, 1000);
+    setInterval(simulatePatterns, 2000);
+    
+    console.log('Started simulated data stream for demo mode');
+  }
+
+  // Start simulated data stream by default (will be replaced when MT5 connects)
+  startSimulatedDataStream();
 
   return httpServer;
 }

@@ -1,23 +1,64 @@
-import MetaApi from 'metaapi.cloud-sdk';
+const BASE_URL = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
+const COPYFACTORY_URL = 'https://copyfactory-api-v1.agiliumtrade.agiliumtrade.ai';
+
+export interface AccountInfo {
+  balance: number;
+  equity: number;
+  margin: number;
+  freeMargin: number;
+  leverage: number;
+  currency: string;
+}
+
+export interface Position {
+  id: string;
+  symbol: string;
+  type: 'POSITION_TYPE_BUY' | 'POSITION_TYPE_SELL';
+  volume: number;
+  openPrice: number;
+  currentPrice: number;
+  profit: number;
+  swap: number;
+  commission: number;
+}
+
+export interface TradeResult {
+  orderId: string;
+  positionId: string;
+  price: number;
+}
 
 export class MetaApiService {
-  private api: any;
   private token: string;
 
   constructor(token: string) {
     this.token = token;
-    this.api = new MetaApi(token);
   }
 
-  async connectAccount(accountId: string, login: string, password: string, server: string, platform: string = 'mt5') {
-    try {
-      // Create or get existing account
-      const accounts = await this.api.metatraderAccountApi.getAccounts();
-      let account = accounts.find((a: any) => a.login === login && a.server === server);
+  private async request(url: string, options: RequestInit = {}) {
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        'auth-token': this.token,
+        'Content-Type': 'application/json',
+        ...options.headers,
+      },
+    });
 
-      if (!account) {
-        account = await this.api.metatraderAccountApi.createAccount({
-          name: `MT5-${login}`,
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`MetaAPI Error: ${response.status} - ${error}`);
+    }
+
+    return response.json();
+  }
+
+  async createAccount(name: string, login: string, password: string, server: string, platform: string = 'mt5') {
+    try {
+      const account = await this.request(`${BASE_URL}/users/current/accounts`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
           type: 'cloud',
           login,
           password,
@@ -25,12 +66,42 @@ export class MetaApiService {
           platform,
           magic: 123456,
           application: 'MetaApi',
-          connectionStatus: 'CONNECTED'
-        });
+        }),
+      });
+
+      return account;
+    } catch (error: any) {
+      throw new Error(`Failed to create account: ${error.message}`);
+    }
+  }
+
+  async getAccounts() {
+    return this.request(`${BASE_URL}/users/current/accounts`);
+  }
+
+  async getAccount(accountId: string) {
+    return this.request(`${BASE_URL}/users/current/accounts/${accountId}`);
+  }
+
+  async deployAccount(accountId: string) {
+    return this.request(`${BASE_URL}/users/current/accounts/${accountId}/deploy`, {
+      method: 'POST',
+    });
+  }
+
+  async connectAccount(accountId: string, login: string, password: string, server: string, platform: string = 'mt5') {
+    try {
+      // First check if account already exists
+      const accounts = await this.getAccounts();
+      let account = accounts.find((a: any) => a.login === login && a.server === server);
+
+      if (!account) {
+        // Create new account
+        account = await this.createAccount(`MT5-${login}`, login, password, server, platform);
       }
 
-      await account.deploy();
-      await account.waitConnected();
+      // Deploy the account
+      await this.deployAccount(account.id);
 
       return {
         metaApiAccountId: account.id,
@@ -42,103 +113,76 @@ export class MetaApiService {
     }
   }
 
-  async getAccountInformation(accountId: string) {
-    try {
-      const account = await this.api.metatraderAccountApi.getAccount(accountId);
-      const connection = account.getRPCConnection();
-      await connection.connect();
-      await connection.waitSynchronized();
-
-      const accountInfo = await connection.getAccountInformation();
-      return accountInfo;
-    } catch (error: any) {
-      throw new Error(`Failed to get account info: ${error.message}`);
-    }
+  async getAccountInformation(accountId: string): Promise<AccountInfo> {
+    const info = await this.request(`${BASE_URL}/users/current/accounts/${accountId}/account-information`);
+    return {
+      balance: info.balance,
+      equity: info.equity,
+      margin: info.margin,
+      freeMargin: info.freeMargin,
+      leverage: info.leverage,
+      currency: info.currency,
+    };
   }
 
-  async getOpenPositions(accountId: string) {
-    try {
-      const account = await this.api.metatraderAccountApi.getAccount(accountId);
-      const connection = account.getRPCConnection();
-      await connection.connect();
-      await connection.waitSynchronized();
-
-      const positions = await connection.getPositions();
-      return positions;
-    } catch (error: any) {
-      throw new Error(`Failed to get positions: ${error.message}`);
-    }
+  async getOpenPositions(accountId: string): Promise<Position[]> {
+    return this.request(`${BASE_URL}/users/current/accounts/${accountId}/positions`);
   }
 
-  async executeTrade(accountId: string, symbol: string, type: 'BUY' | 'SELL', volume: number, stopLoss?: number, takeProfit?: number) {
-    try {
-      const account = await this.api.metatraderAccountApi.getAccount(accountId);
-      const connection = account.getRPCConnection();
-      await connection.connect();
-      await connection.waitSynchronized();
+  async executeTrade(
+    accountId: string, 
+    symbol: string, 
+    type: 'BUY' | 'SELL', 
+    volume: number, 
+    stopLoss?: number, 
+    takeProfit?: number
+  ): Promise<TradeResult> {
+    const actionType = type === 'BUY' ? 'ORDER_TYPE_BUY' : 'ORDER_TYPE_SELL';
+    
+    const result = await this.request(`${BASE_URL}/users/current/accounts/${accountId}/trade`, {
+      method: 'POST',
+      body: JSON.stringify({
+        actionType,
+        symbol,
+        volume,
+        stopLoss,
+        takeProfit,
+      }),
+    });
 
-      const actionType = type === 'BUY' ? 'ORDER_TYPE_BUY' : 'ORDER_TYPE_SELL';
-      
-      const result = await connection.createMarketBuyOrder(symbol, volume, stopLoss, takeProfit);
-      return result;
-    } catch (error: any) {
-      throw new Error(`Failed to execute trade: ${error.message}`);
-    }
+    return {
+      orderId: result.orderId,
+      positionId: result.positionId,
+      price: result.price,
+    };
   }
 
   async closePosition(accountId: string, positionId: string) {
-    try {
-      const account = await this.api.metatraderAccountApi.getAccount(accountId);
-      const connection = account.getRPCConnection();
-      await connection.connect();
-      await connection.waitSynchronized();
-
-      const result = await connection.closePosition(positionId);
-      return result;
-    } catch (error: any) {
-      throw new Error(`Failed to close position: ${error.message}`);
-    }
-  }
-
-  async subscribeToMarketData(accountId: string, symbol: string, callback: (tick: any) => void) {
-    try {
-      const account = await this.api.metatraderAccountApi.getAccount(accountId);
-      const connection = account.getStreamingConnection();
-      await connection.connect();
-      await connection.waitSynchronized();
-
-      await connection.subscribeToMarketData(symbol);
-
-      connection.addSynchronizationListener({
-        onSymbolPriceUpdated: (instanceIndex: number, price: any) => {
-          if (price.symbol === symbol) {
-            callback(price);
-          }
-        }
-      });
-
-      return connection;
-    } catch (error: any) {
-      throw new Error(`Failed to subscribe to market data: ${error.message}`);
-    }
+    return this.request(`${BASE_URL}/users/current/accounts/${accountId}/positions/${positionId}/close`, {
+      method: 'POST',
+    });
   }
 
   async getCandles(accountId: string, symbol: string, timeframe: string, startTime?: Date, limit: number = 100) {
-    try {
-      const account = await this.api.metatraderAccountApi.getAccount(accountId);
-      const connection = account.getRPCConnection();
-      await connection.connect();
-      await connection.waitSynchronized();
-
-      const candles = await connection.getCandles(symbol, timeframe, startTime, limit);
-      return candles;
-    } catch (error: any) {
-      throw new Error(`Failed to get candles: ${error.message}`);
+    const params = new URLSearchParams({
+      symbol,
+      timeframe,
+      limit: limit.toString(),
+    });
+    
+    if (startTime) {
+      params.append('startTime', startTime.toISOString());
     }
+
+    return this.request(`${BASE_URL}/users/current/accounts/${accountId}/historical-market-data/candles?${params}`);
+  }
+
+  async getSymbolPrice(accountId: string, symbol: string) {
+    return this.request(`${BASE_URL}/users/current/accounts/${accountId}/symbols/${symbol}/current-price`);
   }
 }
 
-// Singleton instance - will be initialized with API token from env
+// Singleton instance
 let metaApiService: MetaApiService | null = null;
 
 export function getMetaApiService(): MetaApiService {
@@ -150,4 +194,8 @@ export function getMetaApiService(): MetaApiService {
     metaApiService = new MetaApiService(token);
   }
   return metaApiService;
+}
+
+export function hasMetaApiToken(): boolean {
+  return !!process.env.METAAPI_TOKEN;
 }

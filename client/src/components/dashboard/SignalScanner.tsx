@@ -4,20 +4,54 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Copy, Radar, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useTradingData } from "@/hooks/useTradingData";
+import { useEffect, useState } from "react";
 
-const signals = [
+interface SignalItem {
+  id: number;
+  pair: string;
+  type: 'BUY' | 'SELL';
+  confidence: string;
+  source: string;
+  time: string;
+}
+
+const defaultSignals: SignalItem[] = [
   { id: 1, pair: "USD/JPY", type: "BUY", confidence: "99.2%", source: "Quantum Core", time: "2s ago" },
   { id: 2, pair: "EUR/AUD", type: "SELL", confidence: "98.5%", source: "Neural Net A", time: "15s ago" },
   { id: 3, pair: "GBP/USD", type: "BUY", confidence: "99.9%", source: "Deep Learning", time: "42s ago" },
   { id: 4, pair: "NAS100", type: "BUY", confidence: "97.8%", source: "Trend Scanner", time: "1m ago" },
   { id: 5, pair: "XAU/USD", type: "BUY", confidence: "99.5%", source: "Quantum Core", time: "2m ago" },
-  { id: 6, pair: "BTC/USD", type: "BUY", confidence: "98.9%", source: "Crypto Bot", time: "3m ago" },
 ];
 
 export function SignalScanner() {
   const { toast } = useToast();
+  const { signals: liveSignals, isConnected } = useTradingData();
+  const [displaySignals, setDisplaySignals] = useState<SignalItem[]>(defaultSignals);
 
-  const copySignal = (signal: any) => {
+  useEffect(() => {
+    if (liveSignals.length > 0) {
+      const mapped = liveSignals.map((s, idx) => ({
+        id: idx + 1,
+        pair: s.symbol,
+        type: s.action,
+        confidence: `${s.confidence.toFixed(1)}%`,
+        source: `Pattern: ${s.pattern}`,
+        time: getTimeAgo(s.time)
+      }));
+      setDisplaySignals(mapped);
+    }
+  }, [liveSignals]);
+
+  function getTimeAgo(date: Date): string {
+    const seconds = Math.floor((new Date().getTime() - date.getTime()) / 1000);
+    if (seconds < 60) return `${seconds}s ago`;
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m ago`;
+    return `${Math.floor(minutes / 60)}h ago`;
+  }
+
+  const copySignal = (signal: SignalItem) => {
     toast({
       title: "SIGNAL COPIED",
       description: `Copied ${signal.pair} ${signal.type} to clipboard. Auto-execution queued.`,
@@ -26,22 +60,22 @@ export function SignalScanner() {
   };
 
   return (
-    <Card className="glass-panel h-full flex flex-col">
+    <Card className="glass-panel h-full flex flex-col" data-testid="signal-scanner">
       <CardHeader className="pb-3 border-b border-white/5 bg-accent/5">
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm font-medium text-accent flex items-center gap-2">
-            <Radar className="h-4 w-4 animate-spin-slow" />
+            <Radar className="h-4 w-4 animate-spin" style={{ animationDuration: '3s' }} />
             AI SIGNAL SCANNER
           </CardTitle>
           <Badge variant="outline" className="bg-black/50 border-accent/50 text-accent animate-pulse">
-            SCANNING...
+            {isConnected ? 'LIVE' : 'SCANNING...'}
           </Badge>
         </div>
       </CardHeader>
       <CardContent className="p-0 flex-1">
         <ScrollArea className="h-[300px]">
           <div className="divide-y divide-white/5">
-            {signals.map((signal) => (
+            {displaySignals.map((signal) => (
               <div key={signal.id} className="p-3 hover:bg-white/5 transition-colors group">
                 <div className="flex items-center justify-between mb-1">
                   <div className="flex items-center gap-2">
@@ -63,6 +97,7 @@ export function SignalScanner() {
                     variant="secondary" 
                     className="h-6 text-xs bg-white/5 hover:bg-white/10"
                     onClick={() => copySignal(signal)}
+                    data-testid={`copy-signal-${signal.id}`}
                   >
                     <Copy className="h-3 w-3 mr-1" /> AUTO-COPY
                   </Button>
