@@ -36,13 +36,15 @@ const SYMBOL_SPECS: Record<string, { pipSize: number; pipValue: number; precisio
 };
 
 const DEFAULT_SCALP_SETTINGS: ScalpSettings = {
-  takeProfitPips: 6,
-  stopLossPips: 9,
+  takeProfitPips: 3,
+  stopLossPips: 6,
   maxRiskPercent: 1,
   minMarginPercent: 70,
   maxConsecutiveLosses: 3,
-  tradeIntervalMs: 5000,
+  tradeIntervalMs: 3000,
 };
+
+const MIN_PROFIT_TO_CLOSE = 0.01;
 
 export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTraderProps) {
   const [isEnabled, setIsEnabled] = useState(false);
@@ -111,6 +113,44 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       }
     },
   });
+
+  const closePositionMutation = useMutation({
+    mutationFn: (positionId: string) => mt5Api.closePosition(metaApiAccountId!, positionId),
+    onSuccess: (result, positionId) => {
+      toast({
+        title: "PROFIT TAKEN",
+        description: `Position closed automatically for profit`,
+        className: "border-primary bg-primary/10",
+      });
+      queryClient.invalidateQueries({ queryKey: ['positions'] });
+      queryClient.invalidateQueries({ queryKey: ['live-account-info'] });
+    },
+    onError: (error: Error) => {
+      console.log('Failed to close position:', error.message);
+    },
+  });
+
+  const [profitsTaken, setProfitsTaken] = useState(0);
+  const closingPositionsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!isEnabled || !metaApiAccountId || !positions || positions.length === 0) return;
+
+    positions.forEach(position => {
+      if (closingPositionsRef.current.has(position.id)) return;
+
+      if (position.profit >= MIN_PROFIT_TO_CLOSE) {
+        console.log(`Auto-closing profitable position ${position.id}: +${position.profit.toFixed(2)}`);
+        closingPositionsRef.current.add(position.id);
+        setProfitsTaken(prev => prev + position.profit);
+        closePositionMutation.mutate(position.id);
+        
+        setTimeout(() => {
+          closingPositionsRef.current.delete(position.id);
+        }, 5000);
+      }
+    });
+  }, [isEnabled, metaApiAccountId, positions, closePositionMutation]);
 
   const getSymbolSpec = useCallback((symbol: string) => {
     return SYMBOL_SPECS[symbol] || SYMBOL_SPECS['EURUSD'];
@@ -329,9 +369,9 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
               <Pause className="h-5 w-5 text-muted-foreground" />
             )}
             <div>
-              <p className="text-sm font-medium text-white">Scalp Mode</p>
+              <p className="text-sm font-medium text-white">AUTO-PILOT MODE</p>
               <p className="text-xs text-muted-foreground">
-                {scalpSettings.takeProfitPips} pip TP | {scalpSettings.stopLossPips} pip SL | 0.01 lots
+                Takes all profits automatically | {scalpSettings.takeProfitPips} pip TP
               </p>
             </div>
           </div>
@@ -358,11 +398,19 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
           </div>
         </div>
 
-        <div className="flex items-center justify-between p-2 rounded bg-black/20">
-          <span className="text-xs text-muted-foreground">Win Rate</span>
-          <span className={`text-sm font-bold font-mono ${parseFloat(winRate) >= 50 ? 'text-primary' : 'text-destructive'}`}>
-            {winRate}%
-          </span>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex items-center justify-between p-2 rounded bg-black/20">
+            <span className="text-xs text-muted-foreground">Win Rate</span>
+            <span className={`text-sm font-bold font-mono ${parseFloat(winRate) >= 50 ? 'text-primary' : 'text-destructive'}`}>
+              {winRate}%
+            </span>
+          </div>
+          <div className="flex items-center justify-between p-2 rounded bg-primary/10 border border-primary/20">
+            <span className="text-xs text-muted-foreground">Profits</span>
+            <span className="text-sm font-bold font-mono text-primary">
+              +${profitsTaken.toFixed(2)}
+            </span>
+          </div>
         </div>
 
         {positions && positions.length > 0 && (
