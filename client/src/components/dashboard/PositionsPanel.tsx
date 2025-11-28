@@ -279,14 +279,30 @@ export function PositionsPanel({ metaApiAccountId, mt5AccountId, balance = 0 }: 
 
   const { tradeExecuted, clearTradeExecuted, signals, patterns, isConnected, prices } = useTradingData();
 
-  const { data: positions, isLoading, refetch, isFetching } = useQuery({
+  const { data: positionsData, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['positions', metaApiAccountId],
-    queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : [],
+    queryFn: async () => {
+      if (!metaApiAccountId) return { positions: [], _meta: undefined };
+      try {
+        const response = await mt5Api.getPositions(metaApiAccountId);
+        return response;
+      } catch (error) {
+        return { positions: [], _meta: { isStale: true, rateLimited: true } };
+      }
+    },
     enabled: !!metaApiAccountId,
-    refetchInterval: 15000, // 15s (was 2s) to reduce rate limiting
+    refetchInterval: 15000,
     refetchIntervalInBackground: false,
     staleTime: 10000,
+    retry: (failureCount, error) => {
+      if (error?.message === 'RATE_LIMITED') return false;
+      return failureCount < 2;
+    },
   });
+  
+  const positions = Array.isArray(positionsData?.positions) ? positionsData.positions : [];
+  const positionsIsStale = positionsData?._meta?.isStale;
+  const positionsRateLimited = positionsData?._meta?.rateLimited;
 
   const { data: accountInfo } = useQuery({
     queryKey: ['live-account-info', metaApiAccountId],

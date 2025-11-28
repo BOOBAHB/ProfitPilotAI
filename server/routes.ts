@@ -157,7 +157,7 @@ export async function registerRoutes(
       const { metaApiAccountId } = req.params;
       const cacheKey = `accountInfo:${metaApiAccountId}`;
       
-      const accountInfo = await metaApiCache.fetchWithCache(
+      const response = await metaApiCache.fetchWithCacheResponse(
         cacheKey,
         'accountInfo',
         'accountInfo',
@@ -166,10 +166,27 @@ export async function registerRoutes(
           return metaApi.getAccountInformation(metaApiAccountId);
         }
       );
-      res.json(accountInfo);
+      
+      res.json({
+        ...response.data,
+        _meta: {
+          isStale: response.isStale,
+          lastUpdatedAt: response.lastUpdatedAt,
+          rateLimited: response.rateLimited || false,
+        }
+      });
     } catch (error: any) {
       console.error("Get live account info error:", error);
-      res.status(500).json({ error: error.message });
+      const backoff = metaApiCache.getBackoffInfo();
+      if (backoff.rateLimited) {
+        res.status(429).json({ 
+          error: "Rate limited - please wait", 
+          retryInMs: backoff.retryInMs,
+          rateLimited: true 
+        });
+      } else {
+        res.status(500).json({ error: error.message });
+      }
     }
   });
 
@@ -183,7 +200,7 @@ export async function registerRoutes(
       const { metaApiAccountId } = req.params;
       const cacheKey = `positions:${metaApiAccountId}`;
       
-      const positions = await metaApiCache.fetchWithCache(
+      const response = await metaApiCache.fetchWithCacheResponse(
         cacheKey,
         'positions',
         'positions',
@@ -192,10 +209,28 @@ export async function registerRoutes(
           return metaApi.getOpenPositions(metaApiAccountId);
         }
       );
-      res.json(positions);
+      
+      res.json({
+        positions: response.data,
+        _meta: {
+          isStale: response.isStale,
+          lastUpdatedAt: response.lastUpdatedAt,
+          rateLimited: response.rateLimited || false,
+        }
+      });
     } catch (error: any) {
       console.error("Get positions error:", error);
-      res.status(500).json({ error: error.message });
+      const backoff = metaApiCache.getBackoffInfo();
+      if (backoff.rateLimited) {
+        res.status(429).json({ 
+          error: "Rate limited - please wait", 
+          retryInMs: backoff.retryInMs,
+          rateLimited: true,
+          positions: []
+        });
+      } else {
+        res.status(500).json({ error: error.message, positions: [] });
+      }
     }
   });
 

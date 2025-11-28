@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Wallet, TrendingUp, TrendingDown, DollarSign, Shield, BarChart3, RefreshCw, Zap, Send, Clock, CheckCircle, XCircle, ArrowRight } from "lucide-react";
+import { Wallet, TrendingUp, TrendingDown, DollarSign, Shield, BarChart3, RefreshCw, Zap, Send, Clock, CheckCircle, XCircle, ArrowRight, AlertCircle } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { mt5Api, withdrawalApi } from "@/lib/api";
 import { useEffect, useState, useCallback, useRef } from "react";
@@ -46,14 +46,22 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
   });
   const lastUpdateRef = useRef<number>(Date.now());
 
-  const { data: accountInfo, isLoading, refetch } = useQuery({
+  const { data: accountInfo, isLoading, refetch, isError } = useQuery({
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 20000, // 20s (was 3s) to reduce rate limiting
+    refetchInterval: 20000,
     refetchIntervalInBackground: false,
     staleTime: 15000,
+    retry: (failureCount, error) => {
+      if (error?.message === 'RATE_LIMITED') return false;
+      return failureCount < 2;
+    },
   });
+
+  const isStale = accountInfo?._meta?.isStale;
+  const isRateLimited = accountInfo?._meta?.rateLimited;
+  const lastUpdatedAt = accountInfo?._meta?.lastUpdatedAt;
 
   const { data: withdrawals } = useQuery({
     queryKey: ['withdrawals', mt5AccountId],
@@ -164,6 +172,14 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
   const isEquityUp = equityChange >= 0;
   const isBalanceUp = balanceChange >= 0;
 
+  const getStaleTimeAgo = () => {
+    if (!lastUpdatedAt) return '';
+    const seconds = Math.floor((Date.now() - lastUpdatedAt) / 1000);
+    if (seconds < 60) return `${seconds}s ago`;
+    const minutes = Math.floor(seconds / 60);
+    return `${minutes}m ago`;
+  };
+
   return (
     <Card className="glass-panel" data-testid="account-panel">
       <CardHeader className="pb-2 border-b border-border">
@@ -171,6 +187,12 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
           <CardTitle className="text-sm font-medium flex items-center gap-2 text-foreground">
             <Wallet className="h-4 w-4" />
             LIVE ACCOUNT
+            {(isStale || isRateLimited) && (
+              <Badge variant="outline" className="bg-yellow-500/10 text-yellow-500 border-yellow-500/30 text-[9px] px-1.5 py-0 gap-1">
+                <AlertCircle className="h-2.5 w-2.5" />
+                {isRateLimited ? 'Rate Limited' : 'Delayed'} {getStaleTimeAgo()}
+              </Badge>
+            )}
           </CardTitle>
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="bg-muted text-muted-foreground border-border text-[10px]">

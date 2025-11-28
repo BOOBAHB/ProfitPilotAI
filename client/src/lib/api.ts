@@ -1,5 +1,16 @@
 const API_BASE = '/api';
 
+export interface ApiMeta {
+  isStale?: boolean;
+  lastUpdatedAt?: number;
+  rateLimited?: boolean;
+}
+
+export interface ApiResponseWithMeta<T> {
+  data: T;
+  _meta?: ApiMeta;
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
@@ -11,6 +22,9 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Unknown error' }));
+    if (response.status === 429 && error.rateLimited) {
+      throw new Error('RATE_LIMITED');
+    }
     throw new Error(error.error || `Request failed: ${response.status}`);
   }
 
@@ -51,23 +65,27 @@ export const mt5Api = {
       broker: string;
       server: string;
       platform: string;
+      _meta?: ApiMeta;
     }>(`/mt5/live-account-info/${metaApiAccountId}`),
 
   getPositions: (metaApiAccountId: string) =>
-    request<Array<{
-      id: string;
-      symbol: string;
-      type: 'POSITION_TYPE_BUY' | 'POSITION_TYPE_SELL';
-      volume: number;
-      openPrice: number;
-      currentPrice: number;
-      profit: number;
-      swap: number;
-      commission: number;
-      stopLoss?: number;
-      takeProfit?: number;
-      openTime: string;
-    }>>(`/mt5/positions/${metaApiAccountId}`),
+    request<{
+      positions: Array<{
+        id: string;
+        symbol: string;
+        type: 'POSITION_TYPE_BUY' | 'POSITION_TYPE_SELL';
+        volume: number;
+        openPrice: number;
+        currentPrice: number;
+        profit: number;
+        swap: number;
+        commission: number;
+        stopLoss?: number;
+        takeProfit?: number;
+        openTime: string;
+      }>;
+      _meta?: ApiMeta;
+    }>(`/mt5/positions/${metaApiAccountId}`),
 
   getSymbolPrice: (metaApiAccountId: string, symbol: string) =>
     request<{
