@@ -192,3 +192,44 @@ export const riskApi = {
       body: JSON.stringify({ mt5AccountId, profitAmount, isWin }),
     }),
 };
+
+// Withdrawal API
+export const withdrawalApi = {
+  requestWithdrawal: (data: {
+    mt5AccountId: string;
+    amount: number;
+    recipientEmail: string;
+    recipientName: string;
+    notes?: string;
+  }) => request<{ success: boolean; withdrawal: any; message: string }>('/withdrawals/request', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+
+  getWithdrawals: (mt5AccountId: string) =>
+    request<Array<{
+      id: string;
+      mt5AccountId: string;
+      amount: string;
+      recipientEmail: string;
+      recipientName: string;
+      status: string;
+      notes: string | null;
+      rejectionReason: string | null;
+      requestedAt: string;
+      processedAt: string | null;
+    }>>(`/withdrawals/${mt5AccountId}`),
+
+  getWithdrawalStatus: (withdrawalId: string) =>
+    request<{
+      id: string;
+      amount: string;
+      recipientEmail: string;
+      recipientName: string;
+      status: string;
+      notes: string | null;
+      rejectionReason: string | null;
+      requestedAt: string;
+      processedAt: string | null;
+    }>(`/withdrawals/status/${withdrawalId}`),
+};

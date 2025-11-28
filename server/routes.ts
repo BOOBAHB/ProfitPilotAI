@@ -467,6 +467,70 @@ export async function registerRoutes(
     }
   });
 
+  // Withdrawal Request Routes
+  app.post("/api/withdrawals/request", async (req, res) => {
+    try {
+      const { mt5AccountId, amount, recipientEmail, recipientName, notes } = req.body;
+      
+      if (!mt5AccountId || !amount || !recipientEmail || !recipientName) {
+        return res.status(400).json({ error: "Missing required fields: mt5AccountId, amount, recipientEmail, recipientName" });
+      }
+
+      if (parseFloat(amount) <= 0) {
+        return res.status(400).json({ error: "Withdrawal amount must be greater than 0" });
+      }
+
+      const mt5Account = await storage.getMt5Account(mt5AccountId);
+      if (!mt5Account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+
+      const withdrawal = await storage.createWithdrawalRequest({
+        mt5AccountId,
+        amount: amount.toString(),
+        recipientEmail,
+        recipientName,
+        notes: notes || null,
+      });
+
+      res.json({ 
+        success: true, 
+        withdrawal,
+        message: "Withdrawal request submitted successfully. Processing typically takes 1-3 business days."
+      });
+    } catch (error: any) {
+      console.error("Withdrawal request error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/withdrawals/:mt5AccountId", async (req, res) => {
+    try {
+      const { mt5AccountId } = req.params;
+      const withdrawals = await storage.getWithdrawalRequests(mt5AccountId);
+      res.json(withdrawals);
+    } catch (error: any) {
+      console.error("Get withdrawals error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/withdrawals/status/:withdrawalId", async (req, res) => {
+    try {
+      const { withdrawalId } = req.params;
+      const withdrawal = await storage.getWithdrawalRequest(withdrawalId);
+      
+      if (!withdrawal) {
+        return res.status(404).json({ error: "Withdrawal request not found" });
+      }
+      
+      res.json(withdrawal);
+    } catch (error: any) {
+      console.error("Get withdrawal status error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Close a position
   app.post("/api/mt5/close-position", async (req, res) => {
     try {

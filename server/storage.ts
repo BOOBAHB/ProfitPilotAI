@@ -7,7 +7,8 @@ import {
   type TradeSignal, type InsertTradeSignal,
   type DailyLossTracking, type InsertDailyLossTracking,
   type DailyProfitTracking, type InsertDailyProfitTracking,
-  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking, dailyProfitTracking
+  type WithdrawalRequest, type InsertWithdrawalRequest,
+  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking, dailyProfitTracking, withdrawalRequests
 } from "@shared/schema";
 import { eq, desc, and } from "drizzle-orm";
 
@@ -48,6 +49,12 @@ export interface IStorage {
   getDailyProfit(mt5AccountId: string, date: string): Promise<DailyProfitTracking | undefined>;
   updateDailyProfit(mt5AccountId: string, date: string, profitAmount: number, isWin: boolean): Promise<DailyProfitTracking>;
   getDailyPnLSummary(mt5AccountId: string, date: string): Promise<{ totalProfit: number; totalLoss: number; netPnL: number; winningTrades: number; losingTrades: number; winRate: number }>;
+
+  // Withdrawal Requests
+  createWithdrawalRequest(request: InsertWithdrawalRequest): Promise<WithdrawalRequest>;
+  getWithdrawalRequests(mt5AccountId: string): Promise<WithdrawalRequest[]>;
+  getWithdrawalRequest(id: string): Promise<WithdrawalRequest | undefined>;
+  updateWithdrawalStatus(id: string, status: string, rejectionReason?: string): Promise<void>;
 }
 
 export class DbStorage implements IStorage {
@@ -272,6 +279,33 @@ export class DbStorage implements IStorage {
       losingTrades,
       winRate
     };
+  }
+
+  // Withdrawal Requests
+  async createWithdrawalRequest(request: InsertWithdrawalRequest): Promise<WithdrawalRequest> {
+    const result = await db.insert(withdrawalRequests).values(request).returning();
+    return result[0];
+  }
+
+  async getWithdrawalRequests(mt5AccountId: string): Promise<WithdrawalRequest[]> {
+    return await db.select().from(withdrawalRequests)
+      .where(eq(withdrawalRequests.mt5AccountId, mt5AccountId))
+      .orderBy(desc(withdrawalRequests.requestedAt));
+  }
+
+  async getWithdrawalRequest(id: string): Promise<WithdrawalRequest | undefined> {
+    const result = await db.select().from(withdrawalRequests).where(eq(withdrawalRequests.id, id));
+    return result[0];
+  }
+
+  async updateWithdrawalStatus(id: string, status: string, rejectionReason?: string): Promise<void> {
+    await db.update(withdrawalRequests)
+      .set({ 
+        status, 
+        rejectionReason, 
+        processedAt: status === 'completed' || status === 'rejected' ? new Date() : undefined 
+      })
+      .where(eq(withdrawalRequests.id, id));
   }
 }
 
