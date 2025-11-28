@@ -1939,7 +1939,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         )}
 
         {/* ULTIMATE AI - Professional EA Analysis Panel */}
-        {activeMode === 'ultimate' && isEnabled && (
+        {activeMode === 'ultimate' && (
           <div className="p-3 rounded-lg bg-gradient-to-br from-yellow-500/10 via-amber-500/5 to-orange-500/10 border border-yellow-500/30">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
