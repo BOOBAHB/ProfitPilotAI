@@ -114,8 +114,19 @@ export function MetaTraderConnect() {
   });
 
   const disconnectMutation = useMutation({
-    mutationFn: (accountId: string) => mt5Api.disconnect(accountId),
+    mutationFn: async (accountId: string) => {
+      console.log('Making disconnect API call for:', accountId);
+      try {
+        const result = await mt5Api.disconnect(accountId);
+        console.log('Disconnect API result:', result);
+        return result;
+      } catch (error) {
+        console.error('Disconnect API error:', error);
+        throw error;
+      }
+    },
     onSuccess: () => {
+      console.log('Disconnect mutation succeeded');
       toast({
         title: "Disconnected Successfully",
         description: "Your MT5 account has been disconnected. You can now log in with a different account.",
@@ -130,6 +141,7 @@ export function MetaTraderConnect() {
       setFormData({ broker: '', login: '', password: '', server: '' });
     },
     onError: (error: Error) => {
+      console.error('Disconnect mutation error:', error);
       toast({
         title: "Disconnect Failed",
         description: error.message,
