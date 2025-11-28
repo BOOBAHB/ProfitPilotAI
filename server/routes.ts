@@ -117,14 +117,46 @@ export async function registerRoutes(
 
       const { userId, accountId, broker, login, password, server } = validation.data;
 
-      // Connect to MetaAPI
+      // Connect to MetaAPI - first try to find existing account
       const metaApi = getMetaApiService();
-      const { metaApiAccountId, account } = await metaApi.connectAccount(
-        accountId,
-        login,
-        password,
-        server
-      );
+      let metaApiAccountId: string;
+      let account: any;
+      
+      // Check for existing accounts first
+      try {
+        const existingAccounts = await metaApi.getAccounts();
+        console.log(`Found ${existingAccounts.length} existing MetaAPI accounts`);
+        
+        // Find by login
+        const existing = existingAccounts.find((a: any) => a.login === login);
+        
+        if (existing) {
+          metaApiAccountId = existing._id || existing.id;
+          account = existing;
+          console.log(`Using existing MetaAPI account: ${metaApiAccountId}`);
+        } else {
+          // Only create if no existing account found
+          const result = await metaApi.connectAccount(
+            accountId,
+            login,
+            password,
+            server
+          );
+          metaApiAccountId = result.metaApiAccountId;
+          account = result.account;
+        }
+      } catch (err: any) {
+        console.error("Error checking existing accounts:", err.message);
+        // Fallback to connectAccount
+        const result = await metaApi.connectAccount(
+          accountId,
+          login,
+          password,
+          server
+        );
+        metaApiAccountId = result.metaApiAccountId;
+        account = result.account;
+      }
 
       // Save to database
       const mt5Account = await storage.createMt5Account({
