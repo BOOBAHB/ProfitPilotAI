@@ -1381,19 +1381,27 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       const hasEnoughData = priceHistory.length >= 20;
       
       if (!hasEnoughData) {
-        // Building data - allow high confidence trades with basic validation
-        if (confidence >= 97) {
+        // Building data - allow trades with 90%+ confidence while collecting data
+        if (confidence >= 90) {
           console.log(`[ULTIMATE AI] ${symbol}: Building data (${priceHistory.length}/20) - Allowing high-confidence trade`);
           setUltimateStats(prev => ({ ...prev, totalAnalyzed: prev.totalAnalyzed + 1 }));
           return { 
             canTrade: true, 
-            reason: `ULTIMATE: Building data (${priceHistory.length}/20) | High confidence ${confidence.toFixed(0)}%` 
+            reason: `ULTIMATE: Building data (${priceHistory.length}/20) | Confidence ${confidence.toFixed(0)}%` 
+          };
+        } else if (confidence >= 85 && priceHistory.length >= 10) {
+          // Allow 85%+ confidence if we have at least 10 data points
+          console.log(`[ULTIMATE AI] ${symbol}: Partial data (${priceHistory.length}/20) - Allowing confident trade`);
+          setUltimateStats(prev => ({ ...prev, totalAnalyzed: prev.totalAnalyzed + 1 }));
+          return { 
+            canTrade: true, 
+            reason: `ULTIMATE: Partial data | Confidence ${confidence.toFixed(0)}%` 
           };
         } else {
           setAiStatus(`[ULTIMATE] Collecting data: ${priceHistory.length}/20 points...`);
           return { 
             canTrade: false, 
-            reason: `ULTIMATE: Building price history (${priceHistory.length}/20) - Need more data or 97%+ confidence` 
+            reason: `ULTIMATE: Building data (${priceHistory.length}/20) - Need 90%+ conf or more data` 
           };
         }
       }
@@ -1411,15 +1419,23 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       // Track analyzed trades
       setUltimateStats(prev => ({ ...prev, totalAnalyzed: prev.totalAnalyzed + 1 }));
       
-      // CRITICAL: Reject if validation fails AND confidence is below threshold
-      // High confidence (97%+) can override low validation score with reduced size recommendation
+      // Override validation failures for high-confidence patterns
+      // Lowered from 97% to 92% to allow more trades
       if (!validation.shouldTrade) {
-        if (confidence >= 97 && validation.grade !== 'F') {
-          // High confidence override - proceed but flag as reduced certainty
+        if (confidence >= 92 && validation.grade !== 'F') {
+          // High confidence override - proceed with the trade
           console.log(`[ULTIMATE AI] ${symbol}: High confidence override (${confidence}%) - Grade ${validation.grade}`);
           return { 
             canTrade: true, 
             reason: `ULTIMATE: HC Override Grade ${validation.grade} | Confidence ${confidence.toFixed(0)}%` 
+          };
+        }
+        if (confidence >= 88 && (validation.grade === 'B' || validation.grade === 'C')) {
+          // Medium-high confidence with decent grade - allow trade
+          console.log(`[ULTIMATE AI] ${symbol}: Moderate confidence override (${confidence}%) - Grade ${validation.grade}`);
+          return { 
+            canTrade: true, 
+            reason: `ULTIMATE: Override Grade ${validation.grade} | Confidence ${confidence.toFixed(0)}%` 
           };
         }
         setUltimateStats(prev => ({ ...prev, flawsAvoided: prev.flawsAvoided + 1 }));
@@ -1429,14 +1445,22 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         };
       }
       
-      // Flaw detection - AVOID only blocks, REDUCE_SIZE still allows trade
+      // Flaw detection - AVOID blocks critical flaws, but high confidence can override
       if (flawResult.recommendation === 'AVOID') {
-        // Critical flaws - but allow if confidence is very high (98%+)
-        if (confidence >= 98) {
-          console.log(`[ULTIMATE AI] ${symbol}: Ultra-high confidence override despite flaws`);
+        // Allow if confidence is high enough (lowered from 98% to 93%)
+        if (confidence >= 93) {
+          console.log(`[ULTIMATE AI] ${symbol}: High confidence override despite flaws`);
           return { 
             canTrade: true, 
-            reason: `ULTIMATE: Ultra-HC ${confidence.toFixed(0)}% | Flaws: ${flawResult.flaws.length} (overridden)` 
+            reason: `ULTIMATE: HC ${confidence.toFixed(0)}% | Flaws: ${flawResult.flaws.length} (overridden)` 
+          };
+        }
+        // Also allow if only 1 minor flaw and confidence is 90%+
+        if (confidence >= 90 && flawResult.flaws.length <= 1) {
+          console.log(`[ULTIMATE AI] ${symbol}: Minor flaw override at ${confidence}%`);
+          return { 
+            canTrade: true, 
+            reason: `ULTIMATE: ${confidence.toFixed(0)}% | Minor flaw bypassed` 
           };
         }
         setUltimateStats(prev => ({ ...prev, flawsAvoided: prev.flawsAvoided + 1 }));
@@ -1462,17 +1486,20 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     }
 
     const momentum = checkMomentumConfirmation(symbol, action);
-    if (!momentum.confirmed) {
+    // Allow trades even without momentum if confidence is high (90%+)
+    if (!momentum.confirmed && confidence < 90) {
       return { canTrade: false, reason: `No momentum: ${momentum.reason}` };
     }
 
     const displacement = checkPriceDisplacement(symbol, action);
-    if (!displacement.valid) {
+    // Allow slightly larger displacement for high confidence trades
+    if (!displacement.valid && confidence < 92) {
       return { canTrade: false, reason: `Price move too large: ${displacement.displacement.toFixed(1)}p (max 20p)` };
     }
 
     const trend = analyzeTrend(symbol);
-    if (!isRecovering && config.requireTrendConfirm && ((action === 'BUY' && trend === 'DOWN') || (action === 'SELL' && trend === 'UP'))) {
+    // Skip trend check for high confidence signals (92%+)
+    if (!isRecovering && config.requireTrendConfirm && confidence < 92 && ((action === 'BUY' && trend === 'DOWN') || (action === 'SELL' && trend === 'UP'))) {
       return { canTrade: false, reason: `Signal against trend (${trend})` };
     }
 

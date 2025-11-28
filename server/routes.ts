@@ -1166,39 +1166,47 @@ export async function registerRoutes(
                   );
                   
                   // Check if indicators align with pattern direction
+                  // Allow high-confidence patterns (85%+) to trade regardless of indicator direction
+                  // This is aggressive mode - pattern recognition takes priority
                   const indicatorsAlign = (
                     (signalType === 'BUY' && (confluence.direction === 'BUY' || confluence.direction === 'STRONG_BUY')) ||
-                    (signalType === 'SELL' && (confluence.direction === 'SELL' || confluence.direction === 'STRONG_SELL'))
+                    (signalType === 'SELL' && (confluence.direction === 'SELL' || confluence.direction === 'STRONG_SELL')) ||
+                    (confluence.direction === 'NEUTRAL' && pattern.confidence >= 85) || // Allow NEUTRAL for 85%+ confidence
+                    (pattern.confidence >= 88) // Allow ANY indicator direction for 88%+ confidence patterns
                   );
                   
-                  // Check if market regime explicitly supports the trade direction
-                  // TRENDING: Only trade in direction of trend
-                  // RANGING: Trade reversals at extremes (mean reversion)
-                  //   - When at lower band (trendDirection=DOWN), expect bounce UP -> BUY
-                  //   - When at upper band (trendDirection=UP), expect reversal DOWN -> SELL
-                  // VOLATILE: Block all trades (too risky)
-                  // QUIET: Block trades (wait for breakout, no clear direction)
+                  // Check if market regime supports the trade direction
+                  // AGGRESSIVE MODE: Allow more trades during all market conditions
                   let regimeSupports = false;
                   if (regime.regime === 'TRENDING') {
                     // In trends, only trade with the trend
                     regimeSupports = (signalType === 'BUY' && regime.trendDirection === 'UP') ||
                                     (signalType === 'SELL' && regime.trendDirection === 'DOWN');
                   } else if (regime.regime === 'RANGING') {
-                    // In ranges, trade REVERSALS at extremes (opposite direction)
-                    // trendDirection indicates where price currently IS, not where it's going
-                    // At lower extreme (DOWN) -> expect bounce -> BUY
-                    // At upper extreme (UP) -> expect reversal -> SELL
+                    // In ranges, trade reversals OR any direction if pattern confidence is very high
                     regimeSupports = (signalType === 'BUY' && regime.trendDirection === 'DOWN') ||
-                                    (signalType === 'SELL' && regime.trendDirection === 'UP');
+                                    (signalType === 'SELL' && regime.trendDirection === 'UP') ||
+                                    pattern.confidence >= 92; // High confidence patterns can trade in ranging markets
+                  } else if (regime.regime === 'QUIET') {
+                    // Allow high confidence pattern trades even in quiet market
+                    regimeSupports = pattern.confidence >= 93;
                   }
-                  // QUIET and VOLATILE regimes: regimeSupports stays false - wait for breakout or avoid risk
+                  // VOLATILE regimes: regimeSupports stays false - too risky
                   
-                  // Only generate signal if:
-                  // 1. Indicators confirm pattern
-                  // 2. Confluence score >= 3
-                  // 3. Trade quality grade is A or B
-                  // 4. Market regime supports trade
-                  if (indicatorsAlign && confluence.confluenceScore >= 3 && quality.shouldTrade && regimeSupports) {
+                  // AGGRESSIVE TRADING MODE - Generate signals more frequently
+                  // Requirements relaxed to prioritize pattern detection over indicator confluence:
+                  // 1. Indicators align OR pattern has 88%+ confidence (bypasses indicator check)
+                  // 2. Confluence score >= 1.5 OR pattern confidence >= 87%
+                  // 3. Trade quality allows trade OR pattern confidence >= 85%
+                  // 4. Market regime supports trade OR pattern confidence >= 88%
+                  const highConfidence = pattern.confidence >= 88;
+                  const veryHighConfidence = pattern.confidence >= 90;
+                  const shouldTrade = (indicatorsAlign || veryHighConfidence) && 
+                                     (confluence.confluenceScore >= 1.5 || highConfidence) && 
+                                     (quality.shouldTrade || pattern.confidence >= 85) && 
+                                     (regimeSupports || highConfidence);
+                  
+                  if (shouldTrade) {
                     // Boost confidence for strong confluence
                     const boostedConfidence = Math.min(100, pattern.confidence + (confluence.confluenceScore * 2));
                     
@@ -1257,14 +1265,19 @@ export async function registerRoutes(
                       },
                       session: session
                     });
-                  } else if (!indicatorsAlign) {
-                    console.log(`[Signal Rejected] ${symbol} ${pattern.pattern}: Pattern says ${signalType} but indicators say ${confluence.direction}`);
-                  } else if (confluence.confluenceScore < 3) {
-                    console.log(`[Signal Weak] ${symbol} ${pattern.pattern}: Confluence score ${confluence.confluenceScore.toFixed(1)} too low (need >= 3)`);
-                  } else if (!quality.shouldTrade) {
-                    console.log(`[Signal Low Quality] ${symbol} ${pattern.pattern}: Trade grade ${quality.grade} (${quality.score.toFixed(0)}) - need A or B`);
-                  } else if (!regimeSupports) {
-                    console.log(`[Signal Regime Mismatch] ${symbol} ${pattern.pattern}: ${regime.regime} market (${regime.trendDirection}) doesn't support ${signalType}`);
+                  } else {
+                    // Log why signal was rejected (only if not high confidence override)
+                    if (!indicatorsAlign && !highConfidence) {
+                      console.log(`[Signal Rejected] ${symbol} ${pattern.pattern}: Indicators ${confluence.direction} don't align with ${signalType} (Conf: ${pattern.confidence.toFixed(0)}%)`);
+                    } else if (confluence.confluenceScore < 2 && !highConfidence) {
+                      console.log(`[Signal Weak] ${symbol} ${pattern.pattern}: Confluence ${confluence.confluenceScore.toFixed(1)} < 2 (Conf: ${pattern.confidence.toFixed(0)}%)`);
+                    } else if (!quality.shouldTrade && !highConfidence) {
+                      console.log(`[Signal Low Quality] ${symbol} ${pattern.pattern}: Grade ${quality.grade} not tradeable (Conf: ${pattern.confidence.toFixed(0)}%)`);
+                    } else if (!regimeSupports && pattern.confidence < 92) {
+                      console.log(`[Signal Regime] ${symbol} ${pattern.pattern}: ${regime.regime}/${regime.trendDirection} blocks ${signalType} (Conf: ${pattern.confidence.toFixed(0)}%)`);
+                    } else {
+                      console.log(`[Signal Skipped] ${symbol} ${pattern.pattern}: Multiple factors insufficient (Conf: ${pattern.confidence.toFixed(0)}%)`);
+                    }
                   }
                 }
               }
