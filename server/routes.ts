@@ -147,6 +147,43 @@ export async function registerRoutes(
     }
   });
 
+  // Disconnect/logout from MT5 account
+  app.delete("/api/mt5/disconnect/:accountId", async (req, res) => {
+    try {
+      const { accountId } = req.params;
+      
+      // Get the account first
+      const account = await storage.getMt5Account(accountId);
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+
+      // Try to undeploy from MetaAPI if we have a connection
+      if (hasMetaApiToken() && account.metaApiAccountId) {
+        try {
+          const metaApi = getMetaApiService();
+          await metaApi.disconnectAccount(account.metaApiAccountId);
+        } catch (error) {
+          console.log("MetaAPI disconnect warning (non-fatal):", error);
+        }
+      }
+
+      // Stop any active simulated data streams
+      stopSimulatedDataStream();
+
+      // Delete from database
+      await storage.deleteMt5Account(accountId);
+      
+      // Clear the cache for this account
+      metaApiCache.clearCache();
+
+      res.json({ success: true, message: "Account disconnected successfully" });
+    } catch (error: any) {
+      console.error("MT5 disconnect error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Get live account info from MetaAPI
   app.get("/api/mt5/live-account-info/:metaApiAccountId", async (req, res) => {
     try {

@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CheckCircle, Link as LinkIcon, Server, AlertTriangle, Loader2, ChevronDown } from "lucide-react";
+import { CheckCircle, Link as LinkIcon, Server, AlertTriangle, Loader2, ChevronDown, LogOut } from "lucide-react";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { mt5Api } from "@/lib/api";
@@ -79,6 +79,12 @@ export function MetaTraderConnect() {
     refetchInterval: 10000,
   });
 
+  const { data: accounts } = useQuery({
+    queryKey: ['mt5-accounts', 'default-user'],
+    queryFn: () => mt5Api.getAccounts('default-user'),
+    enabled: !!status?.configured,
+  });
+
   const connectMutation = useMutation({
     mutationFn: (data: typeof formData) => mt5Api.connect({
       userId: 'default-user',
@@ -95,6 +101,7 @@ export function MetaTraderConnect() {
         className: "border-primary",
       });
       queryClient.invalidateQueries({ queryKey: ['mt5-status'] });
+      queryClient.invalidateQueries({ queryKey: ['mt5-accounts'] });
       setOpen(false);
     },
     onError: (error: Error) => {
@@ -105,6 +112,39 @@ export function MetaTraderConnect() {
       });
     },
   });
+
+  const disconnectMutation = useMutation({
+    mutationFn: (accountId: string) => mt5Api.disconnect(accountId),
+    onSuccess: () => {
+      toast({
+        title: "Disconnected Successfully",
+        description: "Your MT5 account has been disconnected. You can now log in with a different account.",
+        className: "border-primary",
+      });
+      queryClient.invalidateQueries({ queryKey: ['mt5-status'] });
+      queryClient.invalidateQueries({ queryKey: ['mt5-accounts'] });
+      queryClient.invalidateQueries({ queryKey: ['positions'] });
+      queryClient.invalidateQueries({ queryKey: ['live-account-info'] });
+      localStorage.removeItem('quantum-ai-trader-state');
+      setSelectedBroker('');
+      setFormData({ broker: '', login: '', password: '', server: '' });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Disconnect Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleDisconnect = () => {
+    if (accounts && accounts.length > 0) {
+      disconnectMutation.mutate(accounts[0].id);
+    }
+  };
+
+  const hasConnectedAccount = accounts && accounts.length > 0;
 
   const handleBrokerSelect = (brokerName: string) => {
     setSelectedBroker(brokerName);
@@ -171,6 +211,38 @@ export function MetaTraderConnect() {
               Get your free token at <a href="https://metaapi.cloud" target="_blank" rel="noopener noreferrer" className="underline text-foreground">metaapi.cloud</a>
             </AlertDescription>
           </Alert>
+        )}
+
+        {hasConnectedAccount && (
+          <div className="border border-border rounded-lg p-4 bg-muted/50">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center">
+                  <CheckCircle className="h-5 w-5 text-primary" />
+                </div>
+                <div>
+                  <p className="font-medium text-foreground">{accounts[0].broker}</p>
+                  <p className="text-sm text-muted-foreground">Login: {accounts[0].login} • {accounts[0].server}</p>
+                </div>
+              </div>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={handleDisconnect}
+                disabled={disconnectMutation.isPending}
+                data-testid="button-disconnect"
+              >
+                {disconnectMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <>
+                    <LogOut className="h-4 w-4 mr-1" />
+                    Logout
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
         )}
 
         <div className="grid gap-4 py-4">

@@ -50,6 +50,11 @@ export const mt5Api = {
   getAccounts: (userId: string) => 
     request<any[]>(`/mt5/accounts?userId=${userId}`),
 
+  disconnect: (accountId: string) =>
+    request<{ success: boolean; message: string }>(`/mt5/disconnect/${accountId}`, {
+      method: 'DELETE',
+    }),
+
   getAccountInfo: (accountId: string) =>
     request<any>(`/mt5/account-info/${accountId}`),
 

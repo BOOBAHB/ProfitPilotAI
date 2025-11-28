@@ -298,6 +298,11 @@ class MetaApiCache {
       }
     }
   }
+
+  clearCache(): void {
+    this.cache.clear();
+    this.pendingRequests.clear();
+  }
 }
 
 export const metaApiCache = new MetaApiCache();

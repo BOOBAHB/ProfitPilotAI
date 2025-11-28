@@ -23,6 +23,7 @@ export interface IStorage {
   getMt5AccountsByUserId(userId: string): Promise<Mt5Account[]>;
   createMt5Account(account: InsertMt5Account): Promise<Mt5Account>;
   updateMt5AccountConnection(id: string, isConnected: boolean, metaApiAccountId?: string): Promise<void>;
+  deleteMt5Account(id: string): Promise<void>;
 
   // Trades
   getTrade(id: string): Promise<Trade | undefined>;
@@ -93,6 +94,10 @@ export class DbStorage implements IStorage {
     await db.update(mt5Accounts)
       .set({ isConnected, ...(metaApiAccountId && { metaApiAccountId }) })
       .where(eq(mt5Accounts.id, id));
+  }
+
+  async deleteMt5Account(id: string): Promise<void> {
+    await db.delete(mt5Accounts).where(eq(mt5Accounts.id, id));
   }
 
   // Trades

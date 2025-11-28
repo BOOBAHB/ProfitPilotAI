@@ -247,6 +247,23 @@ export class MetaApiService {
     }
   }
 
+  async disconnectAccount(metaApiAccountId: string): Promise<void> {
+    try {
+      console.log(`Disconnecting MetaAPI account ${metaApiAccountId}...`);
+      
+      // First undeploy the account
+      await this.undeployAccount(metaApiAccountId);
+      
+      // Then delete it from MetaAPI
+      await this.deleteAccount(metaApiAccountId);
+      
+      console.log(`MetaAPI account ${metaApiAccountId} disconnected and removed`);
+    } catch (error: any) {
+      console.error('MetaAPI disconnect error:', error);
+      throw new Error(`Failed to disconnect MT5 account: ${error.message}`);
+    }
+  }
+
   // ==================== CLIENT API ====================
   // Used for trading operations (get info, positions, execute trades)
 
