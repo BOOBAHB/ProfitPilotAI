@@ -97,6 +97,14 @@ export class DbStorage implements IStorage {
   }
 
   async deleteMt5Account(id: string): Promise<void> {
+    // Delete all related records first (cascade delete)
+    await db.delete(detectedPatterns).where(eq(detectedPatterns.mt5AccountId, id));
+    await db.delete(trades).where(eq(trades.mt5AccountId, id));
+    await db.delete(dailyLossTracking).where(eq(dailyLossTracking.mt5AccountId, id));
+    await db.delete(dailyProfitTracking).where(eq(dailyProfitTracking.mt5AccountId, id));
+    await db.delete(withdrawalRequests).where(eq(withdrawalRequests.mt5AccountId, id));
+    
+    // Now delete the account
     await db.delete(mt5Accounts).where(eq(mt5Accounts.id, id));
   }
 
