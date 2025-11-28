@@ -46,15 +46,16 @@ const TIMEFRAMES = [
 
 interface TradingChartProps {
   metaApiAccountId?: string | null;
+  selectedSymbol?: string;
 }
 
-export function TradingChart({ metaApiAccountId }: TradingChartProps = {}) {
+export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartProps = {}) {
   const [symbolIndex, setSymbolIndex] = useState(0);
   const [timeframe, setTimeframe] = useState('1m');
   const [activeIndicator, setActiveIndicator] = useState<'rsi' | 'macd' | null>('rsi');
   const { getPrice, patterns, isConnected, hasReceivedData } = useTradingData();
   
-  const symbol = SYMBOLS[symbolIndex].value;
+  const symbol = selectedSymbol || SYMBOLS[symbolIndex].value;
   const currentPrice = getPrice(symbol);
 
   // Fetch real candle data when connected
@@ -188,45 +189,55 @@ export function TradingChart({ metaApiAccountId }: TradingChartProps = {}) {
 
   const cycleSymbol = () => setSymbolIndex((prev) => (prev + 1) % SYMBOLS.length);
   const displayLabel = SYMBOLS.find(s => s.value === symbol)?.label || symbol;
+  const hasGlobalSymbol = !!selectedSymbol;
 
   return (
     <Card className="glass-panel h-full flex flex-col" data-testid="trading-chart">
-      <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 border-b border-border shrink-0">
-        <div className="flex items-center gap-4">
-          <Button 
-            variant="ghost" 
-            onClick={cycleSymbol}
-            className="text-xl font-mono text-white flex items-center gap-2 hover:bg-white/5"
-            data-testid="symbol-selector"
-          >
-            <Activity className="h-5 w-5" />
-            {displayLabel}
-          </Button>
+      <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 border-b border-border shrink-0 px-3 md:px-6">
+        <div className="flex items-center gap-2 md:gap-4">
+          {/* Show symbol display - clickable only if no global symbol provided */}
+          {hasGlobalSymbol ? (
+            <div className="text-base md:text-xl font-mono text-white flex items-center gap-2">
+              <Activity className="h-4 w-4 md:h-5 md:w-5 text-primary" />
+              {displayLabel}
+            </div>
+          ) : (
+            <Button 
+              variant="ghost" 
+              onClick={cycleSymbol}
+              className="text-base md:text-xl font-mono text-white flex items-center gap-2 hover:bg-white/5 h-11"
+              data-testid="symbol-selector"
+            >
+              <Activity className="h-4 w-4 md:h-5 md:w-5" />
+              {displayLabel}
+            </Button>
+          )}
           <div className="flex items-center gap-2">
             {hasRealData ? (
-              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-xs">
+              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-[10px] md:text-xs">
                 <Wifi className="h-3 w-3 mr-1" />
-                LIVE
+                <span className="hidden md:inline">LIVE</span>
               </Badge>
             ) : isStreamingData ? (
-              <Badge variant="outline" className="bg-white/5 text-white/70 border-white/20 text-xs">
+              <Badge variant="outline" className="bg-white/5 text-white/70 border-white/20 text-[10px] md:text-xs">
                 <Wifi className="h-3 w-3 mr-1" />
-                STREAMING
+                <span className="hidden md:inline">STREAMING</span>
               </Badge>
             ) : (
-              <Badge variant="outline" className="bg-white/5 text-white/50 border-white/10 text-xs">
+              <Badge variant="outline" className="bg-white/5 text-white/50 border-white/10 text-[10px] md:text-xs">
                 <WifiOff className="h-3 w-3 mr-1" />
-                DEMO
+                <span className="hidden md:inline">DEMO</span>
               </Badge>
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 mr-2">
+        <div className="flex items-center gap-1 md:gap-2">
+          {/* Indicator toggles - 44px touch targets on mobile */}
+          <div className="flex items-center gap-1 mr-1 md:mr-2">
             <Button
               size="sm"
               variant={activeIndicator === 'rsi' ? 'default' : 'ghost'}
-              className={`h-7 text-xs px-2 ${activeIndicator === 'rsi' ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}
+              className={`h-11 md:h-8 text-xs px-3 md:px-3 min-w-[44px] ${activeIndicator === 'rsi' ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}
               onClick={() => setActiveIndicator(activeIndicator === 'rsi' ? null : 'rsi')}
             >
               RSI
@@ -234,7 +245,7 @@ export function TradingChart({ metaApiAccountId }: TradingChartProps = {}) {
             <Button
               size="sm"
               variant={activeIndicator === 'macd' ? 'default' : 'ghost'}
-              className={`h-7 text-xs px-2 ${activeIndicator === 'macd' ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}
+              className={`h-11 md:h-8 text-xs px-3 md:px-3 min-w-[44px] ${activeIndicator === 'macd' ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}
               onClick={() => setActiveIndicator(activeIndicator === 'macd' ? null : 'macd')}
             >
               MACD
@@ -242,12 +253,12 @@ export function TradingChart({ metaApiAccountId }: TradingChartProps = {}) {
           </div>
           
           <Tabs value={timeframe} onValueChange={setTimeframe} className="w-auto">
-            <TabsList className="bg-white/5 border border-white/10 h-8">
+            <TabsList className="bg-white/5 border border-white/10 h-12 md:h-8">
               {TIMEFRAMES.map(tf => (
                 <TabsTrigger 
                   key={tf.value} 
                   value={tf.value} 
-                  className="text-xs data-[state=active]:bg-white data-[state=active]:text-black"
+                  className="text-[10px] md:text-xs px-3 md:px-3 min-w-[44px] h-11 md:h-7 data-[state=active]:bg-white data-[state=active]:text-black"
                 >
                   {tf.label}
                 </TabsTrigger>

@@ -12,11 +12,12 @@ import { useTradingData } from "@/hooks/useTradingData";
 interface TradePanelProps {
   metaApiAccountId: string | null;
   mt5AccountId: string | null;
+  selectedSymbol?: string;
 }
 
-export function TradePanel({ metaApiAccountId, mt5AccountId }: TradePanelProps) {
+export function TradePanel({ metaApiAccountId, mt5AccountId, selectedSymbol: propSymbol }: TradePanelProps) {
   const [lotSize, setLotSize] = useState("0.10");
-  const [selectedSymbol] = useState("EURUSD");
+  const selectedSymbol = propSymbol || "EURUSD";
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { getPrice, isConnected } = useTradingData();
