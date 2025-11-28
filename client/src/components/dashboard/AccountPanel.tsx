@@ -1,9 +1,13 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Wallet, TrendingUp, TrendingDown, DollarSign, Shield, BarChart3, RefreshCw, Zap } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { mt5Api } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Wallet, TrendingUp, TrendingDown, DollarSign, Shield, BarChart3, RefreshCw, Zap, Send, Clock, CheckCircle, XCircle, ArrowRight } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { mt5Api, withdrawalApi } from "@/lib/api";
 import { useEffect, useState, useCallback, useRef } from "react";
+import { useToast } from "@/hooks/use-toast";
 
 interface AccountData {
   balance: number;
@@ -16,7 +20,16 @@ interface AccountData {
   profit: number;
 }
 
-export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | null }) {
+interface WithdrawalFormData {
+  amount: string;
+  recipientEmail: string;
+  recipientName: string;
+  notes: string;
+}
+
+export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccountId: string | null; mt5AccountId: string | null }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [prevBalance, setPrevBalance] = useState<number>(0);
   const [prevEquity, setPrevEquity] = useState<number>(0);
   const [balanceChange, setBalanceChange] = useState<number>(0);
@@ -24,16 +37,72 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
   const [isBalanceFlashing, setIsBalanceFlashing] = useState(false);
   const [isEquityFlashing, setIsEquityFlashing] = useState(false);
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+  const [showWithdrawalForm, setShowWithdrawalForm] = useState(false);
+  const [withdrawalForm, setWithdrawalForm] = useState<WithdrawalFormData>({
+    amount: '',
+    recipientEmail: '',
+    recipientName: '',
+    notes: '',
+  });
   const lastUpdateRef = useRef<number>(Date.now());
 
   const { data: accountInfo, isLoading, refetch } = useQuery({
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 3000, // Refresh every 3s (reduced for API rate limiting)
+    refetchInterval: 3000,
     refetchIntervalInBackground: true,
     staleTime: 2000,
   });
+
+  const { data: withdrawals } = useQuery({
+    queryKey: ['withdrawals', mt5AccountId],
+    queryFn: () => mt5AccountId ? withdrawalApi.getWithdrawals(mt5AccountId) : [],
+    enabled: !!mt5AccountId,
+    refetchInterval: 30000,
+  });
+
+  const withdrawalMutation = useMutation({
+    mutationFn: (data: { mt5AccountId: string; amount: number; recipientEmail: string; recipientName: string; notes?: string }) =>
+      withdrawalApi.requestWithdrawal(data),
+    onSuccess: (response) => {
+      toast({
+        title: "Withdrawal Requested",
+        description: response.message,
+        className: "bg-primary/20 border-primary/40",
+      });
+      setWithdrawalForm({ amount: '', recipientEmail: '', recipientName: '', notes: '' });
+      setShowWithdrawalForm(false);
+      queryClient.invalidateQueries({ queryKey: ['withdrawals', mt5AccountId] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Withdrawal Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleWithdrawalSubmit = () => {
+    if (!mt5AccountId) return;
+    const amount = parseFloat(withdrawalForm.amount);
+    if (isNaN(amount) || amount <= 0) {
+      toast({ title: "Invalid Amount", description: "Please enter a valid withdrawal amount.", variant: "destructive" });
+      return;
+    }
+    if (!withdrawalForm.recipientEmail || !withdrawalForm.recipientName) {
+      toast({ title: "Missing Information", description: "Please fill in all required fields.", variant: "destructive" });
+      return;
+    }
+    withdrawalMutation.mutate({
+      mt5AccountId,
+      amount,
+      recipientEmail: withdrawalForm.recipientEmail,
+      recipientName: withdrawalForm.recipientName,
+      notes: withdrawalForm.notes || undefined,
+    });
+  };
 
   const handleManualRefresh = useCallback(async () => {
     setIsManualRefreshing(true);
@@ -204,6 +273,137 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
                 Leverage
               </div>
               <Badge variant="outline" className="text-[10px]">1:{accountInfo?.leverage || 500}</Badge>
+            </div>
+
+            {/* E-Transfer Withdrawal Section */}
+            <div className="border-t border-border pt-4 mt-4">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Send className="h-4 w-4 text-primary" />
+                  <span className="text-sm font-medium text-foreground">E-Transfer Withdrawal</span>
+                </div>
+                {!showWithdrawalForm && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-xs h-7"
+                    onClick={() => setShowWithdrawalForm(true)}
+                    disabled={!mt5AccountId}
+                    data-testid="button-request-withdrawal"
+                  >
+                    Request
+                  </Button>
+                )}
+              </div>
+
+              {showWithdrawalForm && (
+                <div className="space-y-3 p-3 rounded border border-border bg-muted/50 mb-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="withdrawal-amount" className="text-xs text-muted-foreground">Amount ($)</Label>
+                    <Input
+                      id="withdrawal-amount"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="0.00"
+                      value={withdrawalForm.amount}
+                      onChange={(e) => setWithdrawalForm(prev => ({ ...prev, amount: e.target.value }))}
+                      className="h-8 text-sm"
+                      data-testid="input-withdrawal-amount"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="recipient-name" className="text-xs text-muted-foreground">Recipient Name</Label>
+                    <Input
+                      id="recipient-name"
+                      type="text"
+                      placeholder="John Doe"
+                      value={withdrawalForm.recipientName}
+                      onChange={(e) => setWithdrawalForm(prev => ({ ...prev, recipientName: e.target.value }))}
+                      className="h-8 text-sm"
+                      data-testid="input-recipient-name"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="recipient-email" className="text-xs text-muted-foreground">E-Transfer Email</Label>
+                    <Input
+                      id="recipient-email"
+                      type="email"
+                      placeholder="email@example.com"
+                      value={withdrawalForm.recipientEmail}
+                      onChange={(e) => setWithdrawalForm(prev => ({ ...prev, recipientEmail: e.target.value }))}
+                      className="h-8 text-sm"
+                      data-testid="input-recipient-email"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="withdrawal-notes" className="text-xs text-muted-foreground">Notes (optional)</Label>
+                    <Input
+                      id="withdrawal-notes"
+                      type="text"
+                      placeholder="Any special instructions..."
+                      value={withdrawalForm.notes}
+                      onChange={(e) => setWithdrawalForm(prev => ({ ...prev, notes: e.target.value }))}
+                      className="h-8 text-sm"
+                      data-testid="input-withdrawal-notes"
+                    />
+                  </div>
+                  <div className="flex gap-2 pt-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1 text-xs h-8"
+                      onClick={() => setShowWithdrawalForm(false)}
+                      data-testid="button-cancel-withdrawal"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="flex-1 text-xs h-8"
+                      onClick={handleWithdrawalSubmit}
+                      disabled={withdrawalMutation.isPending}
+                      data-testid="button-submit-withdrawal"
+                    >
+                      {withdrawalMutation.isPending ? 'Submitting...' : 'Submit Request'}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {/* Withdrawal History */}
+              {withdrawals && withdrawals.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Recent Requests</p>
+                  {withdrawals.slice(0, 3).map((w) => (
+                    <div key={w.id} className="flex items-center justify-between p-2 rounded border border-border bg-muted/30 text-xs" data-testid={`withdrawal-request-${w.id}`}>
+                      <div className="flex items-center gap-2">
+                        {w.status === 'pending' && <Clock className="h-3 w-3 text-yellow-500" />}
+                        {w.status === 'processing' && <ArrowRight className="h-3 w-3 text-blue-500 animate-pulse" />}
+                        {w.status === 'completed' && <CheckCircle className="h-3 w-3 text-primary" />}
+                        {w.status === 'rejected' && <XCircle className="h-3 w-3 text-destructive" />}
+                        <span className="font-mono text-foreground">${parseFloat(w.amount).toFixed(2)}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge 
+                          variant="outline" 
+                          className={`text-[9px] ${
+                            w.status === 'completed' ? 'border-primary/50 text-primary' :
+                            w.status === 'rejected' ? 'border-destructive/50 text-destructive' :
+                            w.status === 'processing' ? 'border-blue-500/50 text-blue-500' :
+                            'border-yellow-500/50 text-yellow-500'
+                          }`}
+                        >
+                          {w.status.toUpperCase()}
+                        </Badge>
+                        <span className="text-[10px] text-muted-foreground">
+                          {new Date(w.requestedAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

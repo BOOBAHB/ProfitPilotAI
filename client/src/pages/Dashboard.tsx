@@ -198,7 +198,7 @@ export default function Dashboard() {
       <main className="hidden md:flex flex-1 p-4 md:p-6 gap-4 overflow-hidden">
         {/* Left Column - Account & Patterns */}
         <div className="w-[280px] flex flex-col gap-4 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
-          <AccountPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} />
+          <AccountPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} mt5AccountId={connectedAccount?.mt5AccountId || null} />
           <PatternRecognition />
           <SignalScanner />
         </div>
@@ -248,7 +248,7 @@ export default function Dashboard() {
           {mobileTab === 'account' && (
             <div className="space-y-3">
               <MetaTraderConnect />
-              <AccountPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} />
+              <AccountPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} mt5AccountId={connectedAccount?.mt5AccountId || null} />
             </div>
           )}
           
