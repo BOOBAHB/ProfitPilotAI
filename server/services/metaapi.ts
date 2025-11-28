@@ -12,10 +12,11 @@ setGlobalDispatcher(new Agent({
 }));
 
 // API Base URLs (using New York region as default)
-const PROVISIONING_API = 'https://mt-provisioning-api-v1.agiliumtrade.ai';
-const CLIENT_API = 'https://mt-client-api-v1.new-york.agiliumtrade.ai';
-const MARKET_DATA_API = 'https://mt-market-data-client-api-v1.new-york.agiliumtrade.ai';
-const COPYFACTORY_API = 'https://copyfactory-api-v1.agiliumtrade.ai';
+// Note: The domain is agiliumtrade.agiliumtrade.ai (doubled)
+const PROVISIONING_API = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
+const CLIENT_API = 'https://mt-client-api-v1.new-york.agiliumtrade.agiliumtrade.ai';
+const MARKET_DATA_API = 'https://mt-market-data-client-api-v1.new-york.agiliumtrade.agiliumtrade.ai';
+const COPYFACTORY_API = 'https://copyfactory-api-v1.agiliumtrade.agiliumtrade.ai';
 
 export interface AccountInfo {
   balance: number;
@@ -95,19 +96,25 @@ export class MetaApiService {
     this.token = token;
   }
 
-  private async request(url: string, options: RequestInit = {}, retries = 3) {
+  private async request(url: string, options: RequestInit = {}, retries = 5) {
     let lastError: Error | null = null;
     
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
+        
         const response = await fetch(url, {
           ...options,
+          signal: controller.signal,
           headers: {
             'auth-token': this.token,
             'Content-Type': 'application/json',
             ...options.headers,
           },
         });
+        
+        clearTimeout(timeoutId);
 
         // Read body as text first (can only read once)
         const text = await response.text();
@@ -134,11 +141,14 @@ export class MetaApiService {
         lastError = error;
         const isDnsError = error.cause?.code === 'ENOTFOUND' || 
                           error.message?.includes('fetch failed') ||
-                          error.message?.includes('ENOTFOUND');
+                          error.message?.includes('ENOTFOUND') ||
+                          error.message?.includes('ETIMEDOUT') ||
+                          error.name === 'AbortError';
         
-        if (isDnsError && attempt < retries) {
-          console.log(`[MetaAPI] DNS/network error on attempt ${attempt}/${retries}, retrying in ${attempt * 1000}ms...`);
-          await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+        if ((isDnsError || error.name === 'AbortError') && attempt < retries) {
+          const delay = Math.min(attempt * 2000, 10000); // Longer delays, max 10 seconds
+          console.log(`[MetaAPI] Network error on attempt ${attempt}/${retries}, retrying in ${delay}ms...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
           continue;
         }
         throw error;
@@ -146,6 +156,20 @@ export class MetaApiService {
     }
     
     throw lastError;
+  }
+  
+  // Test connection to MetaAPI servers
+  async testConnection(): Promise<{ success: boolean; message: string }> {
+    try {
+      // Try to list accounts - this validates the token and connectivity
+      await this.request(`${PROVISIONING_API}/users/current/accounts`);
+      return { success: true, message: 'Connected to MetaAPI successfully' };
+    } catch (error: any) {
+      return { 
+        success: false, 
+        message: error.message || 'Failed to connect to MetaAPI'
+      };
+    }
   }
 
   // ==================== PROVISIONING API ====================

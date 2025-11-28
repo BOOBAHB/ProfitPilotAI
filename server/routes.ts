@@ -77,6 +77,26 @@ export async function registerRoutes(
         : "MetaAPI token not configured. Please add METAAPI_TOKEN to your secrets."
     });
   });
+  
+  // Test MetaAPI connection
+  app.get("/api/mt5/test-connection", async (req, res) => {
+    try {
+      if (!hasMetaApiToken()) {
+        return res.json({ 
+          success: false, 
+          message: "MetaAPI token not configured" 
+        });
+      }
+      const metaApi = getMetaApiService();
+      const result = await metaApi.testConnection();
+      res.json(result);
+    } catch (error: any) {
+      res.json({ 
+        success: false, 
+        message: error.message || "Connection test failed"
+      });
+    }
+  });
 
   // MT5 Account Routes
   app.post("/api/mt5/connect", async (req, res) => {
