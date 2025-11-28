@@ -439,12 +439,74 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     const last = recent[recent.length - 1];
     const change = (last - first) / first;
     
-    // Wider threshold (0.05% = 5 pips) - only block trades on clear trends
-    // This allows more balanced BUY/SELL execution
     if (change > 0.0005) return 'UP';
     if (change < -0.0005) return 'DOWN';
     return 'SIDEWAYS';
   }, []);
+
+  const checkMomentumConfirmation = useCallback((symbol: string, action: 'BUY' | 'SELL'): { confirmed: boolean; strength: number; reason: string } => {
+    const history = priceHistoryRef.current.get(symbol) || [];
+    if (history.length < 15) return { confirmed: true, strength: 50, reason: 'Building price history' };
+    
+    const recent5 = history.slice(-5);
+    const recent15 = history.slice(-15);
+    
+    const roc5 = ((recent5[recent5.length - 1] - recent5[0]) / recent5[0]) * 100;
+    const roc15 = ((recent15[recent15.length - 1] - recent15[0]) / recent15[0]) * 100;
+    
+    const calcEMA = (data: number[], period: number): number => {
+      const alpha = 2 / (period + 1);
+      return data.reduce((ema, price, i) => i === 0 ? price : alpha * price + (1 - alpha) * ema, data[0]);
+    };
+    
+    const ema5 = calcEMA(recent5, 5);
+    const ema15 = calcEMA(recent15, 15);
+    
+    const currentPrice = history[history.length - 1];
+    const priceAboveEMA = currentPrice > ema15;
+    const emaAlignment = ema5 > ema15;
+    
+    const spec = getSymbolSpec(symbol);
+    const roc5Pips = (recent5[recent5.length - 1] - recent5[0]) / spec.pipSize;
+    
+    const momentumAligned = action === 'BUY' 
+      ? (roc5Pips > -0.3)
+      : (roc5Pips < 0.3);
+    
+    const emaConfirmed = action === 'BUY' 
+      ? (priceAboveEMA || emaAlignment || roc5 > 0)
+      : (!priceAboveEMA || !emaAlignment || roc5 < 0);
+    
+    const strength = Math.abs(roc5Pips) * 10 + (momentumAligned ? 30 : 0) + (emaConfirmed ? 20 : 0);
+    
+    if (!momentumAligned && Math.abs(roc5Pips) > 1) {
+      return { confirmed: false, strength, reason: `Strong counter-momentum: ${roc5Pips.toFixed(1)}p` };
+    }
+    
+    return { confirmed: true, strength, reason: `Momentum OK: ${roc5Pips.toFixed(1)}p` };
+  }, [getSymbolSpec]);
+
+  const checkPriceDisplacement = useCallback((symbol: string, action: 'BUY' | 'SELL'): { valid: boolean; displacement: number } => {
+    const history = priceHistoryRef.current.get(symbol) || [];
+    if (history.length < 3) return { valid: true, displacement: 0 };
+    
+    const spec = getSymbolSpec(symbol);
+    const recent = history.slice(-3);
+    const displacement = Math.abs(recent[recent.length - 1] - recent[0]);
+    const displacementPips = displacement / spec.pipSize;
+    
+    const maxDisplacement = 20;
+    
+    const valid = displacementPips <= maxDisplacement;
+    
+    return { valid, displacement: displacementPips };
+  }, [getSymbolSpec]);
+
+  const getTotalPositionCount = useCallback((symbol: string): number => {
+    const pendingCount = pendingTradesRef.current.has(symbol) ? 1 : 0;
+    const positionCount = positions?.filter(p => p.symbol === symbol).length || 0;
+    return pendingCount + positionCount;
+  }, [positions]);
 
   const checkSpread = useCallback((symbol: string): boolean => {
     const price = prices.find(p => p.symbol === symbol);
@@ -627,13 +689,31 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       slDistance = tpDistance / config.risk.rewardRatio;
     }
     
-    const minSlDistance = 2 * spec.pipSize;
+    const currentPrice = prices.find(p => p.symbol === symbol);
+    const spreadCost = currentPrice ? (currentPrice.ask - currentPrice.bid) : spec.minSpread * spec.pipSize;
+    const spreadPips = spreadCost / spec.pipSize;
+    
+    const minSlDistance = Math.max(2 * spec.pipSize, spreadCost * 2.5);
     const maxSlDistance = 50 * spec.pipSize;
     slDistance = Math.max(minSlDistance, Math.min(maxSlDistance, slDistance));
     
-    const minTpDistance = 0.5 * spec.pipSize;
+    const recovery = currentRecoveryRef.current;
+    const isRecovering = recovery.isActive && config.recovery.enabled;
+    const minRRRatio = isRecovering ? 1.3 : 1.8;
+    
+    const minTpFromRR = slDistance * minRRRatio;
+    const minTpFromSpread = spreadCost * 3;
+    const minTpDistance = Math.max(0.5 * spec.pipSize, minTpFromRR, minTpFromSpread);
     const maxTpDistance = 15 * spec.pipSize;
     tpDistance = Math.max(minTpDistance, Math.min(maxTpDistance, tpDistance));
+    
+    const effectiveRR = tpDistance / slDistance;
+    if (effectiveRR < minRRRatio) {
+      tpDistance = slDistance * minRRRatio;
+    }
+    
+    const finalRR = tpDistance / slDistance;
+    console.log(`[TP/SL] ${symbol} | SL: ${(slDistance / spec.pipSize).toFixed(1)}p | TP: ${(tpDistance / spec.pipSize).toFixed(1)}p | R:R: 1:${finalRR.toFixed(2)} | Spread: ${spreadPips.toFixed(1)}p`);
 
     if (type === 'BUY') {
       return {
@@ -655,29 +735,56 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
   }, [getSymbolSpec, config]);
 
   const shouldEnterTrade = useCallback((symbol: string, action: 'BUY' | 'SELL', confidence: number): { canTrade: boolean; reason: string } => {
+    const recovery = currentRecoveryRef.current;
+    const isRecovering = recovery.isActive && config.recovery.enabled;
+    
     if (!config.symbols.includes(symbol)) {
       return { canTrade: false, reason: `${symbol} not in ${config.name} symbol list` };
     }
 
-    if (hasExistingPosition(symbol)) {
-      return { canTrade: false, reason: `Already have position on ${symbol}` };
+    const totalPositions = getTotalPositionCount(symbol);
+    const maxPositionsAllowed = isRecovering ? config.maxPositionsPerSymbol + 2 : config.maxPositionsPerSymbol;
+    
+    if (totalPositions >= maxPositionsAllowed) {
+      return { canTrade: false, reason: `Max positions (${maxPositionsAllowed}) reached on ${symbol}` };
     }
 
-    if (confidence < config.minConfidence) {
-      return { canTrade: false, reason: `Confidence ${confidence.toFixed(1)}% < ${config.minConfidence}% required` };
+    const minConfidenceRequired = isRecovering ? config.minConfidence - 5 : config.minConfidence;
+    if (confidence < minConfidenceRequired) {
+      return { canTrade: false, reason: `Confidence ${confidence.toFixed(1)}% < ${minConfidenceRequired}% required` };
     }
 
     if (!checkSpread(symbol)) {
       return { canTrade: false, reason: `Spread too wide on ${symbol}` };
     }
 
+    const momentum = checkMomentumConfirmation(symbol, action);
+    if (!momentum.confirmed) {
+      return { canTrade: false, reason: `No momentum: ${momentum.reason}` };
+    }
+
+    const displacement = checkPriceDisplacement(symbol, action);
+    if (!displacement.valid) {
+      return { canTrade: false, reason: `Price move too large: ${displacement.displacement.toFixed(1)}p (max 20p)` };
+    }
+
     const trend = analyzeTrend(symbol);
-    if (config.requireTrendConfirm && ((action === 'BUY' && trend === 'DOWN') || (action === 'SELL' && trend === 'UP'))) {
+    if (!isRecovering && config.requireTrendConfirm && ((action === 'BUY' && trend === 'DOWN') || (action === 'SELL' && trend === 'UP'))) {
       return { canTrade: false, reason: `Signal against trend (${trend})` };
     }
 
-    if (Date.now() - lastTradeTime < config.tradeIntervalMs) {
-      return { canTrade: false, reason: 'Cooling down between trades' };
+    const normalCooldown = config.tradeIntervalMs;
+    const recoveryCooldown = Math.min(config.tradeIntervalMs / 3, 10000);
+    const timeSinceLastTrade = Date.now() - lastTradeTime;
+    
+    if (isRecovering) {
+      if (timeSinceLastTrade < recoveryCooldown) {
+        return { canTrade: false, reason: `Recovery cooldown: ${((recoveryCooldown - timeSinceLastTrade) / 1000).toFixed(0)}s` };
+      }
+    } else {
+      if (timeSinceLastTrade < normalCooldown) {
+        return { canTrade: false, reason: `Cooldown: ${((normalCooldown - timeSinceLastTrade) / 1000).toFixed(0)}s` };
+      }
     }
 
     if (!accountInfo || accountInfo.freeMargin < 0.10) {
@@ -688,8 +795,10 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       return { canTrade: false, reason: `Daily loss limit reached ($${dailyLossData.currentLoss.toFixed(2)}/${dailyLossData.maxLoss.toFixed(2)})` };
     }
 
-    return { canTrade: true, reason: `Risk: ${config.risk.riskPercentPerTrade}% | R:R 1:${config.risk.rewardRatio}` };
-  }, [hasExistingPosition, checkSpread, analyzeTrend, lastTradeTime, accountInfo, config, dailyLossData]);
+    const recoveryInfo = isRecovering ? ` | RECOVERY: ${recovery.currentMultiplier.toFixed(1)}x lot` : '';
+    const momentumInfo = ` | MOM:${momentum.strength.toFixed(0)}`;
+    return { canTrade: true, reason: `Risk: ${config.risk.riskPercentPerTrade}% | R:R 1:${config.risk.rewardRatio}${recoveryInfo}${momentumInfo}` };
+  }, [getTotalPositionCount, checkSpread, analyzeTrend, checkMomentumConfirmation, checkPriceDisplacement, lastTradeTime, accountInfo, config, dailyLossData]);
 
   useEffect(() => {
     prices.forEach(price => {
