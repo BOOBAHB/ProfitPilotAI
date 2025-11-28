@@ -11,12 +11,13 @@ setGlobalDispatcher(new Agent({
   }
 }));
 
-// API Base URLs (using New York region as default)
-// Note: The domain is agiliumtrade.agiliumtrade.ai (doubled)
+// API Base URLs
+// Provisioning API uses doubled domain, Client/Market APIs use single domain
+// Region must match where the account is deployed (london for this account)
 const PROVISIONING_API = 'https://mt-provisioning-api-v1.agiliumtrade.agiliumtrade.ai';
-const CLIENT_API = 'https://mt-client-api-v1.new-york.agiliumtrade.agiliumtrade.ai';
-const MARKET_DATA_API = 'https://mt-market-data-client-api-v1.new-york.agiliumtrade.agiliumtrade.ai';
-const COPYFACTORY_API = 'https://copyfactory-api-v1.agiliumtrade.agiliumtrade.ai';
+const CLIENT_API = 'https://mt-client-api-v1.london.agiliumtrade.ai';
+const MARKET_DATA_API = 'https://mt-market-data-client-api-v1.london.agiliumtrade.ai';
+const COPYFACTORY_API = 'https://copyfactory-api-v1.agiliumtrade.ai';
 
 export interface AccountInfo {
   balance: number;
