@@ -240,6 +240,37 @@ interface PositionsPanelProps {
   balance?: number;
 }
 
+const AI_TRADER_STORAGE_KEY = 'quantum-ai-trader-state';
+
+interface StoredTraderState {
+  isEnabled: boolean;
+  activeMode: TradingMode;
+  tradesExecuted: number;
+  tradesWon: number;
+  tradesLost: number;
+  profitsTaken: number;
+}
+
+const loadStoredState = (): Partial<StoredTraderState> => {
+  try {
+    const stored = localStorage.getItem(AI_TRADER_STORAGE_KEY);
+    if (stored) {
+      return JSON.parse(stored);
+    }
+  } catch (e) {
+    console.error('Failed to load AI trader state:', e);
+  }
+  return {};
+};
+
+const saveStoredState = (state: StoredTraderState) => {
+  try {
+    localStorage.setItem(AI_TRADER_STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {
+    console.error('Failed to save AI trader state:', e);
+  }
+};
+
 export function PositionsPanel({ metaApiAccountId, mt5AccountId, balance = 0 }: PositionsPanelProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -248,16 +279,21 @@ export function PositionsPanel({ metaApiAccountId, mt5AccountId, balance = 0 }: 
   const [newPositionIds, setNewPositionIds] = useState<Set<string>>(new Set());
   const previousPositionIdsRef = useRef<Set<string>>(new Set());
   
-  const [isEnabled, setIsEnabled] = useState(false);
-  const [activeMode, setActiveMode] = useState<TradingMode>('quantum');
-  const [tradesExecuted, setTradesExecuted] = useState(0);
-  const [tradesWon, setTradesWon] = useState(0);
-  const [tradesLost, setTradesLost] = useState(0);
+  const storedState = loadStoredState();
+  const [isEnabled, setIsEnabled] = useState(storedState.isEnabled ?? false);
+  const [activeMode, setActiveMode] = useState<TradingMode>(storedState.activeMode ?? 'quantum');
+  const [tradesExecuted, setTradesExecuted] = useState(storedState.tradesExecuted ?? 0);
+  const [tradesWon, setTradesWon] = useState(storedState.tradesWon ?? 0);
+  const [tradesLost, setTradesLost] = useState(storedState.tradesLost ?? 0);
   const [lastTradeTime, setLastTradeTime] = useState<number>(0);
   const [lastSignalKey, setLastSignalKey] = useState<string | null>(null);
-  const [profitsTaken, setProfitsTaken] = useState(0);
+  const [profitsTaken, setProfitsTaken] = useState(storedState.profitsTaken ?? 0);
   const [aiStatus, setAiStatus] = useState<string>("Analyzing...");
   const [aiDecision, setAiDecision] = useState<string | null>(null);
+  
+  useEffect(() => {
+    saveStoredState({ isEnabled, activeMode, tradesExecuted, tradesWon, tradesLost, profitsTaken });
+  }, [isEnabled, activeMode, tradesExecuted, tradesWon, tradesLost, profitsTaken]);
 
   const [recoveryState, setRecoveryState] = useState<Record<TradingMode, RecoveryState>>({
     quantum: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
