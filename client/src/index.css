@@ -4,9 +4,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: 'Rajdhani', sans-serif;
+  --font-sans: 'Inter', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
-  --font-body: 'Inter', sans-serif;
+  --font-display: 'Inter', sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -59,56 +59,56 @@
   --radius: 0.5rem;
 }
 
-/* Dark Mode by Default for Trading App */
+/* Professional Black & White Trading Theme */
 :root {
-  /* Deep Space Black Background */
-  --background: 222 47% 4%;
-  --foreground: 210 40% 98%;
+  /* Pure Black Background */
+  --background: 0 0% 3%;
+  --foreground: 0 0% 98%;
 
-  /* Glassmorphism Card Panels */
-  --card: 222 47% 8%; 
-  --card-foreground: 210 40% 98%;
+  /* Clean Card Panels */
+  --card: 0 0% 6%; 
+  --card-foreground: 0 0% 98%;
 
-  --popover: 222 47% 6%;
-  --popover-foreground: 210 40% 98%;
+  --popover: 0 0% 5%;
+  --popover-foreground: 0 0% 98%;
 
-  /* Neon Green for Primary (Buy/Profit) */
-  --primary: 142 70% 50%;
-  --primary-foreground: 144 100% 10%;
+  /* Profit Green - Success */
+  --primary: 142 76% 46%;
+  --primary-foreground: 0 0% 100%;
 
-  /* Cool Blue/Grey for Secondary */
-  --secondary: 217 19% 27%;
-  --secondary-foreground: 210 40% 98%;
+  /* Sophisticated Gray Secondary */
+  --secondary: 0 0% 12%;
+  --secondary-foreground: 0 0% 98%;
 
-  --muted: 217 19% 15%;
-  --muted-foreground: 215 20% 65%;
+  --muted: 0 0% 10%;
+  --muted-foreground: 0 0% 55%;
 
-  /* Electric Purple for AI Accent */
-  --accent: 262 80% 50%;
-  --accent-foreground: 210 40% 98%;
+  /* Clean White Accent */
+  --accent: 0 0% 95%;
+  --accent-foreground: 0 0% 5%;
 
-  /* Red for Loss/Sell */
-  --destructive: 0 84% 60%;
-  --destructive-foreground: 210 40% 98%;
+  /* Loss Red */
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
 
-  --border: 217 19% 15%;
-  --input: 217 19% 15%;
-  --ring: 142 70% 50%;
+  --border: 0 0% 14%;
+  --input: 0 0% 14%;
+  --ring: 0 0% 60%;
 
-  --chart-1: 142 70% 50%; /* Profit Green */
-  --chart-2: 262 80% 50%; /* AI Purple */
-  --chart-3: 199 89% 48%; /* Tech Blue */
-  --chart-4: 43 96% 64%;  /* Warning Yellow */
-  --chart-5: 0 84% 60%;   /* Loss Red */
+  --chart-1: 142 76% 46%; /* Profit Green */
+  --chart-2: 0 0% 70%;     /* Silver */
+  --chart-3: 210 100% 50%; /* Info Blue */
+  --chart-4: 45 93% 58%;   /* Warning Gold */
+  --chart-5: 0 72% 51%;    /* Loss Red */
 
-  --sidebar: 222 47% 6%;
-  --sidebar-foreground: 210 40% 98%;
-  --sidebar-primary: 142 70% 50%;
-  --sidebar-primary-foreground: 144 100% 10%;
-  --sidebar-accent: 217 19% 15%;
-  --sidebar-accent-foreground: 210 40% 98%;
-  --sidebar-border: 217 19% 15%;
-  --sidebar-ring: 142 70% 50%;
+  --sidebar: 0 0% 4%;
+  --sidebar-foreground: 0 0% 98%;
+  --sidebar-primary: 142 76% 46%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 0 0% 12%;
+  --sidebar-accent-foreground: 0 0% 98%;
+  --sidebar-border: 0 0% 14%;
+  --sidebar-ring: 0 0% 60%;
 }
 
 @layer base {
@@ -117,25 +117,32 @@
   }
   body {
     @apply font-sans antialiased bg-background text-foreground;
-    background-image: radial-gradient(circle at 50% 0%, hsl(262 80% 50% / 0.1), transparent 40%),
-                      radial-gradient(circle at 0% 50%, hsl(142 70% 50% / 0.05), transparent 40%);
   }
 }
 
 @layer utilities {
   .glass-panel {
-    @apply bg-card/80 backdrop-blur-md border border-white/10 shadow-xl;
+    @apply bg-[#0a0a0a] border border-[#1a1a1a] rounded-lg;
   }
   
-  .neon-text {
-    text-shadow: 0 0 10px hsl(var(--primary) / 0.5);
+  .text-profit {
+    @apply text-primary;
   }
   
-  .neon-border {
-    box-shadow: 0 0 10px hsl(var(--primary) / 0.3);
+  .text-loss {
+    @apply text-destructive;
   }
 
   .animate-pulse-fast {
     animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+  
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
   }
 }

@@ -64,11 +64,11 @@ export function PatternRecognition() {
   }
 
   return (
-    <Card className="glass-panel flex flex-col h-full border-accent/20" data-testid="pattern-recognition">
-      <CardHeader className="pb-3 border-b border-white/5 bg-accent/5">
+    <Card className="glass-panel flex flex-col h-full" data-testid="pattern-recognition">
+      <CardHeader className="pb-3 border-b border-border">
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm font-medium text-white flex items-center gap-2">
-            <Scan className="h-4 w-4 text-accent" />
+            <Scan className="h-4 w-4" />
             PATTERN RECOGNITION AI
           </CardTitle>
           <div className="flex items-center gap-2">
@@ -110,12 +110,12 @@ export function PatternRecognition() {
                     text-[10px] border-opacity-50
                     ${pattern.type === 'BULLISH' ? 'border-primary text-primary bg-primary/10' : 
                       pattern.type === 'BEARISH' ? 'border-destructive text-destructive bg-destructive/10' : 
-                      'border-yellow-500 text-yellow-500 bg-yellow-500/10'}
+                      'border-white/30 text-white/70 bg-white/5'}
                   `}>
                     CONFIDENCE: {pattern.confidence}
                   </Badge>
                   
-                  <div className="flex items-center gap-1 text-[10px] font-bold tracking-wider text-accent">
+                  <div className="flex items-center gap-1 text-[10px] font-bold tracking-wider text-white/70">
                     {pattern.action.includes("EXECUTING") && <span className="animate-pulse">⚡</span>}
                     {pattern.action}
                   </div>

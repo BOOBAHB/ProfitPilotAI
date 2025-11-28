@@ -73,16 +73,16 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
 
   if (!metaApiAccountId) {
     return (
-      <Card className="glass-panel border-yellow-500/20" data-testid="account-panel">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Wallet className="h-4 w-4 text-yellow-500" />
+      <Card className="glass-panel" data-testid="account-panel">
+        <CardHeader className="pb-2 border-b border-border">
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-white">
+            <Wallet className="h-4 w-4" />
             ACCOUNT STATUS
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-4">
-            <p className="text-yellow-500 text-sm">Connect your MT5 account to see live balance</p>
+            <p className="text-white/60 text-sm">Connect your MT5 account to see live balance</p>
           </div>
         </CardContent>
       </Card>
@@ -96,19 +96,19 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
   const isBalanceUp = balanceChange >= 0;
 
   return (
-    <Card className="glass-panel border-primary/20" data-testid="account-panel">
-      <CardHeader className="pb-2 border-b border-white/5">
+    <Card className="glass-panel" data-testid="account-panel">
+      <CardHeader className="pb-2 border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Wallet className="h-4 w-4 text-primary" />
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-white">
+            <Wallet className="h-4 w-4" />
             LIVE ACCOUNT
           </CardTitle>
           <div className="flex items-center gap-2">
-            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-[10px]">
+            <Badge variant="outline" className="bg-white/5 text-white/70 border-white/20 text-[10px]">
               {accountInfo?.broker || 'FP Markets'}
             </Badge>
             <RefreshCw 
-              className={`h-3 w-3 text-primary cursor-pointer hover:text-primary/80 transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`} 
+              className={`h-3 w-3 text-white/50 cursor-pointer hover:text-white transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`} 
               onClick={handleManualRefresh}
             />
           </div>
@@ -118,7 +118,7 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
         {isLoading && !accountInfo ? (
           <div className="flex items-center justify-center py-8">
             <div className="flex flex-col items-center gap-2">
-              <RefreshCw className="h-6 w-6 text-primary animate-spin" />
+              <RefreshCw className="h-6 w-6 text-white/50 animate-spin" />
               <span className="text-xs text-muted-foreground">Loading account...</span>
             </div>
           </div>

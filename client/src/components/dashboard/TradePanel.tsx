@@ -66,14 +66,14 @@ export function TradePanel({ metaApiAccountId, mt5AccountId }: TradePanelProps) 
 
   return (
     <Card className="glass-panel h-full">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground flex justify-between items-center">
+      <CardHeader className="pb-2 border-b border-border">
+        <CardTitle className="text-sm font-medium text-white flex justify-between items-center">
           <span>MANUAL EXECUTION • {selectedSymbol}</span>
           <div className="flex items-center gap-2">
             {isConnected && currentPrice ? (
-              <span className="text-[10px] text-primary animate-pulse">● LIVE PRICES</span>
+              <span className="text-[10px] text-primary">● LIVE</span>
             ) : (
-              <span className="text-[10px] text-yellow-500">● DEMO</span>
+              <span className="text-[10px] text-white/50">● DEMO</span>
             )}
           </div>
         </CardTitle>
@@ -139,18 +139,18 @@ export function TradePanel({ metaApiAccountId, mt5AccountId }: TradePanelProps) 
           </Button>
         </div>
 
-        <div className="pt-2 space-y-2 border-t border-white/5">
+        <div className="pt-2 space-y-2 border-t border-border">
           <div className="flex justify-between items-center text-xs">
             <span className="text-muted-foreground flex items-center gap-1">
-              <Zap className="h-3 w-3 text-yellow-500" /> Execution
+              <Zap className="h-3 w-3" /> Execution
             </span>
-            <span className="font-mono text-primary">INSTANT</span>
+            <span className="font-mono text-white">INSTANT</span>
           </div>
           <div className="flex justify-between items-center text-xs">
             <span className="text-muted-foreground flex items-center gap-1">
-              <Shield className="h-3 w-3 text-blue-500" /> Status
+              <Shield className="h-3 w-3" /> Status
             </span>
-            <span className={`font-mono ${canTrade ? 'text-primary' : 'text-yellow-500'}`}>
+            <span className={`font-mono ${canTrade ? 'text-primary' : 'text-white/50'}`}>
               {canTrade ? 'READY' : 'CONNECT MT5'}
             </span>
           </div>

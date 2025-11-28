@@ -85,8 +85,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
   quantum: {
     name: "Pro Scalper",
     icon: <Zap className="w-4 h-4" />,
-    color: "text-cyan-400",
-    bgColor: "bg-cyan-500/20 border-cyan-500/50",
+    color: "text-white",
+    bgColor: "bg-white/10 border-white/30",
     description: "Trades ALL pairs + XAUUSD with Dynamic TP & Recovery",
     minConfidence: 97,
     maxSpreadMultiplier: 1.5,
@@ -118,8 +118,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
   trend: {
     name: "Trend Pro",
     icon: <TrendingUp className="w-4 h-4" />,
-    color: "text-green-400",
-    bgColor: "bg-green-500/20 border-green-500/50",
+    color: "text-primary",
+    bgColor: "bg-primary/10 border-primary/30",
     description: "All pairs trend following with Recovery Mode",
     minConfidence: 96,
     maxSpreadMultiplier: 1.8,
@@ -151,8 +151,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
   pattern: {
     name: "Pattern Pro",
     icon: <Crosshair className="w-4 h-4" />,
-    color: "text-purple-400",
-    bgColor: "bg-purple-500/20 border-purple-500/50",
+    color: "text-white/80",
+    bgColor: "bg-white/5 border-white/20",
     description: "All pairs pattern recognition with Recovery Mode",
     minConfidence: 97,
     maxSpreadMultiplier: 1.5,
@@ -184,8 +184,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
   momentum: {
     name: "Breakout Pro",
     icon: <Flame className="w-4 h-4" />,
-    color: "text-orange-400",
-    bgColor: "bg-orange-500/20 border-orange-500/50",
+    color: "text-yellow-500",
+    bgColor: "bg-yellow-500/10 border-yellow-500/30",
     description: "All pairs breakout strategy with Recovery Mode",
     minConfidence: 96,
     maxSpreadMultiplier: 1.8,
@@ -217,8 +217,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
   guardian: {
     name: "Capital Guard",
     icon: <Shield className="w-4 h-4" />,
-    color: "text-blue-400",
-    bgColor: "bg-blue-500/20 border-blue-500/50",
+    color: "text-white/70",
+    bgColor: "bg-white/5 border-white/15",
     description: "Conservative trading on majors + gold with Recovery",
     minConfidence: 98,
     maxSpreadMultiplier: 1.2,
@@ -1117,21 +1117,21 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
   const winRate = tradesExecuted > 0 ? ((tradesWon / tradesExecuted) * 100).toFixed(1) : '100.0';
 
   return (
-    <Card className="glass-panel border-accent/20" data-testid="auto-trader">
-      <CardHeader className="pb-2 border-b border-white/5">
+    <Card className="glass-panel" data-testid="auto-trader">
+      <CardHeader className="pb-2 border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Brain className="h-4 w-4 text-accent" />
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-white">
+            <Brain className="h-4 w-4" />
             AI TRADING SYSTEM
           </CardTitle>
           <div className="flex items-center gap-2">
             {isEnabled ? (
-              <Badge className={`${config.bgColor} ${config.color} animate-pulse`}>
+              <Badge className="bg-primary/20 text-primary border border-primary/30 animate-pulse">
                 {config.icon}
                 <span className="ml-1">ACTIVE</span>
               </Badge>
             ) : (
-              <Badge variant="outline" className="text-muted-foreground">
+              <Badge variant="outline" className="text-white/50 border-white/20">
                 STANDBY
               </Badge>
             )}
@@ -1140,7 +1140,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       </CardHeader>
       <CardContent className="pt-4 space-y-4">
         {!canEnable && (
-          <div className="flex items-center gap-2 p-2 rounded bg-yellow-500/10 border border-yellow-500/20 text-yellow-500 text-xs">
+          <div className="flex items-center gap-2 p-2 rounded bg-white/5 border border-white/10 text-white/60 text-xs">
             <AlertTriangle className="h-4 w-4" />
             <span>Connect MT5 account to enable AI trading</span>
           </div>
@@ -1148,7 +1148,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
 
         <div className="space-y-2">
           <div className="flex items-center gap-2 mb-2">
-            <Crown className="h-3 w-3 text-accent" />
+            <Crown className="h-3 w-3 text-white/50" />
             <span className="text-[10px] text-muted-foreground uppercase">Select Trading Mode</span>
           </div>
           <div className="grid grid-cols-5 gap-1">

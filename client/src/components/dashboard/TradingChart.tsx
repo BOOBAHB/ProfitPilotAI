@@ -190,13 +190,13 @@ export function TradingChart({ metaApiAccountId }: TradingChartProps = {}) {
   const displayLabel = SYMBOLS.find(s => s.value === symbol)?.label || symbol;
 
   return (
-    <Card className="glass-panel h-full border-primary/20 flex flex-col" data-testid="trading-chart">
-      <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 border-b border-white/5 shrink-0">
+    <Card className="glass-panel h-full flex flex-col" data-testid="trading-chart">
+      <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 border-b border-border shrink-0">
         <div className="flex items-center gap-4">
           <Button 
             variant="ghost" 
             onClick={cycleSymbol}
-            className="text-xl font-mono text-primary flex items-center gap-2 hover:bg-primary/10"
+            className="text-xl font-mono text-white flex items-center gap-2 hover:bg-white/5"
             data-testid="symbol-selector"
           >
             <Activity className="h-5 w-5" />
@@ -204,17 +204,17 @@ export function TradingChart({ metaApiAccountId }: TradingChartProps = {}) {
           </Button>
           <div className="flex items-center gap-2">
             {hasRealData ? (
-              <Badge variant="outline" className="bg-primary/20 text-primary border-primary/30 text-xs animate-pulse">
+              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-xs">
                 <Wifi className="h-3 w-3 mr-1" />
-                LIVE DATA
+                LIVE
               </Badge>
             ) : isStreamingData ? (
-              <Badge variant="outline" className="bg-yellow-500/20 text-yellow-500 border-yellow-500/30 text-xs">
+              <Badge variant="outline" className="bg-white/5 text-white/70 border-white/20 text-xs">
                 <Wifi className="h-3 w-3 mr-1" />
                 STREAMING
               </Badge>
             ) : (
-              <Badge variant="outline" className="bg-orange-500/20 text-orange-500 border-orange-500/30 text-xs">
+              <Badge variant="outline" className="bg-white/5 text-white/50 border-white/10 text-xs">
                 <WifiOff className="h-3 w-3 mr-1" />
                 DEMO
               </Badge>
@@ -222,12 +222,11 @@ export function TradingChart({ metaApiAccountId }: TradingChartProps = {}) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {/* Indicator Toggles */}
           <div className="flex items-center gap-1 mr-2">
             <Button
               size="sm"
               variant={activeIndicator === 'rsi' ? 'default' : 'ghost'}
-              className="h-7 text-xs px-2"
+              className={`h-7 text-xs px-2 ${activeIndicator === 'rsi' ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}
               onClick={() => setActiveIndicator(activeIndicator === 'rsi' ? null : 'rsi')}
             >
               RSI
@@ -235,7 +234,7 @@ export function TradingChart({ metaApiAccountId }: TradingChartProps = {}) {
             <Button
               size="sm"
               variant={activeIndicator === 'macd' ? 'default' : 'ghost'}
-              className="h-7 text-xs px-2"
+              className={`h-7 text-xs px-2 ${activeIndicator === 'macd' ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}
               onClick={() => setActiveIndicator(activeIndicator === 'macd' ? null : 'macd')}
             >
               MACD
@@ -243,12 +242,12 @@ export function TradingChart({ metaApiAccountId }: TradingChartProps = {}) {
           </div>
           
           <Tabs value={timeframe} onValueChange={setTimeframe} className="w-auto">
-            <TabsList className="bg-black/40 border border-white/10 h-8">
+            <TabsList className="bg-white/5 border border-white/10 h-8">
               {TIMEFRAMES.map(tf => (
                 <TabsTrigger 
                   key={tf.value} 
                   value={tf.value} 
-                  className="text-xs data-[state=active]:bg-primary/20 data-[state=active]:text-primary"
+                  className="text-xs data-[state=active]:bg-white data-[state=active]:text-black"
                 >
                   {tf.label}
                 </TabsTrigger>

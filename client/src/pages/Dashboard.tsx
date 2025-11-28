@@ -9,7 +9,7 @@ import { AccountPanel } from "@/components/dashboard/AccountPanel";
 import { PositionsPanel } from "@/components/dashboard/PositionsPanel";
 import { AutoTrader } from "@/components/dashboard/AutoTrader";
 import { Button } from "@/components/ui/button";
-import { Bell, Settings, Cpu, Wifi, WifiOff } from "lucide-react";
+import { Bell, Settings, TrendingUp, Wifi, WifiOff, BarChart3 } from "lucide-react";
 import { mt5Api } from "@/lib/api";
 
 export default function Dashboard() {
@@ -55,17 +55,20 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col overflow-hidden">
       {/* Top Navigation */}
-      <header className="h-16 border-b border-white/5 bg-black/20 backdrop-blur-xl flex items-center justify-between px-6 z-50">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-full bg-accent/20 p-1 flex items-center justify-center border border-accent/50 shadow-[0_0_15px_hsl(var(--accent)/0.5)]">
-            <Cpu className="h-6 w-6 text-accent" />
+      <header className="h-16 border-b border-border bg-card flex items-center justify-between px-6 z-50">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <div className="h-9 w-9 rounded bg-white flex items-center justify-center">
+              <BarChart3 className="h-5 w-5 text-black" />
+            </div>
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight text-white flex items-center gap-1.5">
+                QUANTUM<span className="text-primary font-bold">AI</span>
+              </h1>
+              <p className="text-[9px] text-muted-foreground tracking-wider font-medium">PROFESSIONAL TRADING</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-widest text-white flex items-center gap-2">
-              QUANTUM <span className="text-primary">AI</span>
-            </h1>
-            <p className="text-[10px] text-muted-foreground tracking-[0.2em]">AUTONOMOUS TRADING SYSTEM</p>
-          </div>
+          <div className="h-8 w-px bg-border ml-2" />
         </div>
 
         <div className="flex items-center gap-4">

@@ -113,16 +113,16 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
 
   if (!metaApiAccountId) {
     return (
-      <Card className="glass-panel border-yellow-500/20 h-full" data-testid="positions-panel">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Activity className="h-4 w-4 text-yellow-500" />
+      <Card className="glass-panel h-full" data-testid="positions-panel">
+        <CardHeader className="pb-2 border-b border-border">
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-white">
+            <Activity className="h-4 w-4" />
             OPEN POSITIONS
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
-            <p className="text-yellow-500 text-sm">Connect your MT5 account to see positions</p>
+            <p className="text-white/60 text-sm">Connect your MT5 account to see positions</p>
           </div>
         </CardContent>
       </Card>
@@ -130,14 +130,14 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
   }
 
   return (
-    <Card className="glass-panel border-accent/20 h-full flex flex-col" data-testid="positions-panel">
-      <CardHeader className="pb-2 border-b border-white/5">
+    <Card className="glass-panel h-full flex flex-col" data-testid="positions-panel">
+      <CardHeader className="pb-2 border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium flex items-center gap-2">
-            <Activity className="h-4 w-4 text-accent" />
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-white">
+            <Activity className="h-4 w-4" />
             OPEN POSITIONS
             {positions && positions.length > 0 && (
-              <Badge variant="outline" className="ml-2 text-[10px]">{positions.length}</Badge>
+              <Badge variant="outline" className="ml-2 text-[10px] border-white/20">{positions.length}</Badge>
             )}
           </CardTitle>
           <div className="flex items-center gap-2">
@@ -147,11 +147,11 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
             <div className={`text-xs font-mono font-bold ${isProfit ? 'text-primary' : 'text-destructive'}`}>
               {isProfit ? '+' : ''}{totalProfit.toFixed(2)}
             </div>
-            <Badge variant="outline" className="text-[8px] px-1 py-0 h-4 border-primary/30 text-primary">
+            <Badge variant="outline" className="text-[8px] px-1 py-0 h-4 border-white/20 text-white/70">
               LIVE
             </Badge>
             <RefreshCw 
-              className={`h-3 w-3 text-accent cursor-pointer hover:text-accent/80 transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`}
+              className={`h-3 w-3 text-white/50 cursor-pointer hover:text-white transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`}
               onClick={handleManualRefresh}
             />
           </div>
@@ -161,17 +161,17 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
         {isLoading && !positions ? (
           <div className="flex items-center justify-center py-8">
             <div className="flex flex-col items-center gap-2">
-              <RefreshCw className="h-6 w-6 text-accent animate-spin" />
+              <RefreshCw className="h-6 w-6 text-white/50 animate-spin" />
               <span className="text-xs text-muted-foreground">Loading positions...</span>
             </div>
           </div>
         ) : positions && positions.length > 0 ? (
           <ScrollArea className="h-[250px]">
             {pendingTrade && (
-              <div className="p-3 bg-accent/10 border-b border-accent/30 animate-pulse">
+              <div className="p-3 bg-primary/10 border-b border-primary/30 animate-pulse">
                 <div className="flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 text-accent animate-spin" />
-                  <span className="text-xs text-accent font-medium">Opening {pendingTrade} position...</span>
+                  <Loader2 className="h-4 w-4 text-primary animate-spin" />
+                  <span className="text-xs text-primary font-medium">Opening {pendingTrade} position...</span>
                 </div>
               </div>
             )}

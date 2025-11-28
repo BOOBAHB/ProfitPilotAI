@@ -61,20 +61,20 @@ export function SignalScanner() {
 
   return (
     <Card className="glass-panel h-full flex flex-col" data-testid="signal-scanner">
-      <CardHeader className="pb-3 border-b border-white/5 bg-accent/5">
+      <CardHeader className="pb-3 border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium text-accent flex items-center gap-2">
+          <CardTitle className="text-sm font-medium text-white flex items-center gap-2">
             <Radar className="h-4 w-4 animate-spin" style={{ animationDuration: '3s' }} />
             AI SIGNAL SCANNER
           </CardTitle>
-          <Badge variant="outline" className="bg-black/50 border-accent/50 text-accent animate-pulse">
+          <Badge variant="outline" className="bg-white/5 border-white/20 text-white/70 animate-pulse">
             {isConnected ? 'LIVE' : 'SCANNING...'}
           </Badge>
         </div>
       </CardHeader>
       <CardContent className="p-0 flex-1">
         <ScrollArea className="h-[300px]">
-          <div className="divide-y divide-white/5">
+          <div className="divide-y divide-border">
             {displaySignals.map((signal) => (
               <div key={signal.id} className="p-3 hover:bg-white/5 transition-colors group">
                 <div className="flex items-center justify-between mb-1">
@@ -89,13 +89,13 @@ export function SignalScanner() {
                 
                 <div className="flex items-center justify-between mt-2">
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Sparkles className="h-3 w-3 text-accent" />
-                    <span className="text-accent font-bold">{signal.confidence}</span> Win Prob.
+                    <Sparkles className="h-3 w-3 text-white/50" />
+                    <span className="text-white font-bold">{signal.confidence}</span> Win Prob.
                   </div>
                   <Button 
                     size="sm" 
                     variant="secondary" 
-                    className="h-6 text-xs bg-white/5 hover:bg-white/10"
+                    className="h-6 text-xs bg-white/5 hover:bg-white/10 border border-white/10"
                     onClick={() => copySignal(signal)}
                     data-testid={`copy-signal-${signal.id}`}
                   >

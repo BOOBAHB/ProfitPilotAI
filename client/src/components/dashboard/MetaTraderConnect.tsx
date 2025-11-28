@@ -135,27 +135,27 @@ export function MetaTraderConnect() {
       <DialogTrigger asChild>
         <Button 
           variant="outline" 
-          className={`h-9 border-dashed ${
+          className={`h-9 ${
             isConfigured 
-              ? "border-primary/50 text-primary bg-primary/5 hover:bg-primary/10" 
-              : "border-yellow-500/50 text-yellow-500 bg-yellow-500/5 hover:bg-yellow-500/10"
+              ? "border-white/30 text-white bg-white/5 hover:bg-white/10" 
+              : "border-white/20 text-white/70 bg-white/5 hover:bg-white/10"
           }`}
           data-testid="mt5-connect-button"
         >
           {statusLoading ? (
             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
           ) : isConfigured ? (
-            <CheckCircle className="h-4 w-4 mr-2" />
+            <CheckCircle className="h-4 w-4 mr-2 text-primary" />
           ) : (
             <AlertTriangle className="h-4 w-4 mr-2" />
           )}
           {isConfigured ? "MT5 READY" : "SETUP MT5"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="glass-panel border-primary/20 sm:max-w-[500px]">
+      <DialogContent className="glass-panel border-border sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Server className="h-5 w-5 text-primary" />
+          <DialogTitle className="flex items-center gap-2 text-white">
+            <Server className="h-5 w-5" />
             MetaTrader 5 Connection
           </DialogTitle>
           <DialogDescription>
@@ -164,11 +164,11 @@ export function MetaTraderConnect() {
         </DialogHeader>
 
         {!isConfigured && (
-          <Alert className="border-yellow-500/50 bg-yellow-500/10">
-            <AlertTriangle className="h-4 w-4 text-yellow-500" />
-            <AlertDescription className="text-yellow-500">
-              MetaAPI token not configured. Add your <code className="bg-black/30 px-1 rounded">METAAPI_TOKEN</code> to secrets first.
-              Get your free token at <a href="https://metaapi.cloud" target="_blank" rel="noopener noreferrer" className="underline">metaapi.cloud</a>
+          <Alert className="border-white/20 bg-white/5">
+            <AlertTriangle className="h-4 w-4 text-white/70" />
+            <AlertDescription className="text-white/70">
+              MetaAPI token not configured. Add your <code className="bg-black/50 px-1 rounded">METAAPI_TOKEN</code> to secrets first.
+              Get your free token at <a href="https://metaapi.cloud" target="_blank" rel="noopener noreferrer" className="underline text-white">metaapi.cloud</a>
             </AlertDescription>
           </Alert>
         )}
