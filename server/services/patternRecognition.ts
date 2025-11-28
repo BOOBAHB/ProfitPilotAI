@@ -30,6 +30,84 @@ export interface PatternAnalysisResult {
   };
 }
 
+// Professional EA Indicator Types
+export interface RSIResult {
+  value: number;
+  signal: 'OVERBOUGHT' | 'OVERSOLD' | 'NEUTRAL';
+}
+
+export interface MACDResult {
+  macdLine: number;
+  signalLine: number;
+  histogram: number;
+  signal: 'BULLISH_CROSS' | 'BEARISH_CROSS' | 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+}
+
+export interface BollingerResult {
+  upper: number;
+  middle: number;
+  lower: number;
+  bandwidth: number;
+  position: 'ABOVE_UPPER' | 'NEAR_UPPER' | 'MIDDLE' | 'NEAR_LOWER' | 'BELOW_LOWER';
+  squeeze: boolean;
+}
+
+export interface StochasticResult {
+  k: number;
+  d: number;
+  signal: 'OVERBOUGHT' | 'OVERSOLD' | 'BULLISH_CROSS' | 'BEARISH_CROSS' | 'NEUTRAL';
+}
+
+export interface ADXResult {
+  adx: number;
+  plusDI: number;
+  minusDI: number;
+  trendStrength: 'STRONG' | 'MODERATE' | 'WEAK' | 'NO_TREND';
+}
+
+export interface IndicatorConfluence {
+  rsi: RSIResult;
+  macd: MACDResult;
+  bollinger: BollingerResult;
+  stochastic: StochasticResult;
+  adx: ADXResult;
+  confluenceScore: number;
+  direction: 'STRONG_BUY' | 'BUY' | 'NEUTRAL' | 'SELL' | 'STRONG_SELL';
+}
+
+export interface TradingSession {
+  isOptimal: boolean;
+  session: string;
+  reason: string;
+}
+
+// Multi-Timeframe Analysis Types
+export interface TimeframeTrend {
+  trend: 'UPTREND' | 'DOWNTREND' | 'RANGING';
+  strength: number;
+  emaAlignment: boolean;
+  momentum: number;
+}
+
+export interface MultiTimeframeResult {
+  m1: TimeframeTrend;
+  m5: TimeframeTrend;
+  m15: TimeframeTrend;
+  alignmentScore: number;
+  confirmation: 'STRONG' | 'MODERATE' | 'WEAK' | 'CONFLICTING';
+  recommendation: string;
+  shouldTrade: boolean;
+}
+
+// Market Regime Detection
+export interface MarketRegime {
+  regime: 'TRENDING' | 'RANGING' | 'VOLATILE' | 'QUIET';
+  trendDirection: 'UP' | 'DOWN' | 'NONE';
+  volatilityLevel: 'HIGH' | 'MEDIUM' | 'LOW';
+  recommendedStrategy: string;
+  confidence: number;
+}
+
 export class PatternRecognitionService {
   private readonly STALE_THRESHOLD_MS = 120000; // 2 minutes - allows for current candle + processing
   private readonly DELAYED_THRESHOLD_MS = 90000; // 1.5 minutes - current candle is forming
@@ -141,6 +219,639 @@ export class PatternRecognitionService {
     
     return ((currentClose - pastClose) / pastClose) * 100;
   }
+
+  // ============ PROFESSIONAL EA INDICATORS ============
+
+  // RSI (Relative Strength Index) - Standard 14 period with Wilder's smoothing
+  calculateRSI(candles: Candle[], period: number = 14): RSIResult {
+    if (candles.length < period + 1) return { value: 50, signal: 'NEUTRAL' };
+
+    const closes = candles.map(c => c.close);
+    
+    // Calculate initial average gain/loss (simple average for first period)
+    let avgGain = 0;
+    let avgLoss = 0;
+    
+    // Start from index 1 since we need closes[i] - closes[i-1]
+    for (let i = 1; i <= period; i++) {
+      const change = closes[i] - closes[i - 1];
+      if (change > 0) avgGain += change;
+      else avgLoss += Math.abs(change);
+    }
+    avgGain /= period;
+    avgLoss /= period;
+    
+    // Apply Wilder's smoothing for remaining data
+    // Wilder smoothing: newAvg = (prevAvg * (period - 1) + currentValue) / period
+    for (let i = period + 1; i < closes.length; i++) {
+      const change = closes[i] - closes[i - 1];
+      const currentGain = change > 0 ? change : 0;
+      const currentLoss = change < 0 ? Math.abs(change) : 0;
+      
+      avgGain = (avgGain * (period - 1) + currentGain) / period;
+      avgLoss = (avgLoss * (period - 1) + currentLoss) / period;
+    }
+    
+    if (avgLoss === 0) return { value: 100, signal: 'OVERBOUGHT' };
+    
+    const rs = avgGain / avgLoss;
+    const rsi = 100 - (100 / (1 + rs));
+
+    let signal: 'OVERBOUGHT' | 'OVERSOLD' | 'NEUTRAL' = 'NEUTRAL';
+    if (rsi >= 70) signal = 'OVERBOUGHT';
+    else if (rsi <= 30) signal = 'OVERSOLD';
+
+    return { value: rsi, signal };
+  }
+
+  // MACD with dual mode support: Standard (12/26/9) and Fast Linda Raschke (3/10/16)
+  calculateMACD(candles: Candle[], mode: 'STANDARD' | 'FAST' = 'STANDARD'): MACDResult {
+    // Select parameters based on mode
+    const params = mode === 'FAST' 
+      ? { fast: 3, slow: 10, signal: 16 }   // Linda Raschke fast settings
+      : { fast: 12, slow: 26, signal: 9 };  // Standard settings
+
+    if (candles.length < params.slow + params.signal) {
+      return { macdLine: 0, signalLine: 0, histogram: 0, signal: 'NEUTRAL' };
+    }
+
+    const closes = candles.map(c => c.close);
+    
+    const fastMultiplier = 2 / (params.fast + 1);
+    const slowMultiplier = 2 / (params.slow + 1);
+    const signalMultiplier = 2 / (params.signal + 1);
+    
+    // Initialize EMAs with SMAs of their respective periods
+    let fastEMA = closes.slice(0, params.fast).reduce((a, b) => a + b, 0) / params.fast;
+    let slowEMA = closes.slice(0, params.slow).reduce((a, b) => a + b, 0) / params.slow;
+    
+    // First, advance fast EMA through all candles up to slow period
+    // This ensures fast EMA uses all data from params.fast to params.slow
+    for (let i = params.fast; i < params.slow; i++) {
+      fastEMA = (closes[i] - fastEMA) * fastMultiplier + fastEMA;
+    }
+    
+    // Now calculate MACD history - both EMAs advance together from params.slow
+    const macdHistory: number[] = [];
+    for (let i = params.slow; i < closes.length; i++) {
+      fastEMA = (closes[i] - fastEMA) * fastMultiplier + fastEMA;
+      slowEMA = (closes[i] - slowEMA) * slowMultiplier + slowEMA;
+      macdHistory.push(fastEMA - slowEMA);
+    }
+    
+    // Allow MACD signals as soon as we have any history (for FAST mode responsiveness)
+    if (macdHistory.length === 0) {
+      return { macdLine: 0, signalLine: 0, histogram: 0, signal: 'NEUTRAL' };
+    }
+
+    const macdLine = macdHistory[macdHistory.length - 1];
+    
+    // Calculate signal line using continuous EMA progression
+    // Seed with first MACD value and apply EMA smoothing across entire history
+    let signalLineValue = macdHistory[0];
+    const signalLineHistory: number[] = [signalLineValue];
+    
+    for (let i = 1; i < macdHistory.length; i++) {
+      signalLineValue = (macdHistory[i] - signalLineValue) * signalMultiplier + signalLineValue;
+      signalLineHistory.push(signalLineValue);
+    }
+    
+    const histogram = macdLine - signalLineValue;
+    
+    // Previous MACD and signal for crossover detection (use stored history)
+    const prevMacd = macdHistory.length > 1 ? macdHistory[macdHistory.length - 2] : macdLine;
+    const prevSignal = signalLineHistory.length > 1 ? signalLineHistory[signalLineHistory.length - 2] : signalLineValue;
+
+    let signal: 'BULLISH_CROSS' | 'BEARISH_CROSS' | 'BULLISH' | 'BEARISH' | 'NEUTRAL' = 'NEUTRAL';
+    
+    // Detect crossovers (most powerful signals)
+    if (prevMacd <= prevSignal && macdLine > signalLineValue) {
+      signal = 'BULLISH_CROSS';
+    } else if (prevMacd >= prevSignal && macdLine < signalLineValue) {
+      signal = 'BEARISH_CROSS';
+    } else if (macdLine > signalLineValue && histogram > 0) {
+      signal = 'BULLISH';
+    } else if (macdLine < signalLineValue && histogram < 0) {
+      signal = 'BEARISH';
+    }
+
+    return { macdLine, signalLine: signalLineValue, histogram, signal };
+  }
+
+  // Bollinger Bands - Standard 20,2 settings
+  calculateBollingerBands(candles: Candle[], period: number = 20, stdDev: number = 2): {
+    upper: number;
+    middle: number;
+    lower: number;
+    bandwidth: number;
+    position: 'ABOVE_UPPER' | 'NEAR_UPPER' | 'MIDDLE' | 'NEAR_LOWER' | 'BELOW_LOWER';
+    squeeze: boolean;
+  } {
+    if (candles.length < period) {
+      const mid = candles[candles.length - 1]?.close || 0;
+      return { upper: mid, middle: mid, lower: mid, bandwidth: 0, position: 'MIDDLE', squeeze: false };
+    }
+
+    const closes = candles.slice(-period).map(c => c.close);
+    const middle = closes.reduce((a, b) => a + b, 0) / period;
+    
+    const variance = closes.reduce((sum, val) => sum + Math.pow(val - middle, 2), 0) / period;
+    const standardDeviation = Math.sqrt(variance);
+    
+    const upper = middle + (stdDev * standardDeviation);
+    const lower = middle - (stdDev * standardDeviation);
+    const bandwidth = ((upper - lower) / middle) * 100;
+    
+    const currentPrice = candles[candles.length - 1].close;
+    const range = upper - lower;
+    const pricePosition = (currentPrice - lower) / range;
+    
+    let position: 'ABOVE_UPPER' | 'NEAR_UPPER' | 'MIDDLE' | 'NEAR_LOWER' | 'BELOW_LOWER' = 'MIDDLE';
+    if (currentPrice > upper) position = 'ABOVE_UPPER';
+    else if (pricePosition > 0.8) position = 'NEAR_UPPER';
+    else if (currentPrice < lower) position = 'BELOW_LOWER';
+    else if (pricePosition < 0.2) position = 'NEAR_LOWER';
+
+    // Squeeze detection (low volatility = potential breakout)
+    const squeeze = bandwidth < 2.0;
+
+    return { upper, middle, lower, bandwidth, position, squeeze };
+  }
+
+  // Stochastic Oscillator - 14,3,3 settings
+  calculateStochastic(candles: Candle[], kPeriod: number = 14, dPeriod: number = 3): {
+    k: number;
+    d: number;
+    signal: 'OVERBOUGHT' | 'OVERSOLD' | 'BULLISH_CROSS' | 'BEARISH_CROSS' | 'NEUTRAL';
+  } {
+    if (candles.length < kPeriod + dPeriod) {
+      return { k: 50, d: 50, signal: 'NEUTRAL' };
+    }
+
+    // Calculate %K values
+    const kValues: number[] = [];
+    for (let i = kPeriod - 1; i < candles.length; i++) {
+      const periodCandles = candles.slice(i - kPeriod + 1, i + 1);
+      const highest = Math.max(...periodCandles.map(c => c.high));
+      const lowest = Math.min(...periodCandles.map(c => c.low));
+      const current = periodCandles[periodCandles.length - 1].close;
+      
+      if (highest === lowest) {
+        kValues.push(50);
+      } else {
+        kValues.push(((current - lowest) / (highest - lowest)) * 100);
+      }
+    }
+
+    // %K is the latest raw stochastic
+    const k = kValues[kValues.length - 1];
+    
+    // %D is SMA of %K
+    const recentK = kValues.slice(-dPeriod);
+    const d = recentK.reduce((a, b) => a + b, 0) / dPeriod;
+    
+    // Previous values for crossover detection
+    const prevK = kValues.length > 1 ? kValues[kValues.length - 2] : k;
+    const prevD = kValues.length > dPeriod ? 
+      kValues.slice(-dPeriod - 1, -1).reduce((a, b) => a + b, 0) / dPeriod : d;
+
+    let signal: 'OVERBOUGHT' | 'OVERSOLD' | 'BULLISH_CROSS' | 'BEARISH_CROSS' | 'NEUTRAL' = 'NEUTRAL';
+    
+    // Crossover in oversold/overbought zones (strongest signals)
+    if (prevK <= prevD && k > d && k < 30) {
+      signal = 'BULLISH_CROSS';
+    } else if (prevK >= prevD && k < d && k > 70) {
+      signal = 'BEARISH_CROSS';
+    } else if (k >= 80) {
+      signal = 'OVERBOUGHT';
+    } else if (k <= 20) {
+      signal = 'OVERSOLD';
+    }
+
+    return { k, d, signal };
+  }
+
+  // ADX (Average Directional Index) - Trend strength with proper Wilder smoothing
+  calculateADX(candles: Candle[], period: number = 14): ADXResult {
+    if (candles.length < period * 2) {
+      return { adx: 0, plusDI: 0, minusDI: 0, trendStrength: 'NO_TREND' };
+    }
+
+    const trueRanges: number[] = [];
+    const plusDMs: number[] = [];
+    const minusDMs: number[] = [];
+
+    // Calculate TR, +DM, -DM for all bars
+    for (let i = 1; i < candles.length; i++) {
+      const high = candles[i].high;
+      const low = candles[i].low;
+      const prevHigh = candles[i - 1].high;
+      const prevLow = candles[i - 1].low;
+      const prevClose = candles[i - 1].close;
+
+      // True Range
+      const tr = Math.max(high - low, Math.abs(high - prevClose), Math.abs(low - prevClose));
+      trueRanges.push(tr);
+
+      // Directional Movement
+      const upMove = high - prevHigh;
+      const downMove = prevLow - low;
+      
+      let plusDM = 0;
+      let minusDM = 0;
+      
+      if (upMove > downMove && upMove > 0) {
+        plusDM = upMove;
+      }
+      if (downMove > upMove && downMove > 0) {
+        minusDM = downMove;
+      }
+      
+      plusDMs.push(plusDM);
+      minusDMs.push(minusDM);
+    }
+
+    // Apply Wilder's smoothing (same as RSI smoothing)
+    // Initial values: sum of first `period` values
+    let smoothTR = trueRanges.slice(0, period).reduce((a, b) => a + b, 0);
+    let smoothPlusDM = plusDMs.slice(0, period).reduce((a, b) => a + b, 0);
+    let smoothMinusDM = minusDMs.slice(0, period).reduce((a, b) => a + b, 0);
+    
+    // Store DX values for ADX calculation
+    const dxValues: number[] = [];
+    
+    // Calculate smoothed values using Wilder's method
+    for (let i = period; i < trueRanges.length; i++) {
+      // Wilder smoothing: newSmooth = prevSmooth - (prevSmooth / period) + currentValue
+      smoothTR = smoothTR - (smoothTR / period) + trueRanges[i];
+      smoothPlusDM = smoothPlusDM - (smoothPlusDM / period) + plusDMs[i];
+      smoothMinusDM = smoothMinusDM - (smoothMinusDM / period) + minusDMs[i];
+      
+      // Calculate +DI and -DI
+      const plusDI = smoothTR > 0 ? (smoothPlusDM / smoothTR) * 100 : 0;
+      const minusDI = smoothTR > 0 ? (smoothMinusDM / smoothTR) * 100 : 0;
+      
+      // Calculate DX
+      const diSum = plusDI + minusDI;
+      const dx = diSum > 0 ? (Math.abs(plusDI - minusDI) / diSum) * 100 : 0;
+      dxValues.push(dx);
+    }
+    
+    // Calculate ADX (Wilder smoothed average of DX)
+    if (dxValues.length < period) {
+      return { adx: 0, plusDI: 0, minusDI: 0, trendStrength: 'NO_TREND' };
+    }
+    
+    // Initial ADX is average of first `period` DX values
+    let adx = dxValues.slice(0, period).reduce((a, b) => a + b, 0) / period;
+    
+    // Apply Wilder smoothing to get final ADX
+    for (let i = period; i < dxValues.length; i++) {
+      adx = (adx * (period - 1) + dxValues[i]) / period;
+    }
+    
+    // Final +DI and -DI values
+    const plusDI = smoothTR > 0 ? (smoothPlusDM / smoothTR) * 100 : 0;
+    const minusDI = smoothTR > 0 ? (smoothMinusDM / smoothTR) * 100 : 0;
+
+    let trendStrength: 'STRONG' | 'MODERATE' | 'WEAK' | 'NO_TREND' = 'NO_TREND';
+    if (adx >= 50) trendStrength = 'STRONG';
+    else if (adx >= 25) trendStrength = 'MODERATE';
+    else if (adx >= 15) trendStrength = 'WEAK';
+
+    return { adx, plusDI, minusDI, trendStrength };
+  }
+
+  // Combined indicator analysis for confluence scoring
+  getIndicatorConfluence(candles: Candle[]): IndicatorConfluence {
+    const rsi = this.calculateRSI(candles);
+    const macd = this.calculateMACD(candles);
+    const bollinger = this.calculateBollingerBands(candles);
+    const stochastic = this.calculateStochastic(candles);
+    const adx = this.calculateADX(candles);
+
+    let bullishScore = 0;
+    let bearishScore = 0;
+
+    // RSI signals
+    if (rsi.signal === 'OVERSOLD') bullishScore += 2;
+    else if (rsi.signal === 'OVERBOUGHT') bearishScore += 2;
+
+    // MACD signals (weighted higher for crossovers)
+    if (macd.signal === 'BULLISH_CROSS') bullishScore += 3;
+    else if (macd.signal === 'BEARISH_CROSS') bearishScore += 3;
+    else if (macd.signal === 'BULLISH') bullishScore += 1;
+    else if (macd.signal === 'BEARISH') bearishScore += 1;
+
+    // Bollinger Bands signals
+    if (bollinger.position === 'BELOW_LOWER' || bollinger.position === 'NEAR_LOWER') bullishScore += 2;
+    else if (bollinger.position === 'ABOVE_UPPER' || bollinger.position === 'NEAR_UPPER') bearishScore += 2;
+
+    // Stochastic signals (crossovers most important)
+    if (stochastic.signal === 'BULLISH_CROSS') bullishScore += 3;
+    else if (stochastic.signal === 'BEARISH_CROSS') bearishScore += 3;
+    else if (stochastic.signal === 'OVERSOLD') bullishScore += 1;
+    else if (stochastic.signal === 'OVERBOUGHT') bearishScore += 1;
+
+    // ADX modifies confidence (strong trend = higher confidence)
+    const trendMultiplier = adx.trendStrength === 'STRONG' ? 1.5 : 
+                           adx.trendStrength === 'MODERATE' ? 1.2 : 1.0;
+
+    const netScore = (bullishScore - bearishScore) * trendMultiplier;
+    const confluenceScore = Math.abs(netScore);
+
+    let direction: 'STRONG_BUY' | 'BUY' | 'NEUTRAL' | 'SELL' | 'STRONG_SELL' = 'NEUTRAL';
+    if (netScore >= 5) direction = 'STRONG_BUY';
+    else if (netScore >= 2) direction = 'BUY';
+    else if (netScore <= -5) direction = 'STRONG_SELL';
+    else if (netScore <= -2) direction = 'SELL';
+
+    return { rsi, macd, bollinger, stochastic, adx, confluenceScore, direction };
+  }
+
+  // Trading session filter - Best times to trade
+  isOptimalTradingSession(): TradingSession {
+    const now = new Date();
+    const utcHour = now.getUTCHours();
+
+    // London session: 08:00-17:00 UTC
+    // New York session: 13:00-22:00 UTC
+    // Overlap (best liquidity): 13:00-17:00 UTC
+
+    if (utcHour >= 13 && utcHour < 17) {
+      return { isOptimal: true, session: 'London-NY Overlap', reason: 'Highest liquidity and volatility' };
+    } else if (utcHour >= 8 && utcHour < 17) {
+      return { isOptimal: true, session: 'London', reason: 'Good liquidity for European pairs' };
+    } else if (utcHour >= 13 && utcHour < 22) {
+      return { isOptimal: true, session: 'New York', reason: 'Good liquidity for USD pairs' };
+    } else if (utcHour >= 0 && utcHour < 9) {
+      return { isOptimal: false, session: 'Asian', reason: 'Lower volatility, best for JPY pairs only' };
+    }
+
+    return { isOptimal: false, session: 'Off-hours', reason: 'Low liquidity, avoid trading' };
+  }
+
+  // ============ MULTI-TIMEFRAME ANALYSIS ============
+  
+  // Analyze trend on a single timeframe
+  analyzeTimeframeTrend(candles: Candle[]): TimeframeTrend {
+    if (candles.length < 20) {
+      return {
+        trend: 'RANGING',
+        strength: 0,
+        emaAlignment: false,
+        momentum: 0
+      };
+    }
+
+    // Calculate EMAs for trend determination
+    const ema10 = this.calculateEMA(candles, 10);
+    const ema20 = this.calculateEMA(candles, 20);
+    const ema50 = candles.length >= 50 ? this.calculateEMA(candles, 50) : ema20;
+
+    const currentPrice = candles[candles.length - 1].close;
+    const momentum = this.calculateMomentum(candles);
+    
+    // Check EMA alignment (perfect alignment = strong trend)
+    const bullishAlignment = ema10 > ema20 && ema20 > ema50 && currentPrice > ema10;
+    const bearishAlignment = ema10 < ema20 && ema20 < ema50 && currentPrice < ema10;
+    
+    // Calculate trend strength using ADX
+    const adx = this.calculateADX(candles);
+    const strength = adx.adx;
+    
+    let trend: 'UPTREND' | 'DOWNTREND' | 'RANGING' = 'RANGING';
+    if (bullishAlignment && strength > 20) {
+      trend = 'UPTREND';
+    } else if (bearishAlignment && strength > 20) {
+      trend = 'DOWNTREND';
+    }
+
+    return {
+      trend,
+      strength,
+      emaAlignment: bullishAlignment || bearishAlignment,
+      momentum
+    };
+  }
+
+  // Multi-timeframe analysis - checks if higher timeframes confirm the signal
+  getMultiTimeframeConfirmation(
+    m1Candles: Candle[],
+    m5Candles: Candle[],
+    m15Candles: Candle[],
+    signalDirection: 'BUY' | 'SELL'
+  ): MultiTimeframeResult {
+    const m1Analysis = this.analyzeTimeframeTrend(m1Candles);
+    const m5Analysis = this.analyzeTimeframeTrend(m5Candles);
+    const m15Analysis = this.analyzeTimeframeTrend(m15Candles);
+
+    const expectedTrend = signalDirection === 'BUY' ? 'UPTREND' : 'DOWNTREND';
+    
+    // Check alignment on each timeframe
+    const m1Aligned = m1Analysis.trend === expectedTrend || m1Analysis.trend === 'RANGING';
+    const m5Aligned = m5Analysis.trend === expectedTrend || m5Analysis.trend === 'RANGING';
+    const m15Aligned = m15Analysis.trend === expectedTrend || m15Analysis.trend === 'RANGING';
+    
+    // Strong alignment = higher timeframe confirms direction
+    const m5Confirms = m5Analysis.trend === expectedTrend;
+    const m15Confirms = m15Analysis.trend === expectedTrend;
+    
+    // Calculate overall alignment score (0-100)
+    let alignmentScore = 0;
+    if (m1Aligned) alignmentScore += 20;
+    if (m5Aligned) alignmentScore += 30;
+    if (m15Aligned) alignmentScore += 50;
+    
+    // Bonus for strong confirmation
+    if (m5Confirms && m5Analysis.strength > 25) alignmentScore += 10;
+    if (m15Confirms && m15Analysis.strength > 25) alignmentScore += 15;
+    
+    // Overall confirmation status
+    let confirmation: 'STRONG' | 'MODERATE' | 'WEAK' | 'CONFLICTING' = 'WEAK';
+    if (m15Confirms && m5Confirms) {
+      confirmation = 'STRONG';
+    } else if (m15Confirms || (m5Confirms && m5Analysis.strength > 30)) {
+      confirmation = 'MODERATE';
+    } else if (!m15Aligned || !m5Aligned) {
+      confirmation = 'CONFLICTING';
+    }
+
+    // Generate recommendation
+    let recommendation = '';
+    if (confirmation === 'STRONG') {
+      recommendation = 'Higher timeframes confirm direction - high probability trade';
+    } else if (confirmation === 'MODERATE') {
+      recommendation = 'Partial confirmation - reduce position size';
+    } else if (confirmation === 'CONFLICTING') {
+      recommendation = 'Higher timeframes conflict - avoid or wait for alignment';
+    } else {
+      recommendation = 'No clear trend on higher timeframes - use caution';
+    }
+
+    return {
+      m1: m1Analysis,
+      m5: m5Analysis,
+      m15: m15Analysis,
+      alignmentScore,
+      confirmation,
+      recommendation,
+      shouldTrade: confirmation === 'STRONG' || confirmation === 'MODERATE'
+    };
+  }
+
+  // Quick check if signal should be taken based on higher timeframe
+  isHigherTimeframeAligned(
+    higherTfCandles: Candle[],
+    signalDirection: 'BUY' | 'SELL'
+  ): { aligned: boolean; trend: string; strength: number } {
+    const analysis = this.analyzeTimeframeTrend(higherTfCandles);
+    const expectedTrend = signalDirection === 'BUY' ? 'UPTREND' : 'DOWNTREND';
+    
+    // Aligned if same direction OR ranging (not fighting the trend)
+    const aligned = analysis.trend === expectedTrend || 
+                   (analysis.trend === 'RANGING' && analysis.strength < 20);
+    
+    return {
+      aligned,
+      trend: analysis.trend,
+      strength: analysis.strength
+    };
+  }
+
+  // ============ END MULTI-TIMEFRAME ANALYSIS ============
+
+  // ============ MARKET REGIME DETECTION ============
+
+  // Detect current market regime to select optimal trading strategy
+  detectMarketRegime(candles: Candle[]): MarketRegime {
+    if (candles.length < 50) {
+      return {
+        regime: 'QUIET',
+        trendDirection: 'NONE',
+        volatilityLevel: 'LOW',
+        recommendedStrategy: 'Wait for more data',
+        confidence: 0
+      };
+    }
+
+    // Calculate key metrics
+    const adx = this.calculateADX(candles);
+    const volatility = this.determineVolatility(candles);
+    const trend = this.determineTrend(candles);
+    const bollinger = this.calculateBollingerBands(candles);
+    
+    // Calculate average range for the period
+    const recentCandles = candles.slice(-20);
+    const avgRange = recentCandles.reduce((sum, c) => sum + (c.high - c.low), 0) / 20;
+    const currentPrice = candles[candles.length - 1].close;
+    const rangePercent = (avgRange / currentPrice) * 100;
+
+    let regime: 'TRENDING' | 'RANGING' | 'VOLATILE' | 'QUIET' = 'QUIET';
+    let trendDirection: 'UP' | 'DOWN' | 'NONE' = 'NONE';
+    let recommendedStrategy = '';
+    let confidence = 50;
+
+    // Determine regime based on ADX and volatility
+    if (adx.adx >= 25) {
+      // Strong trend present
+      regime = 'TRENDING';
+      trendDirection = adx.plusDI > adx.minusDI ? 'UP' : 'DOWN';
+      confidence = Math.min(95, 50 + adx.adx);
+      
+      if (trendDirection === 'UP') {
+        recommendedStrategy = 'Trend-following LONG entries on pullbacks to EMA';
+      } else {
+        recommendedStrategy = 'Trend-following SHORT entries on rallies to EMA';
+      }
+    } else if (bollinger.squeeze) {
+      // Bollinger squeeze = consolidation, expect breakout
+      regime = 'QUIET';
+      recommendedStrategy = 'Wait for breakout from consolidation, prepare for volatility expansion';
+      confidence = 70;
+    } else if (volatility === 'HIGH' && adx.adx < 20) {
+      // High volatility but no trend = choppy/ranging
+      regime = 'VOLATILE';
+      recommendedStrategy = 'Fade extremes at support/resistance, tight stops, quick profits';
+      confidence = 60;
+    } else if (adx.adx < 20) {
+      // Low ADX = ranging market
+      regime = 'RANGING';
+      recommendedStrategy = 'Trade range boundaries - buy support, sell resistance';
+      confidence = 65;
+      
+      // Check if price is near range extremes
+      if (bollinger.position === 'BELOW_LOWER' || bollinger.position === 'NEAR_LOWER') {
+        trendDirection = 'UP'; // Expect bounce
+        recommendedStrategy = 'Buy near lower Bollinger Band with tight stop';
+      } else if (bollinger.position === 'ABOVE_UPPER' || bollinger.position === 'NEAR_UPPER') {
+        trendDirection = 'DOWN'; // Expect rejection
+        recommendedStrategy = 'Sell near upper Bollinger Band with tight stop';
+      }
+    }
+
+    // Adjust confidence based on ADX strength
+    if (adx.trendStrength === 'STRONG') confidence = Math.min(95, confidence + 15);
+    else if (adx.trendStrength === 'MODERATE') confidence = Math.min(90, confidence + 5);
+    else if (adx.trendStrength === 'NO_TREND') confidence = Math.max(30, confidence - 10);
+
+    return {
+      regime,
+      trendDirection,
+      volatilityLevel: volatility,
+      recommendedStrategy,
+      confidence
+    };
+  }
+
+  // Get trade quality score based on all factors
+  getTradeQualityScore(
+    patternConfidence: number,
+    confluence: IndicatorConfluence,
+    session: TradingSession,
+    regime: MarketRegime
+  ): { score: number; grade: 'A' | 'B' | 'C' | 'D' | 'F'; shouldTrade: boolean } {
+    let score = 0;
+    
+    // Pattern confidence (0-25 points)
+    score += (patternConfidence / 100) * 25;
+    
+    // Indicator confluence (0-25 points)
+    score += Math.min(25, confluence.confluenceScore * 4);
+    
+    // Trading session (0-15 points)
+    if (session.isOptimal) score += 15;
+    else if (session.session === 'Asian') score += 5; // Some value for Asian session
+    
+    // Market regime alignment (0-20 points)
+    if (regime.regime === 'TRENDING' && regime.confidence >= 70) score += 20;
+    else if (regime.regime === 'RANGING' && regime.confidence >= 60) score += 15;
+    else if (regime.regime === 'VOLATILE') score += 5; // Risky
+    else score += 10; // Quiet/unknown
+    
+    // Strong signal direction bonus (0-15 points)
+    if (confluence.direction === 'STRONG_BUY' || confluence.direction === 'STRONG_SELL') {
+      score += 15;
+    } else if (confluence.direction === 'BUY' || confluence.direction === 'SELL') {
+      score += 8;
+    }
+    
+    // Calculate grade
+    let grade: 'A' | 'B' | 'C' | 'D' | 'F';
+    if (score >= 85) grade = 'A';
+    else if (score >= 70) grade = 'B';
+    else if (score >= 55) grade = 'C';
+    else if (score >= 40) grade = 'D';
+    else grade = 'F';
+    
+    return {
+      score,
+      grade,
+      shouldTrade: grade === 'A' || grade === 'B'
+    };
+  }
+
+  // ============ END MARKET REGIME DETECTION ============
 
   // Determine volatility level
   private determineVolatility(candles: Candle[]): 'HIGH' | 'MEDIUM' | 'LOW' {

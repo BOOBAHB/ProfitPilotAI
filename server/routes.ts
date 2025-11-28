@@ -800,31 +800,123 @@ export async function registerRoutes(
                 marketContext: analysisResult.marketContext
               });
 
-              // Create trade signal for high-confidence patterns on fresh data
-              // Only create signals for REALTIME data with 90%+ confidence
-              if (pattern.confidence >= 90 && pattern.dataFreshness === 'REALTIME') {
+              // Enhanced trade signal with Professional EA Indicator Confluence + MTF + Regime
+              // Requires: pattern confidence >= 85%, REALTIME data, AND indicator alignment
+              if (pattern.confidence >= 85 && pattern.dataFreshness === 'REALTIME') {
                 const signalType = pattern.type === 'BULLISH' ? 'BUY' : pattern.type === 'BEARISH' ? 'SELL' : null;
                 
                 if (signalType) {
-                  console.log(`[Trade Signal] ${signalType} ${symbol} - ${pattern.pattern} with ${pattern.confidence.toFixed(1)}% confidence [${pattern.confirmationFactors.length} confirmations]`);
+                  // Get indicator confluence analysis
+                  const confluence = patternRecognitionService.getIndicatorConfluence(formattedCandles);
+                  const session = patternRecognitionService.isOptimalTradingSession();
+                  const regime = patternRecognitionService.detectMarketRegime(formattedCandles);
                   
-                  await storage.createTradeSignal({
-                    symbol,
-                    type: signalType,
-                    confidence: pattern.confidence.toString(),
-                    source: `Pattern: ${pattern.pattern} | ${pattern.confirmationFactors.join(', ')}`,
-                    price: pattern.candle.close.toString()
-                  });
+                  // Get trade quality score
+                  const quality = patternRecognitionService.getTradeQualityScore(
+                    pattern.confidence, confluence, session, regime
+                  );
+                  
+                  // Check if indicators align with pattern direction
+                  const indicatorsAlign = (
+                    (signalType === 'BUY' && (confluence.direction === 'BUY' || confluence.direction === 'STRONG_BUY')) ||
+                    (signalType === 'SELL' && (confluence.direction === 'SELL' || confluence.direction === 'STRONG_SELL'))
+                  );
+                  
+                  // Check if market regime explicitly supports the trade direction
+                  // TRENDING: Only trade in direction of trend
+                  // RANGING: Trade reversals at extremes (mean reversion)
+                  //   - When at lower band (trendDirection=DOWN), expect bounce UP -> BUY
+                  //   - When at upper band (trendDirection=UP), expect reversal DOWN -> SELL
+                  // VOLATILE: Block all trades (too risky)
+                  // QUIET: Block trades (wait for breakout, no clear direction)
+                  let regimeSupports = false;
+                  if (regime.regime === 'TRENDING') {
+                    // In trends, only trade with the trend
+                    regimeSupports = (signalType === 'BUY' && regime.trendDirection === 'UP') ||
+                                    (signalType === 'SELL' && regime.trendDirection === 'DOWN');
+                  } else if (regime.regime === 'RANGING') {
+                    // In ranges, trade REVERSALS at extremes (opposite direction)
+                    // trendDirection indicates where price currently IS, not where it's going
+                    // At lower extreme (DOWN) -> expect bounce -> BUY
+                    // At upper extreme (UP) -> expect reversal -> SELL
+                    regimeSupports = (signalType === 'BUY' && regime.trendDirection === 'DOWN') ||
+                                    (signalType === 'SELL' && regime.trendDirection === 'UP');
+                  }
+                  // QUIET and VOLATILE regimes: regimeSupports stays false - wait for breakout or avoid risk
+                  
+                  // Only generate signal if:
+                  // 1. Indicators confirm pattern
+                  // 2. Confluence score >= 3
+                  // 3. Trade quality grade is A or B
+                  // 4. Market regime supports trade
+                  if (indicatorsAlign && confluence.confluenceScore >= 3 && quality.shouldTrade && regimeSupports) {
+                    // Boost confidence for strong confluence
+                    const boostedConfidence = Math.min(100, pattern.confidence + (confluence.confluenceScore * 2));
+                    
+                    console.log(`[Trade Signal] ${signalType} ${symbol} - ${pattern.pattern} | Grade: ${quality.grade} (${quality.score.toFixed(0)})`);
+                    console.log(`  [Confluence] ${confluence.direction} (Score: ${confluence.confluenceScore.toFixed(1)})`);
+                    console.log(`  [Indicators] RSI: ${confluence.rsi.value.toFixed(1)} (${confluence.rsi.signal}) | MACD: ${confluence.macd.signal} | Stoch: ${confluence.stochastic.signal}`);
+                    console.log(`  [Trend] ADX: ${confluence.adx.adx.toFixed(1)} (${confluence.adx.trendStrength}) | BB: ${confluence.bollinger.position}${confluence.bollinger.squeeze ? ' [SQUEEZE]' : ''}`);
+                    console.log(`  [Regime] ${regime.regime} (${regime.trendDirection}) - ${regime.recommendedStrategy}`);
+                    console.log(`  [Session] ${session.session} - ${session.isOptimal ? 'OPTIMAL' : 'Suboptimal'} (${session.reason})`);
+                    
+                    // Build comprehensive source info
+                    const sourceDetails = [
+                      `Pattern: ${pattern.pattern}`,
+                      `Grade: ${quality.grade}`,
+                      `Confluence: ${confluence.direction} (${confluence.confluenceScore.toFixed(1)})`,
+                      `RSI: ${confluence.rsi.value.toFixed(1)}`,
+                      `MACD: ${confluence.macd.signal}`,
+                      `Regime: ${regime.regime}`,
+                      `Session: ${session.session}`
+                    ].join(' | ');
+                    
+                    await storage.createTradeSignal({
+                      symbol,
+                      type: signalType,
+                      confidence: boostedConfidence.toString(),
+                      source: sourceDetails,
+                      price: pattern.candle.close.toString()
+                    });
 
-                  broadcast({
-                    type: "TRADE_SIGNAL",
-                    symbol,
-                    action: signalType,
-                    confidence: pattern.confidence,
-                    pattern: pattern.pattern,
-                    confirmations: pattern.confirmationFactors,
-                    marketContext: analysisResult.marketContext
-                  });
+                    broadcast({
+                      type: "TRADE_SIGNAL",
+                      symbol,
+                      action: signalType,
+                      confidence: boostedConfidence,
+                      pattern: pattern.pattern,
+                      confirmations: pattern.confirmationFactors,
+                      marketContext: analysisResult.marketContext,
+                      indicators: {
+                        rsi: confluence.rsi,
+                        macd: confluence.macd,
+                        bollinger: confluence.bollinger,
+                        stochastic: confluence.stochastic,
+                        adx: confluence.adx,
+                        confluenceScore: confluence.confluenceScore,
+                        direction: confluence.direction
+                      },
+                      regime: {
+                        regime: regime.regime,
+                        trendDirection: regime.trendDirection,
+                        recommendedStrategy: regime.recommendedStrategy,
+                        confidence: regime.confidence
+                      },
+                      quality: {
+                        score: quality.score,
+                        grade: quality.grade
+                      },
+                      session: session
+                    });
+                  } else if (!indicatorsAlign) {
+                    console.log(`[Signal Rejected] ${symbol} ${pattern.pattern}: Pattern says ${signalType} but indicators say ${confluence.direction}`);
+                  } else if (confluence.confluenceScore < 3) {
+                    console.log(`[Signal Weak] ${symbol} ${pattern.pattern}: Confluence score ${confluence.confluenceScore.toFixed(1)} too low (need >= 3)`);
+                  } else if (!quality.shouldTrade) {
+                    console.log(`[Signal Low Quality] ${symbol} ${pattern.pattern}: Trade grade ${quality.grade} (${quality.score.toFixed(0)}) - need A or B`);
+                  } else if (!regimeSupports) {
+                    console.log(`[Signal Regime Mismatch] ${symbol} ${pattern.pattern}: ${regime.regime} market (${regime.trendDirection}) doesn't support ${signalType}`);
+                  }
                 }
               }
             }
@@ -834,9 +926,11 @@ export async function registerRoutes(
         }
       };
 
-      // Start polling - ultra-fast updates for real-time trading
-      const priceInterval = setInterval(pollPrices, 2000); // 2s price updates (reduced from 500ms for rate limiting)
-      const patternInterval = setInterval(analyzePatterns, 5000); // 5 second pattern analysis (reduced from 3s)
+      // Start polling - optimized for MetaAPI rate limits (4.32M credits per 6h)
+      // With 30 symbols: 30 * 2 requests/poll = 60 requests/cycle
+      // At 5s intervals: 60 * 720 cycles/hour = 43,200 requests/hour (safe margin)
+      const priceInterval = setInterval(pollPrices, 5000); // 5s price updates (reduced for rate limiting)
+      const patternInterval = setInterval(analyzePatterns, 15000); // 15 second pattern analysis
 
       // Initial fetch
       await pollPrices();

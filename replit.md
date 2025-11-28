@@ -70,8 +70,34 @@ The service requires a MetaAPI token (environment variable). Credentials are sto
 - Hammer/Shooting Star
 - Doji variations
 - Three White Soldiers/Black Crows
+- Piercing Line / Dark Cloud Cover
 
 Each detected pattern includes confidence score, type classification, and recommended action.
+
+**Professional EA Indicators**: The pattern recognition service includes professional-grade technical indicators:
+- **RSI (14-period)**: Relative Strength Index with Wilder smoothing, 70/30 overbought/oversold thresholds
+- **MACD**: Dual-mode support for Standard (12/26/9) and Fast Linda Raschke (3/10/16) settings
+- **Bollinger Bands**: 20-period SMA with 2.0 standard deviation, squeeze detection for breakout signals
+- **Stochastic Oscillator**: 14/3/3 parameters with crossover detection in oversold/overbought zones
+- **ADX**: Average Directional Index with proper Wilder smoothing for trend strength classification
+
+**Confluence Scoring System**: Combines all indicators to generate STRONG_BUY/BUY/NEUTRAL/SELL/STRONG_SELL signals. Requires minimum confluence score >= 3 before trade signal generation.
+
+**Market Regime Detection**: Identifies market conditions:
+- TRENDING (with ADX >= 25) - Trend-following strategies
+- RANGING (ADX < 20) - Range boundary trading
+- VOLATILE (high volatility, no trend) - Fade extremes
+- QUIET (Bollinger squeeze) - Wait for breakout
+
+**Trade Quality Grading**: Scores trades from A to F based on pattern confidence, indicator confluence, trading session, and market regime. Only A and B grade trades are executed.
+
+**Trading Session Filter**: Prioritizes optimal trading times:
+- London-NY Overlap (13:00-17:00 UTC) - Highest liquidity
+- London Session (08:00-17:00 UTC) - Good for European pairs
+- New York Session (13:00-22:00 UTC) - Good for USD pairs
+- Asian Session - Lower volatility, JPY pairs only
+
+**Multi-Timeframe Analysis**: Infrastructure for confirming M1 signals on M5 and M15 timeframes (timeframe trend analysis with EMA alignment and ADX).
 
 **WebSocket Communication**: The `ws` library provides WebSocket server functionality. Broadcasts real-time updates to all connected clients for:
 - Price updates (bid/ask)
