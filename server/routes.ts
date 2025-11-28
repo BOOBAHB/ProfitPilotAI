@@ -739,6 +739,7 @@ export async function registerRoutes(
   }
 
   // Market data streaming function using polling (REST API approach)
+  // OPTIMIZED: Reduced symbol count and increased polling intervals to stay within MetaAPI rate limits
   async function startMarketDataStream(metaApiAccountId: string, mt5AccountId: string) {
     if (!hasMetaApiToken()) {
       console.log('MetaAPI token not configured, skipping market data stream');
@@ -750,19 +751,18 @@ export async function registerRoutes(
 
     try {
       const metaApi = getMetaApiService();
-      // All available trading symbols
+      // REDUCED symbol list to stay within rate limits (was 32, now 8 priority symbols)
+      // Additional symbols can be fetched on-demand when user switches chart
       const symbols = [
-        // Major Forex Pairs
-        'EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD',
-        // Cross Pairs
-        'EURGBP', 'EURJPY', 'GBPJPY', 'AUDJPY', 'EURAUD', 'EURCHF', 'GBPCHF',
-        'CADJPY', 'CHFJPY', 'NZDJPY', 'AUDCAD', 'AUDNZD', 'GBPAUD', 'GBPCAD',
-        'GBPNZD', 'EURCAD', 'EURNZD', 'AUDCHF', 'CADCHF', 'NZDCAD', 'NZDCHF',
-        // Metals
-        'XAUUSD', 'XAGUSD'
+        // Priority Major Forex Pairs only
+        'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD',
+        // Key metals
+        'XAUUSD',
+        // Key crosses
+        'EURGBP', 'EURJPY', 'GBPJPY'
       ];
 
-      // Poll for prices every 2 seconds
+      // Poll for prices every 15 seconds (was 5s) to reduce API calls
       const pollPrices = async () => {
         let successCount = 0;
         for (const symbol of symbols) {
@@ -778,9 +778,11 @@ export async function registerRoutes(
               time: new Date().toISOString()
             });
             successCount++;
-          } catch (error) {
-            // Log error for debugging
-            console.error(`Failed to fetch price for ${symbol}:`, error);
+          } catch (error: any) {
+            // Only log non-rate-limit errors to reduce noise
+            if (!error.message?.includes('Rate') && !error.message?.includes('quota')) {
+              console.error(`Failed to fetch price for ${symbol}:`, error.message);
+            }
           }
         }
         
@@ -790,9 +792,9 @@ export async function registerRoutes(
         }
       };
 
-      // Analyze patterns with real-time data validation
+      // Analyze patterns with real-time data validation (reduced frequency for rate limits)
       const analyzePatterns = async () => {
-        console.log('[Pattern Analysis] Starting real-time pattern scan...');
+        console.log('[Pattern Analysis] Starting real-time pattern scan on priority symbols...');
         for (const symbol of symbols) {
           try {
             // Fetch fresh candle data from MetaAPI
@@ -990,11 +992,11 @@ export async function registerRoutes(
         }
       };
 
-      // Start polling - optimized for MetaAPI rate limits (4.32M credits per 6h)
-      // With 30 symbols: 30 * 2 requests/poll = 60 requests/cycle
-      // At 5s intervals: 60 * 720 cycles/hour = 43,200 requests/hour (safe margin)
-      const priceInterval = setInterval(pollPrices, 5000); // 5s price updates (reduced for rate limiting)
-      const patternInterval = setInterval(analyzePatterns, 15000); // 15 second pattern analysis
+      // Start polling - OPTIMIZED for MetaAPI rate limits (4.32M credits per 6h)
+      // With 8 priority symbols: 8 * 2 requests/poll = 16 requests/cycle
+      // At 15s price / 60s pattern intervals: well within safe limits
+      const priceInterval = setInterval(pollPrices, 15000); // 15s price updates (was 5s)
+      const patternInterval = setInterval(analyzePatterns, 60000); // 60 second pattern analysis (was 15s)
 
       // Initial fetch
       await pollPrices();

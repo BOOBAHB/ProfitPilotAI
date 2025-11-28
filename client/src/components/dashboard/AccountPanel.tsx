@@ -50,9 +50,9 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 3000,
-    refetchIntervalInBackground: true,
-    staleTime: 2000,
+    refetchInterval: 20000, // 20s (was 3s) to reduce rate limiting
+    refetchIntervalInBackground: false,
+    staleTime: 15000,
   });
 
   const { data: withdrawals } = useQuery({

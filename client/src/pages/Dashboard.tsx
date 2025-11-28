@@ -39,23 +39,24 @@ export default function Dashboard() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('chart');
   const { theme, toggleTheme } = useTheme();
 
-  // Check for connected accounts
+  // Check for connected accounts - reduced frequency to avoid rate limits
   const { data: accounts } = useQuery({
     queryKey: ['mt5-accounts'],
     queryFn: () => mt5Api.getAccounts('default-user'),
-    refetchInterval: 5000,
+    refetchInterval: 15000, // 15s (was 5s)
+    staleTime: 10000,
   });
 
-  // Get live account info for balance
+  // Get live account info for balance - reduced frequency to avoid rate limits
   const { data: accountInfo } = useQuery({
     queryKey: ['live-account-info', connectedAccount?.metaApiAccountId],
     queryFn: () => connectedAccount?.metaApiAccountId 
       ? mt5Api.getLiveAccountInfo(connectedAccount.metaApiAccountId) 
       : null,
     enabled: !!connectedAccount?.metaApiAccountId,
-    refetchInterval: 3000,
-    refetchIntervalInBackground: true,
-    staleTime: 2000,
+    refetchInterval: 20000, // 20s (was 3s) to reduce API calls
+    refetchIntervalInBackground: false, // Don't fetch when tab is hidden
+    staleTime: 15000, // Consider data fresh for 15s
   });
 
   // Set connected account when accounts are loaded
