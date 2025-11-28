@@ -256,12 +256,33 @@ export class MetaApiService {
     try {
       // First check if account already exists with this login
       const accounts = await this.getAccounts();
-      let account = accounts.find((a: MetaApiAccount) => 
-        a.login === login && a.server === server
-      );
+      console.log(`Found ${accounts.length} existing MetaAPI accounts`);
+      
+      // Flexible matching - check login and partial server match
+      let account = accounts.find((a: MetaApiAccount) => {
+        const loginMatch = a.login === login;
+        // Flexible server matching - check if either contains the other
+        const serverNormalized = server.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const accountServerNormalized = (a.server || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const serverMatch = serverNormalized.includes(accountServerNormalized) || 
+                           accountServerNormalized.includes(serverNormalized) ||
+                           a.server === server;
+        console.log(`Checking account: login=${a.login} (match: ${loginMatch}), server=${a.server} (match: ${serverMatch})`);
+        return loginMatch && serverMatch;
+      });
 
+      // If no match by server, just match by login (in case server name differs)
       if (!account) {
-        // Create new account
+        account = accounts.find((a: MetaApiAccount) => a.login === login);
+        if (account) {
+          console.log(`Found existing account by login only: ${account.login}, server: ${account.server}`);
+        }
+      }
+
+      if (account) {
+        console.log(`Using existing MetaAPI account for login ${login}`);
+      } else {
+        // Create new account only if none exists
         console.log(`Creating MetaAPI account for login ${login}...`);
         account = await this.createAccount(`MT5-${login}`, login, password, server, platform);
       }
@@ -276,6 +297,8 @@ export class MetaApiService {
         // Wait for deployment to complete
         console.log('Waiting for account to connect...');
         account = await this.waitAccountDeployed(metaApiAccountId);
+      } else {
+        console.log(`Account already deployed and connected`);
       }
 
       const finalAccountId = getAccountId(account);
