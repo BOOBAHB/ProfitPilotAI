@@ -268,27 +268,26 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
         </div>
       </CardHeader>
       
-      <CardContent className="p-0 flex-1 flex flex-col min-h-0">
-        {/* Price Info */}
-        <div className="absolute top-16 left-4 z-10 pointer-events-none">
-          <div className="text-3xl font-bold font-mono tracking-tighter text-white" data-testid="current-price">
-            {lastPoint?.close.toFixed(symbol === 'USDJPY' ? 3 : symbol === 'XAUUSD' ? 2 : 5)}
-          </div>
-          <div className={`flex items-center gap-2 text-sm font-medium ${isPositive ? 'text-primary' : 'text-destructive'}`}>
-            {isPositive ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
-            {isPositive ? '+' : ''}{priceChange.toFixed(symbol === 'XAUUSD' ? 2 : 5)} ({priceChangePercent.toFixed(2)}%)
-          </div>
-          {currentRSI && (
-            <div className={`text-xs mt-1 ${isOverbought ? 'text-destructive' : isOversold ? 'text-primary' : 'text-muted-foreground'}`}>
-              RSI: {currentRSI.toFixed(1)} {isOverbought ? '(OVERBOUGHT)' : isOversold ? '(OVERSOLD)' : ''}
-            </div>
-          )}
-        </div>
-
+      <CardContent className="p-0 flex-1 flex flex-col min-h-0 relative">
         {/* Main Price Chart with Bollinger Bands */}
         <div className="flex-1 min-h-0 relative">
+          {/* Price Info - positioned inside chart area */}
+          <div className="absolute top-2 left-3 z-10 pointer-events-none">
+            <div className="text-lg md:text-xl font-bold font-mono tracking-tight text-white" data-testid="current-price">
+              {lastPoint?.close.toFixed(symbol === 'USDJPY' ? 3 : symbol === 'XAUUSD' ? 2 : 5)}
+            </div>
+            <div className={`flex items-center gap-1 text-xs font-medium ${isPositive ? 'text-primary' : 'text-destructive'}`}>
+              {isPositive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+              {isPositive ? '+' : ''}{priceChange.toFixed(symbol === 'XAUUSD' ? 2 : 5)} ({priceChangePercent.toFixed(2)}%)
+            </div>
+            {currentRSI && (
+              <div className={`text-[10px] mt-0.5 ${isOverbought ? 'text-destructive' : isOversold ? 'text-primary' : 'text-muted-foreground'}`}>
+                RSI: {currentRSI.toFixed(1)} {isOverbought ? '(OB)' : isOversold ? '(OS)' : ''}
+              </div>
+            )}
+          </div>
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartData} margin={{ top: 40, right: 50, left: 0, bottom: 0 }}>
+            <ComposedChart data={chartData} margin={{ top: 50, right: 45, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3}/>
