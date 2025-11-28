@@ -192,102 +192,88 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
   const hasGlobalSymbol = !!selectedSymbol;
 
   return (
-    <Card className="glass-panel h-full flex flex-col" data-testid="trading-chart">
-      <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0 border-b border-border shrink-0 px-3 md:px-6">
-        <div className="flex items-center gap-2 md:gap-4">
-          {/* Show symbol display - clickable only if no global symbol provided */}
+    <Card className="glass-panel h-full flex flex-col overflow-hidden" data-testid="trading-chart">
+      {/* Row 1: Header with controls */}
+      <div className="flex items-center justify-between px-3 md:px-4 py-2 border-b border-border shrink-0">
+        {/* Left: Symbol & Status */}
+        <div className="flex items-center gap-2">
           {hasGlobalSymbol ? (
-            <div className="text-base md:text-xl font-mono text-white flex items-center gap-2">
-              <Activity className="h-4 w-4 md:h-5 md:w-5 text-primary" />
-              {displayLabel}
-            </div>
+            <span className="text-sm md:text-base font-mono font-semibold text-white">{displayLabel}</span>
           ) : (
             <Button 
               variant="ghost" 
               onClick={cycleSymbol}
-              className="text-base md:text-xl font-mono text-white flex items-center gap-2 hover:bg-white/5 h-11"
+              className="text-sm md:text-base font-mono font-semibold text-white h-9 px-2 hover:bg-white/5"
               data-testid="symbol-selector"
             >
-              <Activity className="h-4 w-4 md:h-5 md:w-5" />
               {displayLabel}
             </Button>
           )}
-          <div className="flex items-center gap-2">
-            {hasRealData ? (
-              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-[10px] md:text-xs">
-                <Wifi className="h-3 w-3 mr-1" />
-                <span className="hidden md:inline">LIVE</span>
-              </Badge>
-            ) : isStreamingData ? (
-              <Badge variant="outline" className="bg-white/5 text-white/70 border-white/20 text-[10px] md:text-xs">
-                <Wifi className="h-3 w-3 mr-1" />
-                <span className="hidden md:inline">STREAMING</span>
-              </Badge>
-            ) : (
-              <Badge variant="outline" className="bg-white/5 text-white/50 border-white/10 text-[10px] md:text-xs">
-                <WifiOff className="h-3 w-3 mr-1" />
-                <span className="hidden md:inline">DEMO</span>
-              </Badge>
-            )}
-          </div>
+          {hasRealData ? (
+            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" title="Live" />
+          ) : (
+            <span className="w-2 h-2 rounded-full bg-white/30" title="Demo" />
+          )}
         </div>
-        <div className="flex items-center gap-1 md:gap-2">
-          {/* Indicator toggles - 44px touch targets on mobile */}
-          <div className="flex items-center gap-1 mr-1 md:mr-2">
-            <Button
-              size="sm"
-              variant={activeIndicator === 'rsi' ? 'default' : 'ghost'}
-              className={`h-11 md:h-8 text-xs px-3 md:px-3 min-w-[44px] ${activeIndicator === 'rsi' ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}
-              onClick={() => setActiveIndicator(activeIndicator === 'rsi' ? null : 'rsi')}
-            >
-              RSI
-            </Button>
-            <Button
-              size="sm"
-              variant={activeIndicator === 'macd' ? 'default' : 'ghost'}
-              className={`h-11 md:h-8 text-xs px-3 md:px-3 min-w-[44px] ${activeIndicator === 'macd' ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}
-              onClick={() => setActiveIndicator(activeIndicator === 'macd' ? null : 'macd')}
-            >
-              MACD
-            </Button>
-          </div>
-          
+
+        {/* Right: Timeframes & Indicators */}
+        <div className="flex items-center gap-1">
           <Tabs value={timeframe} onValueChange={setTimeframe} className="w-auto">
-            <TabsList className="bg-white/5 border border-white/10 h-12 md:h-8">
+            <TabsList className="bg-white/5 h-8 p-0.5">
               {TIMEFRAMES.map(tf => (
                 <TabsTrigger 
                   key={tf.value} 
                   value={tf.value} 
-                  className="text-[10px] md:text-xs px-3 md:px-3 min-w-[44px] h-11 md:h-7 data-[state=active]:bg-white data-[state=active]:text-black"
+                  className="text-[10px] px-2 h-7 min-w-[32px] data-[state=active]:bg-white data-[state=active]:text-black"
                 >
                   {tf.label}
                 </TabsTrigger>
               ))}
             </TabsList>
           </Tabs>
-        </div>
-      </CardHeader>
-      
-      <CardContent className="p-0 flex-1 flex flex-col min-h-0 relative">
-        {/* Main Price Chart with Bollinger Bands */}
-        <div className="flex-1 min-h-0 relative">
-          {/* Price Info - positioned inside chart area */}
-          <div className="absolute top-2 left-3 z-10 pointer-events-none">
-            <div className="text-lg md:text-xl font-bold font-mono tracking-tight text-white" data-testid="current-price">
-              {lastPoint?.close.toFixed(symbol === 'USDJPY' ? 3 : symbol === 'XAUUSD' ? 2 : 5)}
-            </div>
-            <div className={`flex items-center gap-1 text-xs font-medium ${isPositive ? 'text-primary' : 'text-destructive'}`}>
-              {isPositive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-              {isPositive ? '+' : ''}{priceChange.toFixed(symbol === 'XAUUSD' ? 2 : 5)} ({priceChangePercent.toFixed(2)}%)
-            </div>
-            {currentRSI && (
-              <div className={`text-[10px] mt-0.5 ${isOverbought ? 'text-destructive' : isOversold ? 'text-primary' : 'text-muted-foreground'}`}>
-                RSI: {currentRSI.toFixed(1)} {isOverbought ? '(OB)' : isOversold ? '(OS)' : ''}
-              </div>
-            )}
+          <div className="hidden md:flex items-center gap-0.5 ml-1">
+            <Button
+              size="sm"
+              variant="ghost"
+              className={`h-8 text-[10px] px-2 ${activeIndicator === 'rsi' ? 'bg-white/10 text-white' : 'text-white/50'}`}
+              onClick={() => setActiveIndicator(activeIndicator === 'rsi' ? null : 'rsi')}
+            >
+              RSI
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className={`h-8 text-[10px] px-2 ${activeIndicator === 'macd' ? 'bg-white/10 text-white' : 'text-white/50'}`}
+              onClick={() => setActiveIndicator(activeIndicator === 'macd' ? null : 'macd')}
+            >
+              MACD
+            </Button>
           </div>
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartData} margin={{ top: 50, right: 45, left: 0, bottom: 0 }}>
+        </div>
+      </div>
+
+      {/* Row 2: Price Bar */}
+      <div className="flex items-center justify-between px-3 md:px-4 py-1.5 bg-white/[0.02] border-b border-border/50 shrink-0">
+        <div className="flex items-center gap-3">
+          <span className="text-base md:text-lg font-bold font-mono text-white" data-testid="current-price">
+            {lastPoint?.close.toFixed(symbol === 'USDJPY' ? 3 : symbol === 'XAUUSD' ? 2 : 5)}
+          </span>
+          <span className={`flex items-center gap-1 text-xs font-medium ${isPositive ? 'text-primary' : 'text-destructive'}`}>
+            {isPositive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+            {isPositive ? '+' : ''}{priceChange.toFixed(symbol === 'XAUUSD' ? 2 : 4)} ({priceChangePercent.toFixed(2)}%)
+          </span>
+        </div>
+        {currentRSI && (
+          <span className={`text-[10px] font-medium ${isOverbought ? 'text-destructive' : isOversold ? 'text-primary' : 'text-white/50'}`}>
+            RSI {currentRSI.toFixed(0)} {isOverbought ? '• OB' : isOversold ? '• OS' : ''}
+          </span>
+        )}
+      </div>
+      
+      {/* Row 3: Chart Canvas */}
+      <div className="flex-1 min-h-0">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={chartData} margin={{ top: 8, right: 40, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3}/>
@@ -473,31 +459,30 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
           </div>
         )}
 
-        {/* Indicator Legend */}
-        <div className="px-4 py-2 border-t border-white/5 flex items-center justify-between text-[10px] shrink-0">
-          <div className="flex items-center gap-4">
+        {/* Indicator Legend - Hidden on mobile */}
+        <div className="hidden md:flex px-3 py-1.5 border-t border-border/50 items-center justify-between text-[9px] shrink-0 bg-white/[0.01]">
+          <div className="flex items-center gap-3 text-white/40">
             <span className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-primary" />
+              <div className="w-1.5 h-1.5 rounded-full bg-primary" />
               Price
             </span>
             <span className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-purple-500" />
-              Bollinger Bands
+              <div className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+              BB
             </span>
             <span className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-orange-500" />
-              SMA(20)
+              <div className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+              SMA
             </span>
             <span className="flex items-center gap-1">
-              <div className="w-2 h-2 rounded-full bg-cyan-500" />
-              EMA(9)
+              <div className="w-1.5 h-1.5 rounded-full bg-cyan-500" />
+              EMA
             </span>
           </div>
-          <div className="text-muted-foreground">
-            {hasRealData ? 'Real-time MetaTrader 5 data' : 'Demo data - Connect MT5 for live feed'}
+          <div className="text-white/30">
+            {hasRealData ? 'Live MT5' : 'Demo'}
           </div>
         </div>
-      </CardContent>
     </Card>
   );
 }
