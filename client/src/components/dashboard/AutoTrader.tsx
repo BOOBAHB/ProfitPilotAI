@@ -387,30 +387,30 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 3000,
-    staleTime: 2000,
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
+    staleTime: 100,
   });
 
   const { data: positions } = useQuery({
     queryKey: ['positions', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : [],
     enabled: !!metaApiAccountId,
-    refetchInterval: 2000,
-    staleTime: 1500,
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
+    staleTime: 100,
   });
 
   const { data: dailyLossData } = useQuery({
     queryKey: ['daily-loss', mt5AccountId],
     queryFn: () => mt5AccountId ? riskApi.getDailyLoss(mt5AccountId) : null,
     enabled: !!mt5AccountId,
-    refetchInterval: 2000,
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
   });
 
   const { data: dailyPnLData } = useQuery({
     queryKey: ['daily-profit', mt5AccountId],
     queryFn: () => mt5AccountId ? riskApi.getDailyProfit(mt5AccountId) : null,
     enabled: !!mt5AccountId,
-    refetchInterval: 2000,
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
   });
 
   const executeTradeMutation = useMutation({

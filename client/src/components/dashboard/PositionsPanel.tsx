@@ -327,9 +327,9 @@ export function PositionsPanel({ metaApiAccountId, mt5AccountId, balance = 0 }: 
       }
     },
     enabled: !!metaApiAccountId,
-    refetchInterval: 15000,
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
     refetchIntervalInBackground: false,
-    staleTime: 10000,
+    staleTime: 100,
     retry: (failureCount, error) => {
       if (error?.message === 'RATE_LIMITED') return false;
       return failureCount < 2;
@@ -344,22 +344,22 @@ export function PositionsPanel({ metaApiAccountId, mt5AccountId, balance = 0 }: 
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 20000, // 20s (was 3s) to reduce rate limiting
-    staleTime: 15000,
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
+    staleTime: 100,
   });
 
   const { data: dailyLossData } = useQuery({
     queryKey: ['daily-loss', mt5AccountId],
     queryFn: () => mt5AccountId ? riskApi.getDailyLoss(mt5AccountId) : null,
     enabled: !!mt5AccountId,
-    refetchInterval: 30000, // 30s (was 2s) to reduce rate limiting
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
   });
 
   const { data: dailyPnLData } = useQuery({
     queryKey: ['daily-profit', mt5AccountId],
     queryFn: () => mt5AccountId ? riskApi.getDailyProfit(mt5AccountId) : null,
     enabled: !!mt5AccountId,
-    refetchInterval: 30000, // 30s (was 2s) to reduce rate limiting
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
   });
 
   useEffect(() => {

@@ -50,9 +50,9 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 20000,
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
     refetchIntervalInBackground: false,
-    staleTime: 15000,
+    staleTime: 100,
     retry: (failureCount, error) => {
       if (error?.message === 'RATE_LIMITED') return false;
       return failureCount < 2;
@@ -67,7 +67,7 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
     queryKey: ['withdrawals', mt5AccountId],
     queryFn: () => mt5AccountId ? withdrawalApi.getWithdrawals(mt5AccountId) : [],
     enabled: !!mt5AccountId,
-    refetchInterval: 30000,
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
   });
 
   const withdrawalMutation = useMutation({

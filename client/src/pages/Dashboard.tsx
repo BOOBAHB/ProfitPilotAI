@@ -46,8 +46,8 @@ export default function Dashboard() {
   const { data: accounts } = useQuery({
     queryKey: ['mt5-accounts'],
     queryFn: () => mt5Api.getAccounts('default-user'),
-    refetchInterval: 15000,
-    staleTime: 10000,
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
+    staleTime: 100,
   });
 
   const { data: accountInfo } = useQuery({
@@ -56,9 +56,9 @@ export default function Dashboard() {
       ? mt5Api.getLiveAccountInfo(connectedAccount.metaApiAccountId) 
       : null,
     enabled: !!connectedAccount?.metaApiAccountId,
-    refetchInterval: 20000,
+    refetchInterval: 200, // 200ms - MAXIMUM SPEED
     refetchIntervalInBackground: false,
-    staleTime: 15000,
+    staleTime: 100,
   });
 
   useEffect(() => {
