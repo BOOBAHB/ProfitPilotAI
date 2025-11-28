@@ -1227,11 +1227,11 @@ export async function registerRoutes(
         }
       };
 
-      // ULTRA-FAST REAL-TIME STREAMING - Near zero-latency like MetaTrader
-      // With 8 priority symbols at 500ms intervals: 8 * 120 = 960 requests/min
+      // MAXIMUM SPEED STREAMING - 200ms intervals for near-instant updates
+      // With 8 priority symbols at 200ms intervals: 8 * 300 = 2400 requests/min
       // MetaAPI allows ~12,000/min so this is well within limits
-      const priceInterval = setInterval(pollPrices, 500); // 500ms price updates (ultra-fast real-time)
-      const patternInterval = setInterval(analyzePatterns, 5000); // 5 second pattern analysis (very fast)
+      const priceInterval = setInterval(pollPrices, 200); // 200ms price updates (maximum speed)
+      const patternInterval = setInterval(analyzePatterns, 3000); // 3 second pattern analysis (ultra-fast)
 
       // Initial fetch
       await pollPrices();
