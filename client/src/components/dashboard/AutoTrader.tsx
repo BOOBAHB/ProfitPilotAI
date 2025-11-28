@@ -466,7 +466,6 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
   const [aiStatus, setAiStatus] = useState<string>("Analyzing market...");
   const [aiDecision, setAiDecision] = useState<string | null>(null);
   const [dailyLoss, setDailyLoss] = useState(0);
-  const [riskAnalysisCache, setRiskAnalysisCache] = useState<Map<string, RiskAnalysisData>>(new Map());
   const [modeStats, setModeStats] = useState<Record<TradingMode, { trades: number; profit: number }>>({
     ultimate: { trades: 0, profit: 0 },
     quantum: { trades: 0, profit: 0 },
@@ -1143,11 +1142,13 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     return currentCount >= config.maxPositionsPerSymbol;
   }, [countSymbolPositions, config]);
 
+  const riskAnalysisCacheRef = useRef<Map<string, RiskAnalysisData>>(new Map());
+  
   const fetchRiskAnalysis = useCallback(async (symbol: string): Promise<RiskAnalysisData | null> => {
     if (!metaApiAccountId) return null;
     
     const cacheKey = `${symbol}-${activeMode}-${config.risk.atrMultiplier}`;
-    const cached = riskAnalysisCache.get(cacheKey);
+    const cached = riskAnalysisCacheRef.current.get(cacheKey);
     if (cached) return cached;
     
     try {
@@ -1166,13 +1167,13 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         takeProfitDistance: analysis.takeProfitDistance * config.risk.atrMultiplier,
       };
       
-      setRiskAnalysisCache(prev => new Map(prev).set(cacheKey, data));
+      riskAnalysisCacheRef.current.set(cacheKey, data);
       return data;
     } catch (error) {
       console.error('Risk analysis fetch failed:', error);
       return null;
     }
-  }, [metaApiAccountId, config.risk, riskAnalysisCache, activeMode]);
+  }, [metaApiAccountId, config.risk, activeMode]);
 
   const triggerRecoveryMode = useCallback((mode: TradingMode, lossAmount: number) => {
     const modeConfig = TRADING_MODES[mode];
