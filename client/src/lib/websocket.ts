@@ -2,7 +2,8 @@ export type WebSocketMessage =
   | { type: 'PRICE_UPDATE'; symbol: string; bid: number; ask: number; time: string }
   | { type: 'PATTERN_DETECTED'; symbol: string; pattern: string; patternType: 'BULLISH' | 'BEARISH' | 'NEUTRAL'; confidence: number }
   | { type: 'TRADE_SIGNAL'; symbol: string; action: 'BUY' | 'SELL'; confidence: number; pattern: string }
-  | { type: 'TRADE_EXECUTED'; trade: any };
+  | { type: 'TRADE_EXECUTED'; trade: any }
+  | { type: 'TRADE_CLOSED'; trade: { symbol: string; type: string; volume: number; closePrice: number; profit: number } };
 
 type MessageHandler = (message: WebSocketMessage) => void;
 type ConnectionHandler = (connected: boolean) => void;

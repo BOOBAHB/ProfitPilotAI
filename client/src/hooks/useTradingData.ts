@@ -35,11 +35,23 @@ export interface TradeExecutedData {
   time: Date;
 }
 
+export interface TradeClosedData {
+  trade: {
+    symbol: string;
+    type: string;
+    volume: number;
+    closePrice: number;
+    profit: number;
+  };
+  time: Date;
+}
+
 export function useTradingData() {
   const [prices, setPrices] = useState<Map<string, PriceData>>(new Map());
   const [patterns, setPatterns] = useState<PatternData[]>([]);
   const [signals, setSignals] = useState<SignalData[]>([]);
   const [tradeExecuted, setTradeExecuted] = useState<TradeExecutedData | null>(null);
+  const [tradeClosed, setTradeClosed] = useState<TradeClosedData | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [hasReceivedData, setHasReceivedData] = useState(false);
   const mountedRef = useRef(true);
@@ -99,6 +111,13 @@ export function useTradingData() {
             time: new Date(),
           });
           break;
+
+        case 'TRADE_CLOSED':
+          setTradeClosed({
+            trade: message.trade,
+            time: new Date(),
+          });
+          break;
       }
     });
 
@@ -112,6 +131,7 @@ export function useTradingData() {
   const getPrice = useCallback((symbol: string) => prices.get(symbol), [prices]);
   
   const clearTradeExecuted = useCallback(() => setTradeExecuted(null), []);
+  const clearTradeClosed = useCallback(() => setTradeClosed(null), []);
 
   return {
     prices: Array.from(prices.values()),
@@ -119,6 +139,8 @@ export function useTradingData() {
     signals,
     tradeExecuted,
     clearTradeExecuted,
+    tradeClosed,
+    clearTradeClosed,
     isConnected,
     hasReceivedData,
     getPrice,

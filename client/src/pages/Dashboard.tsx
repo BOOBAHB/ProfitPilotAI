@@ -10,6 +10,7 @@ import { PositionsPanel } from "@/components/dashboard/PositionsPanel";
 import { AutoTrader } from "@/components/dashboard/AutoTrader";
 import { FloatingPositions } from "@/components/dashboard/FloatingPositions";
 import { FloatingTrade } from "@/components/dashboard/FloatingTrade";
+import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
 import { Button } from "@/components/ui/button";
 import { 
   Zap, Wifi, WifiOff, TrendingUp, TrendingDown, 
@@ -257,6 +258,9 @@ export default function Dashboard() {
               <Smartphone className="h-4 w-4" />
             </Button>
           </div>
+
+          {/* Notification Center */}
+          <NotificationCenter metaApiAccountId={connectedAccount?.metaApiAccountId} />
           
           <Button 
             variant="ghost" 

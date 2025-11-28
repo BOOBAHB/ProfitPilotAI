@@ -682,13 +682,37 @@ export async function registerRoutes(
       }
 
       const metaApi = getMetaApiService();
+      
+      // Get position details before closing
+      let positionDetails: any = null;
+      try {
+        const positions = await metaApi.getOpenPositions(metaApiAccountId);
+        positionDetails = positions.find((p: any) => p.id === positionId);
+      } catch (e) {
+        console.log("Could not fetch position details before closing");
+      }
+      
       await metaApi.closePosition(metaApiAccountId, positionId);
       
-      // Broadcast position closed
-      broadcast({
-        type: "POSITION_CLOSED",
-        positionId
-      });
+      // Broadcast trade closed with full details
+      if (positionDetails) {
+        broadcast({
+          type: "TRADE_CLOSED",
+          trade: {
+            symbol: positionDetails.symbol,
+            type: positionDetails.type,
+            volume: positionDetails.volume,
+            closePrice: positionDetails.currentPrice,
+            profit: positionDetails.profit || 0
+          }
+        });
+      } else {
+        // Fallback to simple broadcast
+        broadcast({
+          type: "POSITION_CLOSED",
+          positionId
+        });
+      }
 
       res.json({ success: true });
     } catch (error: any) {
@@ -828,12 +852,36 @@ export async function registerRoutes(
       }
 
       const metaApi = getMetaApiService();
+      
+      // Get position details before closing
+      let positionDetails: any = null;
+      try {
+        const positions = await metaApi.getOpenPositions(mt5Account.metaApiAccountId);
+        positionDetails = positions.find((p: any) => p.id === trade.orderId);
+      } catch (e) {
+        console.log("Could not fetch position details before closing");
+      }
+      
       await metaApi.closePosition(mt5Account.metaApiAccountId, trade.orderId!);
 
       await storage.updateTrade(tradeId, {
         status: "CLOSED",
         closedAt: new Date()
       });
+      
+      // Broadcast trade closed with full details
+      if (positionDetails) {
+        broadcast({
+          type: "TRADE_CLOSED",
+          trade: {
+            symbol: positionDetails.symbol || trade.symbol,
+            type: positionDetails.type || trade.type,
+            volume: positionDetails.volume || trade.volume,
+            closePrice: positionDetails.currentPrice,
+            profit: positionDetails.profit || 0
+          }
+        });
+      }
 
       res.json({ success: true });
     } catch (error: any) {
