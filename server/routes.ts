@@ -7,6 +7,7 @@ import { patternRecognitionService } from "./services/patternRecognition";
 import { insertMt5AccountSchema, insertTradeSchema } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
 import { metaApiCache } from "./services/metaapiCache";
+import { MetaApiStreamService, type TickData } from "./services/metaapiStream";
 
 // Store active WebSocket connections
 const wsClients = new Set<WebSocket>();
@@ -17,6 +18,8 @@ let lastSuccessfulPriceFetch: Date | null = null;
 let simulatedDataInterval: NodeJS.Timeout | null = null;
 let simulatedPatternInterval: NodeJS.Timeout | null = null;
 let marketDataStreamCleanup: (() => void) | null = null;
+let metaApiStreamService: MetaApiStreamService | null = null;
+let useWebSocketStreaming = false; // Disabled - MetaAPI uses Socket.IO v2 which has compatibility issues
 
 export async function registerRoutes(
   httpServer: Server,
@@ -872,27 +875,125 @@ export async function registerRoutes(
     console.log('Stopped simulated data stream');
   }
 
+  // Real-time WebSocket streaming function - TRUE zero-latency like MetaTrader
+  async function startWebSocketStreaming(metaApiAccountId: string, mt5AccountId: string) {
+    if (!hasMetaApiToken()) {
+      console.log('MetaAPI token not configured, skipping WebSocket stream');
+      return null;
+    }
+
+    const token = process.env.METAAPI_TOKEN!;
+    
+    console.log('[Real-Time] Initializing WebSocket streaming for true zero-latency data...');
+
+    metaApiStreamService = new MetaApiStreamService(token, metaApiAccountId, {
+      onPrice: (tick: TickData) => {
+        // Broadcast tick immediately to all clients - TRUE real-time!
+        broadcast({
+          type: "PRICE_UPDATE",
+          symbol: tick.symbol,
+          bid: tick.bid,
+          ask: tick.ask,
+          time: tick.time,
+          brokerTime: tick.brokerTime,
+          realtime: true
+        });
+        lastSuccessfulPriceFetch = new Date();
+      },
+      onAccountUpdate: (data: any) => {
+        broadcast({
+          type: "ACCOUNT_UPDATE",
+          ...data,
+          realtime: true
+        });
+      },
+      onPositionUpdate: (positions: any[]) => {
+        broadcast({
+          type: "POSITIONS_UPDATE",
+          positions,
+          realtime: true
+        });
+      },
+      onError: (error: any) => {
+        console.error('[Real-Time] WebSocket error:', error);
+      },
+      onConnected: () => {
+        console.log('[Real-Time] WebSocket streaming CONNECTED - Zero latency active!');
+        realDataStreamActive = true;
+      },
+      onDisconnected: () => {
+        console.log('[Real-Time] WebSocket streaming disconnected');
+      }
+    });
+
+    try {
+      await metaApiStreamService.connect();
+      console.log('[Real-Time] WebSocket streaming initialized successfully');
+      
+      return () => {
+        if (metaApiStreamService) {
+          metaApiStreamService.disconnect();
+          metaApiStreamService = null;
+        }
+      };
+    } catch (error) {
+      console.error('[Real-Time] Failed to start WebSocket streaming:', error);
+      return null;
+    }
+  }
+
   // Market data streaming function using polling (REST API approach)
-  // OPTIMIZED: Reduced symbol count and increased polling intervals to stay within MetaAPI rate limits
+  // OPTIMIZED: Fast polling for near real-time when WebSocket unavailable
   async function startMarketDataStream(metaApiAccountId: string, mt5AccountId: string) {
     if (!hasMetaApiToken()) {
       console.log('MetaAPI token not configured, skipping market data stream');
       return;
     }
 
-    // Mark real data stream as active
+    // Try WebSocket streaming first for true zero-latency
+    if (useWebSocketStreaming) {
+      const wsCleanup = await startWebSocketStreaming(metaApiAccountId, mt5AccountId);
+      if (wsCleanup) {
+        console.log('[Real-Time] Using WebSocket streaming for zero latency');
+        // Still run pattern analysis on interval
+        const metaApi = getMetaApiService();
+        const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'];
+        
+        const patternInterval = setInterval(async () => {
+          for (const symbol of symbols) {
+            try {
+              const candles = await metaApi.getCandles(metaApiAccountId, symbol, '1m', undefined, 100);
+              if (candles && candles.length > 0) {
+                const formattedCandles = candles.map((c: any) => ({
+                  open: c.open, high: c.high, low: c.low, close: c.close,
+                  time: new Date(c.time), volume: c.volume || c.tickVolume || 0
+                }));
+                const analysisResult = patternRecognitionService.analyzeWithContext(formattedCandles);
+                if (analysisResult.patterns.length > 0) {
+                  broadcast({ type: "PATTERNS_UPDATE", symbol, patterns: analysisResult.patterns });
+                }
+              }
+            } catch (e) { /* Silent fail for pattern analysis */ }
+          }
+        }, 10000); // 10s pattern analysis
+
+        return () => {
+          clearInterval(patternInterval);
+          wsCleanup();
+        };
+      }
+    }
+
+    // Fallback to fast polling if WebSocket unavailable
+    console.log('[Real-Time] Using fast polling mode (1s intervals)');
     realDataStreamActive = true;
 
     try {
       const metaApi = getMetaApiService();
-      // REDUCED symbol list to stay within rate limits (was 32, now 8 priority symbols)
-      // Additional symbols can be fetched on-demand when user switches chart
+      // Priority symbols for fast polling
       const symbols = [
-        // Priority Major Forex Pairs only
         'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD',
-        // Key metals
         'XAUUSD',
-        // Key crosses
         'EURGBP', 'EURJPY', 'GBPJPY'
       ];
 
@@ -1126,11 +1227,11 @@ export async function registerRoutes(
         }
       };
 
-      // Start polling - OPTIMIZED for MetaAPI rate limits (4.32M credits per 6h)
-      // With 8 priority symbols: 8 * 2 requests/poll = 16 requests/cycle
-      // At 15s price / 60s pattern intervals: well within safe limits
-      const priceInterval = setInterval(pollPrices, 15000); // 15s price updates (was 5s)
-      const patternInterval = setInterval(analyzePatterns, 60000); // 60 second pattern analysis (was 15s)
+      // ULTRA-FAST REAL-TIME STREAMING - Near zero-latency like MetaTrader
+      // With 8 priority symbols at 500ms intervals: 8 * 120 = 960 requests/min
+      // MetaAPI allows ~12,000/min so this is well within limits
+      const priceInterval = setInterval(pollPrices, 500); // 500ms price updates (ultra-fast real-time)
+      const patternInterval = setInterval(analyzePatterns, 5000); // 5 second pattern analysis (very fast)
 
       // Initial fetch
       await pollPrices();
