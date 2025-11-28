@@ -117,11 +117,25 @@ export function MetaTraderConnect() {
     mutationFn: async (accountId: string) => {
       console.log('Making disconnect API call for:', accountId);
       try {
-        const result = await mt5Api.disconnect(accountId);
+        const url = `/api/mt5/disconnect/${accountId}`;
+        console.log('Fetching URL:', url);
+        const response = await fetch(url, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+        });
+        console.log('Disconnect response status:', response.status);
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+          console.error('Disconnect error response:', errorData);
+          throw new Error(errorData.error || `Request failed: ${response.status}`);
+        }
+        const result = await response.json();
         console.log('Disconnect API result:', result);
         return result;
-      } catch (error) {
-        console.error('Disconnect API error:', error);
+      } catch (error: any) {
+        console.error('Disconnect API error message:', error?.message || 'No message');
+        console.error('Disconnect API error name:', error?.name || 'No name');
+        console.error('Disconnect API error stack:', error?.stack || 'No stack');
         throw error;
       }
     },
