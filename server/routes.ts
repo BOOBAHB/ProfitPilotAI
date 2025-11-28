@@ -669,7 +669,17 @@ export async function registerRoutes(
 
     try {
       const metaApi = getMetaApiService();
-      const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
+      // All available trading symbols
+      const symbols = [
+        // Major Forex Pairs
+        'EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD',
+        // Cross Pairs
+        'EURGBP', 'EURJPY', 'GBPJPY', 'AUDJPY', 'EURAUD', 'EURCHF', 'GBPCHF',
+        'CADJPY', 'CHFJPY', 'NZDJPY', 'AUDCAD', 'AUDNZD', 'GBPAUD', 'GBPCAD',
+        'GBPNZD', 'EURCAD', 'EURNZD', 'AUDCHF', 'CADCHF', 'NZDCAD', 'NZDCHF',
+        // Metals
+        'XAUUSD', 'XAGUSD'
+      ];
 
       // Poll for prices every 2 seconds
       const pollPrices = async () => {
@@ -835,12 +845,23 @@ export async function registerRoutes(
       return;
     }
 
-    const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD'];
+    // All available trading symbols for simulation
+    const symbols = [
+      'EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD',
+      'EURGBP', 'EURJPY', 'GBPJPY', 'AUDJPY', 'EURAUD', 'EURCHF', 'GBPCHF',
+      'CADJPY', 'CHFJPY', 'NZDJPY', 'AUDCAD', 'AUDNZD', 'GBPAUD', 'GBPCAD',
+      'GBPNZD', 'EURCAD', 'EURNZD', 'AUDCHF', 'CADCHF', 'NZDCAD', 'NZDCHF',
+      'XAUUSD', 'XAGUSD'
+    ];
     const basePrices: Record<string, number> = {
-      'EURUSD': 1.0850,
-      'GBPUSD': 1.2650,
-      'USDJPY': 149.50,
-      'XAUUSD': 2040.00
+      'EURUSD': 1.0850, 'GBPUSD': 1.2650, 'USDJPY': 149.50, 'USDCHF': 0.8850,
+      'AUDUSD': 0.6550, 'USDCAD': 1.3550, 'NZDUSD': 0.6050,
+      'EURGBP': 0.8580, 'EURJPY': 162.20, 'GBPJPY': 188.90, 'AUDJPY': 97.85,
+      'EURAUD': 1.6550, 'EURCHF': 0.9600, 'GBPCHF': 1.1190, 'CADJPY': 110.30,
+      'CHFJPY': 168.80, 'NZDJPY': 90.40, 'AUDCAD': 0.8750, 'AUDNZD': 1.0830,
+      'GBPAUD': 1.9310, 'GBPCAD': 1.7140, 'GBPNZD': 2.0900, 'EURCAD': 1.4710,
+      'EURNZD': 1.7920, 'AUDCHF': 0.5800, 'CADCHF': 0.6530, 'NZDCAD': 0.8080,
+      'NZDCHF': 0.5360, 'XAUUSD': 2040.00, 'XAGUSD': 24.50
     };
 
     const simulatePrices = () => {
@@ -848,8 +869,17 @@ export async function registerRoutes(
       if (realDataStreamActive) return;
       
       for (const symbol of symbols) {
-        const spread = symbol === 'XAUUSD' ? 0.50 : 0.0002;
-        const volatility = symbol === 'XAUUSD' ? 2.0 : 0.0010;
+        // Determine spread and volatility based on symbol type
+        let spread: number, volatility: number;
+        if (symbol === 'XAUUSD') {
+          spread = 0.50; volatility = 2.0;
+        } else if (symbol === 'XAGUSD') {
+          spread = 0.05; volatility = 0.10;
+        } else if (symbol.includes('JPY')) {
+          spread = 0.03; volatility = 0.10;
+        } else {
+          spread = 0.0002; volatility = 0.0010;
+        }
         
         // Random walk with slight upward bias
         basePrices[symbol] += (Math.random() - 0.45) * volatility;

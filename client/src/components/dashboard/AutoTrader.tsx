@@ -75,15 +75,21 @@ interface ModeConfig {
   recovery: RecoveryConfig;
 }
 
+// Define all trading symbols before TRADING_MODES
+const MAJOR_FOREX = ['EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD'];
+const CROSS_PAIRS = ['EURGBP', 'EURJPY', 'GBPJPY', 'AUDJPY', 'EURAUD', 'EURCHF', 'GBPCHF', 'CADJPY', 'CHFJPY', 'NZDJPY', 'AUDCAD', 'AUDNZD', 'GBPAUD', 'GBPCAD', 'GBPNZD', 'EURCAD', 'EURNZD', 'AUDCHF', 'CADCHF', 'NZDCAD', 'NZDCHF'];
+const METALS = ['XAUUSD', 'XAGUSD'];
+const ALL_SYMBOLS = [...MAJOR_FOREX, ...CROSS_PAIRS, ...METALS];
+
 const TRADING_MODES: Record<TradingMode, ModeConfig> = {
   quantum: {
     name: "Pro Scalper",
     icon: <Zap className="w-4 h-4" />,
     color: "text-cyan-400",
     bgColor: "bg-cyan-500/20 border-cyan-500/50",
-    description: "Dynamic TP (0.5-15 pips) + Loss Recovery Mode",
-    minConfidence: 98,
-    maxSpreadMultiplier: 1.2,
+    description: "Trades ALL pairs + XAUUSD with Dynamic TP & Recovery",
+    minConfidence: 97,
+    maxSpreadMultiplier: 1.5,
     tradeIntervalMs: 30000,
     takeProfitPips: 4,
     maxPositionsPerSymbol: 1,
@@ -91,7 +97,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     maxLossThreshold: -1.50,
     trailingStopPercent: 0.60,
     requireTrendConfirm: false,
-    symbols: ['EURUSD', 'GBPUSD'],
+    symbols: ALL_SYMBOLS,
     aggression: 'aggressive' as const,
     risk: {
       riskPercentPerTrade: 1.0,
@@ -114,9 +120,9 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <TrendingUp className="w-4 h-4" />,
     color: "text-green-400",
     bgColor: "bg-green-500/20 border-green-500/50",
-    description: "Dynamic TP (0.5-15 pips) + Loss Recovery Mode",
-    minConfidence: 97,
-    maxSpreadMultiplier: 1.5,
+    description: "All pairs trend following with Recovery Mode",
+    minConfidence: 96,
+    maxSpreadMultiplier: 1.8,
     tradeIntervalMs: 60000,
     takeProfitPips: 8,
     maxPositionsPerSymbol: 1,
@@ -124,7 +130,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     maxLossThreshold: -2.00,
     trailingStopPercent: 0.50,
     requireTrendConfirm: true,
-    symbols: ['EURUSD', 'GBPUSD', 'USDJPY'],
+    symbols: ALL_SYMBOLS,
     aggression: 'balanced' as const,
     risk: {
       riskPercentPerTrade: 1.5,
@@ -147,9 +153,9 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Crosshair className="w-4 h-4" />,
     color: "text-purple-400",
     bgColor: "bg-purple-500/20 border-purple-500/50",
-    description: "Dynamic TP (0.5-15 pips) + Loss Recovery Mode",
-    minConfidence: 98,
-    maxSpreadMultiplier: 1.2,
+    description: "All pairs pattern recognition with Recovery Mode",
+    minConfidence: 97,
+    maxSpreadMultiplier: 1.5,
     tradeIntervalMs: 45000,
     takeProfitPips: 5,
     maxPositionsPerSymbol: 1,
@@ -157,7 +163,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     maxLossThreshold: -1.50,
     trailingStopPercent: 0.55,
     requireTrendConfirm: false,
-    symbols: ['EURUSD', 'GBPUSD'],
+    symbols: ALL_SYMBOLS,
     aggression: 'aggressive' as const,
     risk: {
       riskPercentPerTrade: 1.0,
@@ -180,9 +186,9 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Flame className="w-4 h-4" />,
     color: "text-orange-400",
     bgColor: "bg-orange-500/20 border-orange-500/50",
-    description: "Dynamic TP (0.5-15 pips) + Loss Recovery Mode",
-    minConfidence: 97,
-    maxSpreadMultiplier: 1.5,
+    description: "All pairs breakout strategy with Recovery Mode",
+    minConfidence: 96,
+    maxSpreadMultiplier: 1.8,
     tradeIntervalMs: 45000,
     takeProfitPips: 6,
     maxPositionsPerSymbol: 1,
@@ -190,7 +196,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     maxLossThreshold: -1.50,
     trailingStopPercent: 0.50,
     requireTrendConfirm: false,
-    symbols: ['EURUSD', 'GBPUSD', 'USDJPY'],
+    symbols: ALL_SYMBOLS,
     aggression: 'balanced' as const,
     risk: {
       riskPercentPerTrade: 1.2,
@@ -213,9 +219,9 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Shield className="w-4 h-4" />,
     color: "text-blue-400",
     bgColor: "bg-blue-500/20 border-blue-500/50",
-    description: "Dynamic TP (0.5-15 pips) + Conservative Recovery",
-    minConfidence: 99,
-    maxSpreadMultiplier: 1.0,
+    description: "Conservative trading on majors + gold with Recovery",
+    minConfidence: 98,
+    maxSpreadMultiplier: 1.2,
     tradeIntervalMs: 120000,
     takeProfitPips: 5,
     maxPositionsPerSymbol: 1,
@@ -223,7 +229,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     maxLossThreshold: -1.00,
     trailingStopPercent: 0.70,
     requireTrendConfirm: false,
-    symbols: ['EURUSD'],
+    symbols: [...MAJOR_FOREX, 'XAUUSD'],
     aggression: 'conservative' as const,
     risk: {
       riskPercentPerTrade: 0.5,
@@ -285,11 +291,46 @@ const selectDynamicTpPips = (
 };
 
 const SYMBOL_SPECS: Record<string, { pipSize: number; precision: number; minSpread: number; tickValue: number; contractSize: number }> = {
+  // Major Forex Pairs
   'EURUSD': { pipSize: 0.0001, precision: 5, minSpread: 0.0002, tickValue: 10, contractSize: 100000 },
   'GBPUSD': { pipSize: 0.0001, precision: 5, minSpread: 0.0003, tickValue: 10, contractSize: 100000 },
   'USDJPY': { pipSize: 0.01, precision: 3, minSpread: 0.02, tickValue: 6.67, contractSize: 100000 },
+  'USDCHF': { pipSize: 0.0001, precision: 5, minSpread: 0.0003, tickValue: 10, contractSize: 100000 },
+  'AUDUSD': { pipSize: 0.0001, precision: 5, minSpread: 0.0003, tickValue: 10, contractSize: 100000 },
+  'USDCAD': { pipSize: 0.0001, precision: 5, minSpread: 0.0003, tickValue: 10, contractSize: 100000 },
+  'NZDUSD': { pipSize: 0.0001, precision: 5, minSpread: 0.0004, tickValue: 10, contractSize: 100000 },
+  // Cross Pairs
+  'EURGBP': { pipSize: 0.0001, precision: 5, minSpread: 0.0003, tickValue: 10, contractSize: 100000 },
+  'EURJPY': { pipSize: 0.01, precision: 3, minSpread: 0.03, tickValue: 6.67, contractSize: 100000 },
+  'GBPJPY': { pipSize: 0.01, precision: 3, minSpread: 0.04, tickValue: 6.67, contractSize: 100000 },
+  'AUDJPY': { pipSize: 0.01, precision: 3, minSpread: 0.03, tickValue: 6.67, contractSize: 100000 },
+  'EURAUD': { pipSize: 0.0001, precision: 5, minSpread: 0.0004, tickValue: 10, contractSize: 100000 },
+  'EURCHF': { pipSize: 0.0001, precision: 5, minSpread: 0.0003, tickValue: 10, contractSize: 100000 },
+  'GBPCHF': { pipSize: 0.0001, precision: 5, minSpread: 0.0004, tickValue: 10, contractSize: 100000 },
+  'CADJPY': { pipSize: 0.01, precision: 3, minSpread: 0.03, tickValue: 6.67, contractSize: 100000 },
+  'CHFJPY': { pipSize: 0.01, precision: 3, minSpread: 0.03, tickValue: 6.67, contractSize: 100000 },
+  'NZDJPY': { pipSize: 0.01, precision: 3, minSpread: 0.03, tickValue: 6.67, contractSize: 100000 },
+  'AUDCAD': { pipSize: 0.0001, precision: 5, minSpread: 0.0004, tickValue: 10, contractSize: 100000 },
+  'AUDNZD': { pipSize: 0.0001, precision: 5, minSpread: 0.0004, tickValue: 10, contractSize: 100000 },
+  'GBPAUD': { pipSize: 0.0001, precision: 5, minSpread: 0.0005, tickValue: 10, contractSize: 100000 },
+  'GBPCAD': { pipSize: 0.0001, precision: 5, minSpread: 0.0005, tickValue: 10, contractSize: 100000 },
+  'GBPNZD': { pipSize: 0.0001, precision: 5, minSpread: 0.0006, tickValue: 10, contractSize: 100000 },
+  'EURCAD': { pipSize: 0.0001, precision: 5, minSpread: 0.0004, tickValue: 10, contractSize: 100000 },
+  'EURNZD': { pipSize: 0.0001, precision: 5, minSpread: 0.0005, tickValue: 10, contractSize: 100000 },
+  'AUDCHF': { pipSize: 0.0001, precision: 5, minSpread: 0.0004, tickValue: 10, contractSize: 100000 },
+  'CADCHF': { pipSize: 0.0001, precision: 5, minSpread: 0.0004, tickValue: 10, contractSize: 100000 },
+  'NZDCAD': { pipSize: 0.0001, precision: 5, minSpread: 0.0005, tickValue: 10, contractSize: 100000 },
+  'NZDCHF': { pipSize: 0.0001, precision: 5, minSpread: 0.0004, tickValue: 10, contractSize: 100000 },
+  // Metals
   'XAUUSD': { pipSize: 0.01, precision: 2, minSpread: 0.30, tickValue: 1, contractSize: 100 },
+  'XAGUSD': { pipSize: 0.001, precision: 3, minSpread: 0.03, tickValue: 5, contractSize: 5000 },
+  // Crypto (if available)
+  'BTCUSD': { pipSize: 1, precision: 2, minSpread: 50, tickValue: 1, contractSize: 1 },
+  'ETHUSD': { pipSize: 0.1, precision: 2, minSpread: 5, tickValue: 1, contractSize: 1 },
 };
+
+// All available trading symbols
+const ALL_TRADING_SYMBOLS = Object.keys(SYMBOL_SPECS);
 
 interface RiskAnalysisData {
   symbol: string;
@@ -331,6 +372,8 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
 
   const config = TRADING_MODES[activeMode];
   const currentRecovery = recoveryState[activeMode];
+  const currentRecoveryRef = useRef<RecoveryState>(currentRecovery);
+  currentRecoveryRef.current = currentRecovery;
   const tradeMemoryRef = useRef<Map<string, TradeMemory>>(new Map());
   const closingPositionsRef = useRef<Set<string>>(new Set());
   const priceHistoryRef = useRef<Map<string, number[]>>(new Map());
