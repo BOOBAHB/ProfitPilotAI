@@ -212,10 +212,10 @@ export function MetaTraderConnect() {
       <DialogTrigger asChild>
         <Button 
           variant="outline" 
-          className={`h-9 ${
+          className={`h-9 rounded-xl transition-all ${
             isConfigured 
-              ? "border-border text-foreground bg-muted hover:bg-muted/80" 
-              : "border-border text-muted-foreground bg-muted hover:bg-muted/80"
+              ? "border-primary/30 text-primary bg-primary/10 hover:bg-primary/20" 
+              : "border-border text-muted-foreground bg-secondary/50 hover:bg-secondary"
           }`}
           data-testid="mt5-connect-button"
         >
@@ -226,10 +226,10 @@ export function MetaTraderConnect() {
           ) : (
             <AlertTriangle className="h-4 w-4 mr-2" />
           )}
-          {isConfigured ? "MT5 READY" : "SETUP MT5"}
+          {isConfigured ? "MT5 Ready" : "Setup MT5"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="glass-panel border-border sm:max-w-[500px]">
+      <DialogContent className="glass-panel border-border/50 sm:max-w-[500px] rounded-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-foreground">
             <Server className="h-5 w-5" />

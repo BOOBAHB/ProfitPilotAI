@@ -1,7 +1,6 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Scan, TrendingUp, TrendingDown, AlertTriangle } from "lucide-react";
+import { Scan, TrendingUp, TrendingDown, AlertTriangle, Sparkles } from "lucide-react";
 import { useTradingData } from "@/hooks/useTradingData";
 import { useEffect, useState } from "react";
 
@@ -64,30 +63,52 @@ export function PatternRecognition() {
   }
 
   return (
-    <Card className="glass-panel flex flex-col h-full" data-testid="pattern-recognition">
-      <CardHeader className="pb-3 border-b border-border">
+    <div className="glass-panel flex flex-col h-full overflow-hidden" data-testid="pattern-recognition">
+      {/* Header */}
+      <div className="px-5 py-4 border-b border-border/50 bg-gradient-to-r from-card to-transparent">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium text-foreground flex items-center gap-2">
-            <Scan className="h-4 w-4" />
-            PATTERN RECOGNITION AI
-          </CardTitle>
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-chart-3/20 to-chart-3/5 flex items-center justify-center">
+              <Scan className="h-5 w-5 text-chart-3" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Pattern Recognition</h3>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">AI Analysis</p>
+            </div>
+          </div>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] text-muted-foreground animate-pulse">
-              {isConnected ? 'LIVE FEED' : 'SIMULATED'}
+            <span className="text-[10px] text-muted-foreground">
+              {isConnected ? 'LIVE' : 'SIMULATED'}
             </span>
-            <div className="h-2 w-2 rounded-full bg-primary animate-ping" />
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-chart-3 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-chart-3" />
+            </span>
           </div>
         </div>
-      </CardHeader>
-      <CardContent className="p-0 flex-1">
-        <ScrollArea className="h-[300px]">
-          <div className="divide-y divide-border">
-            {displayPatterns.map((pattern) => (
-              <div key={pattern.id} className="p-4 hover:bg-muted transition-all duration-300 group relative overflow-hidden">
-                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-muted to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
-                
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
+      </div>
+
+      {/* Content */}
+      <ScrollArea className="flex-1">
+        <div className="p-4 space-y-3">
+          {displayPatterns.map((pattern) => (
+            <div 
+              key={pattern.id} 
+              className={`p-4 rounded-xl border transition-all card-hover ${
+                pattern.type === 'BULLISH' 
+                  ? 'bg-primary/5 border-primary/20 hover:border-primary/40' 
+                  : pattern.type === 'BEARISH' 
+                    ? 'bg-destructive/5 border-destructive/20 hover:border-destructive/40' 
+                    : 'bg-secondary/50 border-border/50 hover:border-border'
+              }`}
+            >
+              {/* Pattern Header */}
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${
+                    pattern.type === 'BULLISH' ? 'bg-primary/10' : 
+                    pattern.type === 'BEARISH' ? 'bg-destructive/10' : 'bg-yellow-500/10'
+                  }`}>
                     {pattern.type === 'BULLISH' ? (
                       <TrendingUp className="h-4 w-4 text-primary" />
                     ) : pattern.type === 'BEARISH' ? (
@@ -95,36 +116,53 @@ export function PatternRecognition() {
                     ) : (
                       <AlertTriangle className="h-4 w-4 text-yellow-500" />
                     )}
-                    <span className="font-bold font-mono text-foreground">{pattern.name}</span>
-                    <span className="text-xs text-muted-foreground">• {pattern.symbol}</span>
                   </div>
-                  <span className="text-[10px] font-mono text-muted-foreground">{pattern.time}</span>
+                  <div>
+                    <span className="text-sm font-bold text-foreground">{pattern.name}</span>
+                    <p className="text-[10px] text-muted-foreground mono-nums">{pattern.symbol}</p>
+                  </div>
                 </div>
-                
-                <p className="text-xs text-muted-foreground mb-3 line-clamp-2">
-                  {pattern.desc}
-                </p>
+                <span className="text-[10px] text-muted-foreground">{pattern.time}</span>
+              </div>
+              
+              {/* Description */}
+              <p className="text-xs text-muted-foreground mb-3 line-clamp-2">
+                {pattern.desc}
+              </p>
 
-                <div className="flex items-center justify-between">
-                  <Badge variant="outline" className={`
-                    text-[10px] border-opacity-50
-                    ${pattern.type === 'BULLISH' ? 'border-primary text-primary bg-primary/10' : 
-                      pattern.type === 'BEARISH' ? 'border-destructive text-destructive bg-destructive/10' : 
-                      'border-border text-muted-foreground bg-muted'}
-                  `}>
-                    CONFIDENCE: {pattern.confidence}
-                  </Badge>
-                  
-                  <div className="flex items-center gap-1 text-[10px] font-bold tracking-wider text-muted-foreground">
-                    {pattern.action.includes("EXECUTING") && <span className="animate-pulse">⚡</span>}
-                    {pattern.action}
-                  </div>
+              {/* Footer */}
+              <div className="flex items-center justify-between">
+                <Badge className={`text-[10px] ${
+                  pattern.type === 'BULLISH' 
+                    ? 'bg-primary/10 text-primary border-primary/20' 
+                    : pattern.type === 'BEARISH' 
+                      ? 'bg-destructive/10 text-destructive border-destructive/20' 
+                      : 'bg-secondary text-muted-foreground border-border'
+                }`}>
+                  <Sparkles className="h-3 w-3 mr-1" />
+                  {pattern.confidence}
+                </Badge>
+                
+                <div className={`flex items-center gap-1.5 text-[10px] font-bold tracking-wider ${
+                  pattern.action.includes("EXECUTING") || pattern.action.includes("BUY") 
+                    ? 'text-primary' 
+                    : pattern.action.includes("SELL") 
+                      ? 'text-destructive' 
+                      : 'text-muted-foreground'
+                }`}>
+                  {pattern.action.includes("EXECUTING") && (
+                    <span className="relative flex h-2 w-2 mr-1">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
+                    </span>
+                  )}
+                  {pattern.action}
                 </div>
               </div>
-            ))}
-          </div>
-        </ScrollArea>
-      </CardContent>
-    </Card>
+            </div>
+          ))}
+        </div>
+      </ScrollArea>
+    </div>
   );
 }

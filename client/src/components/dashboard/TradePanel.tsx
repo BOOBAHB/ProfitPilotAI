@@ -1,8 +1,7 @@
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ArrowDown, ArrowUp, Zap, Shield, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Zap, Shield, Loader2, Target, Activity } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +24,7 @@ export function TradePanel({ metaApiAccountId, mt5AccountId, selectedSymbol: pro
   const currentPrice = getPrice(selectedSymbol);
   const bidPrice = currentPrice?.bid || 0;
   const askPrice = currentPrice?.ask || 0;
+  const spread = (askPrice - bidPrice) * 10000;
 
   const executeTrade = useMutation({
     mutationFn: (type: 'BUY' | 'SELL') => tradeApi.execute({
@@ -37,7 +37,7 @@ export function TradePanel({ metaApiAccountId, mt5AccountId, selectedSymbol: pro
       toast({
         title: "Trade Executed",
         description: `${type} ${lotSize} lots ${selectedSymbol} @ ${type === 'BUY' ? askPrice.toFixed(5) : bidPrice.toFixed(5)}`,
-        className: type === 'BUY' ? "border-primary" : "border-destructive",
+        className: type === 'BUY' ? "bg-primary/10 border-primary/30" : "bg-destructive/10 border-destructive/30",
       });
       queryClient.invalidateQueries({ queryKey: ['positions'] });
       queryClient.invalidateQueries({ queryKey: ['live-account-info'] });
@@ -66,73 +66,108 @@ export function TradePanel({ metaApiAccountId, mt5AccountId, selectedSymbol: pro
   const canTrade = !!mt5AccountId && !!metaApiAccountId && bidPrice > 0;
 
   return (
-    <Card className="glass-panel h-full">
-      <CardHeader className="pb-2 border-b border-border">
-        <CardTitle className="text-sm font-medium text-foreground flex justify-between items-center">
-          <span>MANUAL EXECUTION • {selectedSymbol}</span>
+    <div className="glass-panel h-full flex flex-col overflow-hidden">
+      {/* Header */}
+      <div className="px-5 py-3 border-b border-border/50 bg-gradient-to-r from-card to-transparent">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-chart-4/20 to-chart-4/5 flex items-center justify-center">
+              <Target className="h-4 w-4 text-chart-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                Manual Execution
+                <span className="text-xs mono-nums text-muted-foreground">• {selectedSymbol}</span>
+              </h3>
+            </div>
+          </div>
           <div className="flex items-center gap-2">
             {isConnected && currentPrice ? (
-              <span className="text-[10px] text-primary">● LIVE</span>
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/20">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
+                </span>
+                <span className="text-[10px] font-medium text-primary">LIVE</span>
+              </div>
             ) : (
-              <span className="text-[10px] text-muted-foreground">● DEMO</span>
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-secondary border border-border">
+                <span className="h-2 w-2 rounded-full bg-muted-foreground" />
+                <span className="text-[10px] font-medium text-muted-foreground">DEMO</span>
+              </div>
             )}
           </div>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label className="text-xs text-muted-foreground">Lot Size</Label>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="p-4 flex-1 flex flex-col gap-4">
+        {/* Controls Row */}
+        <div className="grid grid-cols-3 gap-3">
+          <div className="space-y-1.5">
+            <Label className="text-[10px] text-muted-foreground uppercase tracking-wider">Lot Size</Label>
             <Input 
               value={lotSize} 
               onChange={(e) => setLotSize(e.target.value)}
-              className="bg-muted border-border font-mono text-lg" 
+              className="h-10 bg-secondary/50 border-border/50 mono-nums text-base font-bold" 
               data-testid="input-lot-size"
             />
           </div>
-          <div className="space-y-2">
-            <Label className="text-xs text-muted-foreground">Spread</Label>
-            <div className="flex items-center h-10 px-3 rounded-md bg-muted border border-border text-muted-foreground font-mono text-sm">
-              {currentPrice ? ((askPrice - bidPrice) * 10000).toFixed(1) : '0.0'} pips
+          <div className="space-y-1.5">
+            <Label className="text-[10px] text-muted-foreground uppercase tracking-wider">Spread</Label>
+            <div className="flex items-center h-10 px-3 rounded-lg bg-secondary/50 border border-border/50 text-muted-foreground mono-nums text-sm">
+              {currentPrice ? spread.toFixed(1) : '0.0'} pips
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label className="text-[10px] text-muted-foreground uppercase tracking-wider">Status</Label>
+            <div className={`flex items-center h-10 px-3 rounded-lg border text-sm font-medium ${
+              canTrade 
+                ? 'bg-primary/5 border-primary/20 text-primary' 
+                : 'bg-secondary/50 border-border/50 text-muted-foreground'
+            }`}>
+              <Activity className="h-3.5 w-3.5 mr-2" />
+              {canTrade ? 'Ready' : 'Connect MT5'}
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        {/* Trade Buttons */}
+        <div className="grid grid-cols-2 gap-3 flex-1">
           <Button 
             variant="destructive" 
-            className="h-16 flex flex-col gap-1 hover:bg-red-900/50 border border-red-900/30"
+            className="h-full min-h-[80px] flex flex-col gap-1.5 bg-gradient-to-b from-destructive to-destructive/80 hover:from-destructive/90 hover:to-destructive/70 border border-destructive/30 rounded-xl shadow-lg transition-all hover:scale-[1.02] active:scale-[0.98]"
             onClick={() => handleTrade('SELL')}
             disabled={!canTrade || executeTrade.isPending}
             data-testid="button-sell"
           >
             {executeTrade.isPending ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
+              <Loader2 className="h-6 w-6 animate-spin" />
             ) : (
               <>
-                <div className="flex items-center gap-1 text-xs opacity-70">
-                  <ArrowDown className="h-3 w-3" /> SELL
+                <div className="flex items-center gap-1.5 text-xs font-medium opacity-80">
+                  <ArrowDown className="h-4 w-4" /> SELL
                 </div>
-                <span className="text-xl font-mono font-bold">
+                <span className="text-2xl mono-nums font-bold tracking-tight">
                   {bidPrice > 0 ? bidPrice.toFixed(5) : '---'}
                 </span>
               </>
             )}
           </Button>
           <Button 
-            className="h-16 flex flex-col gap-1 bg-primary hover:bg-primary/90 text-black font-bold"
+            className="h-full min-h-[80px] flex flex-col gap-1.5 bg-gradient-to-b from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 text-primary-foreground border border-primary/30 rounded-xl shadow-lg transition-all hover:scale-[1.02] active:scale-[0.98]"
             onClick={() => handleTrade('BUY')}
             disabled={!canTrade || executeTrade.isPending}
             data-testid="button-buy"
           >
             {executeTrade.isPending ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
+              <Loader2 className="h-6 w-6 animate-spin" />
             ) : (
               <>
-                <div className="flex items-center gap-1 text-xs opacity-70">
-                  <ArrowUp className="h-3 w-3" /> BUY
+                <div className="flex items-center gap-1.5 text-xs font-medium opacity-80">
+                  <ArrowUp className="h-4 w-4" /> BUY
                 </div>
-                <span className="text-xl font-mono font-bold">
+                <span className="text-2xl mono-nums font-bold tracking-tight">
                   {askPrice > 0 ? askPrice.toFixed(5) : '---'}
                 </span>
               </>
@@ -140,23 +175,21 @@ export function TradePanel({ metaApiAccountId, mt5AccountId, selectedSymbol: pro
           </Button>
         </div>
 
-        <div className="pt-2 space-y-2 border-t border-border">
-          <div className="flex justify-between items-center text-xs">
-            <span className="text-muted-foreground flex items-center gap-1">
-              <Zap className="h-3 w-3" /> Execution
-            </span>
-            <span className="font-mono text-foreground">INSTANT</span>
+        {/* Footer Info */}
+        <div className="flex items-center justify-between pt-2 border-t border-border/50">
+          <div className="flex items-center gap-4 text-xs">
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <Zap className="h-3.5 w-3.5 text-chart-4" />
+              <span>Instant Execution</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <Shield className="h-3.5 w-3.5 text-primary" />
+              <span>Protected</span>
+            </div>
           </div>
-          <div className="flex justify-between items-center text-xs">
-            <span className="text-muted-foreground flex items-center gap-1">
-              <Shield className="h-3 w-3" /> Status
-            </span>
-            <span className={`font-mono ${canTrade ? 'text-primary' : 'text-muted-foreground'}`}>
-              {canTrade ? 'READY' : 'CONNECT MT5'}
-            </span>
-          </div>
+          <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Market Order</span>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
