@@ -37,6 +37,23 @@ interface RiskConfig {
   minRiskRewardRatio: number;
 }
 
+interface RecoveryConfig {
+  enabled: boolean;
+  maxRecoveryTrades: number;
+  lotMultiplier: number;
+  cooldownMs: number;
+  maxRecoveryLoss: number;
+}
+
+interface RecoveryState {
+  isActive: boolean;
+  consecutiveLosses: number;
+  totalLossToRecover: number;
+  recoveryTradesExecuted: number;
+  currentMultiplier: number;
+  lastLossTime: number;
+}
+
 interface ModeConfig {
   name: string;
   icon: React.ReactNode;
@@ -55,6 +72,7 @@ interface ModeConfig {
   symbols: string[];
   aggression: 'aggressive' | 'balanced' | 'conservative';
   risk: RiskConfig;
+  recovery: RecoveryConfig;
 }
 
 const TRADING_MODES: Record<TradingMode, ModeConfig> = {
@@ -63,7 +81,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Zap className="w-4 h-4" />,
     color: "text-cyan-400",
     bgColor: "bg-cyan-500/20 border-cyan-500/50",
-    description: "Dynamic TP (0.5-15 pips) based on volatility - aggressive",
+    description: "Dynamic TP (0.5-15 pips) + Loss Recovery Mode",
     minConfidence: 98,
     maxSpreadMultiplier: 1.2,
     tradeIntervalMs: 30000,
@@ -83,13 +101,20 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
       maxDailyLossPercent: 5,
       minRiskRewardRatio: 1.0,
     },
+    recovery: {
+      enabled: true,
+      maxRecoveryTrades: 5,
+      lotMultiplier: 1.5,
+      cooldownMs: 15000,
+      maxRecoveryLoss: 10.0,
+    },
   },
   trend: {
     name: "Trend Pro",
     icon: <TrendingUp className="w-4 h-4" />,
     color: "text-green-400",
     bgColor: "bg-green-500/20 border-green-500/50",
-    description: "Dynamic TP (0.5-15 pips) based on volatility - balanced",
+    description: "Dynamic TP (0.5-15 pips) + Loss Recovery Mode",
     minConfidence: 97,
     maxSpreadMultiplier: 1.5,
     tradeIntervalMs: 60000,
@@ -109,13 +134,20 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
       maxDailyLossPercent: 5,
       minRiskRewardRatio: 1.5,
     },
+    recovery: {
+      enabled: true,
+      maxRecoveryTrades: 4,
+      lotMultiplier: 1.4,
+      cooldownMs: 30000,
+      maxRecoveryLoss: 8.0,
+    },
   },
   pattern: {
     name: "Pattern Pro",
     icon: <Crosshair className="w-4 h-4" />,
     color: "text-purple-400",
     bgColor: "bg-purple-500/20 border-purple-500/50",
-    description: "Dynamic TP (0.5-15 pips) based on volatility - aggressive",
+    description: "Dynamic TP (0.5-15 pips) + Loss Recovery Mode",
     minConfidence: 98,
     maxSpreadMultiplier: 1.2,
     tradeIntervalMs: 45000,
@@ -135,13 +167,20 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
       maxDailyLossPercent: 4,
       minRiskRewardRatio: 1.0,
     },
+    recovery: {
+      enabled: true,
+      maxRecoveryTrades: 5,
+      lotMultiplier: 1.5,
+      cooldownMs: 20000,
+      maxRecoveryLoss: 8.0,
+    },
   },
   momentum: {
     name: "Breakout Pro",
     icon: <Flame className="w-4 h-4" />,
     color: "text-orange-400",
     bgColor: "bg-orange-500/20 border-orange-500/50",
-    description: "Dynamic TP (0.5-15 pips) based on volatility - balanced",
+    description: "Dynamic TP (0.5-15 pips) + Loss Recovery Mode",
     minConfidence: 97,
     maxSpreadMultiplier: 1.5,
     tradeIntervalMs: 45000,
@@ -161,13 +200,20 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
       maxDailyLossPercent: 5,
       minRiskRewardRatio: 1.0,
     },
+    recovery: {
+      enabled: true,
+      maxRecoveryTrades: 4,
+      lotMultiplier: 1.4,
+      cooldownMs: 20000,
+      maxRecoveryLoss: 8.0,
+    },
   },
   guardian: {
     name: "Capital Guard",
     icon: <Shield className="w-4 h-4" />,
     color: "text-blue-400",
     bgColor: "bg-blue-500/20 border-blue-500/50",
-    description: "Dynamic TP (0.5-15 pips) based on volatility - conservative",
+    description: "Dynamic TP (0.5-15 pips) + Conservative Recovery",
     minConfidence: 99,
     maxSpreadMultiplier: 1.0,
     tradeIntervalMs: 120000,
@@ -186,6 +232,13 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
       atrMultiplier: 1.2,
       maxDailyLossPercent: 2,
       minRiskRewardRatio: 1.0,
+    },
+    recovery: {
+      enabled: true,
+      maxRecoveryTrades: 3,
+      lotMultiplier: 1.3,
+      cooldownMs: 60000,
+      maxRecoveryLoss: 5.0,
     },
   },
 };
@@ -268,7 +321,16 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     guardian: { trades: 0, profit: 0 },
   });
 
+  const [recoveryState, setRecoveryState] = useState<Record<TradingMode, RecoveryState>>({
+    quantum: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
+    trend: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
+    pattern: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
+    momentum: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
+    guardian: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
+  });
+
   const config = TRADING_MODES[activeMode];
+  const currentRecovery = recoveryState[activeMode];
   const tradeMemoryRef = useRef<Map<string, TradeMemory>>(new Map());
   const closingPositionsRef = useRef<Set<string>>(new Set());
   const priceHistoryRef = useRef<Map<string, number[]>>(new Map());
@@ -437,12 +499,89 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     }
   }, [metaApiAccountId, config.risk, riskAnalysisCache, activeMode]);
 
+  const triggerRecoveryMode = useCallback((mode: TradingMode, lossAmount: number) => {
+    const modeConfig = TRADING_MODES[mode];
+    if (!modeConfig.recovery.enabled) return;
+
+    setRecoveryState(prev => {
+      const current = prev[mode];
+      const newLosses = current.consecutiveLosses + 1;
+      const newTotalLoss = current.totalLossToRecover + Math.abs(lossAmount);
+      
+      if (newTotalLoss > modeConfig.recovery.maxRecoveryLoss) {
+        console.log(`[Recovery] ${modeConfig.name}: Max recovery loss reached ($${modeConfig.recovery.maxRecoveryLoss}). Resetting.`);
+        return {
+          ...prev,
+          [mode]: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: Date.now() },
+        };
+      }
+      
+      const multiplier = Math.pow(modeConfig.recovery.lotMultiplier, Math.min(newLosses, modeConfig.recovery.maxRecoveryTrades));
+      
+      console.log(`[Recovery] ${modeConfig.name}: ACTIVATED - Losses: ${newLosses}, To recover: $${newTotalLoss.toFixed(2)}, Multiplier: ${multiplier.toFixed(2)}x`);
+      
+      return {
+        ...prev,
+        [mode]: {
+          isActive: true,
+          consecutiveLosses: newLosses,
+          totalLossToRecover: newTotalLoss,
+          recoveryTradesExecuted: current.recoveryTradesExecuted,
+          currentMultiplier: multiplier,
+          lastLossTime: Date.now(),
+        },
+      };
+    });
+  }, []);
+
+  const resetRecoveryMode = useCallback((mode: TradingMode, profitAmount: number) => {
+    const modeConfig = TRADING_MODES[mode];
+    
+    setRecoveryState(prev => {
+      const current = prev[mode];
+      if (!current.isActive) return prev;
+      
+      const remainingLoss = current.totalLossToRecover - profitAmount;
+      
+      if (remainingLoss <= 0) {
+        console.log(`[Recovery] ${modeConfig.name}: RECOVERED! Total loss recovered: $${current.totalLossToRecover.toFixed(2)}`);
+        return {
+          ...prev,
+          [mode]: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
+        };
+      }
+      
+      console.log(`[Recovery] ${modeConfig.name}: Partial recovery - Remaining: $${remainingLoss.toFixed(2)}`);
+      return {
+        ...prev,
+        [mode]: {
+          ...current,
+          totalLossToRecover: remainingLoss,
+          consecutiveLosses: 0,
+          recoveryTradesExecuted: current.recoveryTradesExecuted + 1,
+        },
+      };
+    });
+  }, []);
+
   const calculatePositionSize = useCallback((
     symbol: string, 
     stopLossDistance: number,
-    accountBalance: number
+    accountBalance: number,
+    mode: TradingMode = activeMode
   ): number => {
-    const riskAmount = accountBalance * (config.risk.riskPercentPerTrade / 100);
+    const modeConfig = TRADING_MODES[mode];
+    const recovery = recoveryState[mode];
+    
+    let riskPercent = modeConfig.risk.riskPercentPerTrade;
+    let multiplier = 1;
+    
+    if (recovery.isActive && modeConfig.recovery.enabled) {
+      multiplier = recovery.currentMultiplier;
+      console.log(`[Recovery Position] Applying ${multiplier.toFixed(2)}x multiplier for ${modeConfig.name}`);
+    }
+    
+    const riskAmount = accountBalance * (riskPercent / 100) * multiplier;
     const spec = getSymbolSpec(symbol);
     
     const stopLossPips = stopLossDistance / spec.pipSize;
@@ -453,13 +592,14 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     let volume = riskAmount / riskPerLot;
     
     const minVolume = 0.01;
-    const maxVolume = Math.min(0.10, accountBalance / (spec.contractSize * 0.001));
+    const recoveryMaxVolume = recovery.isActive ? 0.20 : 0.10;
+    const maxVolume = Math.min(recoveryMaxVolume, accountBalance / (spec.contractSize * 0.001));
     volume = Math.max(minVolume, Math.min(maxVolume, Math.round(volume * 100) / 100));
     
-    console.log(`[Position Size] ${symbol}: Risk $${riskAmount.toFixed(2)} / SL ${stopLossPips.toFixed(1)} pips / PipValue $${pipValuePerLot} = ${volume} lots`);
+    console.log(`[Position Size] ${symbol}: Risk $${riskAmount.toFixed(2)} / SL ${stopLossPips.toFixed(1)} pips / PipValue $${pipValuePerLot} = ${volume} lots ${recovery.isActive ? `(Recovery ${multiplier.toFixed(2)}x)` : ''}`);
     
     return volume;
-  }, [config.risk.riskPercentPerTrade, getSymbolSpec]);
+  }, [getSymbolSpec, activeMode, recoveryState]);
 
   const calculateTPSL = useCallback((
     symbol: string, 
@@ -640,15 +780,18 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         }));
         if (memoryKey) tradeMemoryRef.current.delete(memoryKey);
         
+        resetRecoveryMode(originMode, profit);
+        
         if (mt5AccountId) {
           riskApi.recordProfit(mt5AccountId, profit, true)
             .then(() => queryClient.invalidateQueries({ queryKey: ['daily-profit'] }))
             .catch(err => console.error('Failed to record profit:', err));
         }
         
+        const recoveryInfo = recoveryState[originMode];
         toast({
-          title: `${originConfig.name.toUpperCase()}: PROFIT SECURED`,
-          description: `+$${profit.toFixed(4)} on ${position.symbol}`,
+          title: `${originConfig.name.toUpperCase()}: PROFIT SECURED${recoveryInfo.isActive ? ' (RECOVERY)' : ''}`,
+          description: `+$${profit.toFixed(4)} on ${position.symbol}${recoveryInfo.isActive ? ` | Recovering $${recoveryInfo.totalLossToRecover.toFixed(2)}` : ''}`,
           className: originConfig.bgColor,
         });
         
@@ -668,6 +811,8 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         }));
         if (memoryKey) tradeMemoryRef.current.delete(memoryKey);
         
+        triggerRecoveryMode(originMode, profit);
+        
         if (mt5AccountId) {
           riskApi.recordLoss(mt5AccountId, Math.abs(profit))
             .then(() => queryClient.invalidateQueries({ queryKey: ['daily-loss'] }))
@@ -677,9 +822,10 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
             .catch(err => console.error('Failed to record loss trade:', err));
         }
         
+        const recoveryInfo = recoveryState[originMode];
         toast({
-          title: `${originConfig.name.toUpperCase()}: LOSS MINIMIZED`,
-          description: `Closed ${position.symbol} at ${profit.toFixed(4)}`,
+          title: `${originConfig.name.toUpperCase()}: LOSS - RECOVERY ACTIVATED`,
+          description: `${profit.toFixed(4)} on ${position.symbol} | Recovery ${recoveryInfo.currentMultiplier.toFixed(1)}x`,
           variant: "destructive",
         });
         
@@ -691,6 +837,12 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       if (memory && memory.peakProfit > originConfig.profitLockThreshold && profit < memory.peakProfit * originConfig.trailingStopPercent) {
         console.log(`AI [${originConfig.name}]: Trailing stop triggered on ${position.symbol}`);
         closingPositionsRef.current.add(position.id);
+        
+        if (profit < 0) {
+          triggerRecoveryMode(originMode, profit);
+        } else {
+          resetRecoveryMode(originMode, profit);
+        }
         
         if (mt5AccountId) {
           if (profit < 0) {
@@ -715,9 +867,10 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         }));
         if (memoryKey) tradeMemoryRef.current.delete(memoryKey);
         
+        const recoveryInfo = recoveryState[originMode];
         toast({
-          title: `${originConfig.name.toUpperCase()}: TRAILING STOP`,
-          description: `Locked in $${profit.toFixed(4)} on ${position.symbol}`,
+          title: `${originConfig.name.toUpperCase()}: TRAILING STOP${profit < 0 && recoveryInfo.isActive ? ' - RECOVERY' : ''}`,
+          description: `${profit >= 0 ? '+' : ''}$${profit.toFixed(4)} on ${position.symbol}${profit < 0 && recoveryInfo.isActive ? ` | ${recoveryInfo.currentMultiplier.toFixed(1)}x` : ''}`,
           className: profit >= 0 ? originConfig.bgColor : "",
           variant: profit < 0 ? "destructive" : "default",
         });
@@ -729,7 +882,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
 
     const totalProfit = positions.reduce((sum, p) => sum + (p.profit || 0), 0);
     setCurrentProfit(totalProfit);
-  }, [isEnabled, metaApiAccountId, positions, closePositionMutation, toast, activeMode, findOrMapTradeMemory]);
+  }, [isEnabled, metaApiAccountId, positions, closePositionMutation, toast, activeMode, findOrMapTradeMemory, triggerRecoveryMode, resetRecoveryMode, recoveryState]);
 
   useEffect(() => {
     if (!isEnabled || !mt5AccountId || !metaApiAccountId) {
@@ -930,6 +1083,37 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
             </p>
           )}
         </div>
+
+        {currentRecovery.isActive && (
+          <div className="p-2 rounded bg-orange-500/10 border border-orange-500/30 animate-pulse">
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-2">
+                <Target className="h-3 w-3 text-orange-500" />
+                <span className="text-[10px] font-bold text-orange-500">RECOVERY MODE ACTIVE</span>
+              </div>
+              <Badge variant="outline" className="text-[9px] text-orange-500 border-orange-500/50">
+                {currentRecovery.currentMultiplier.toFixed(1)}x LOT
+              </Badge>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-[9px] mt-1">
+              <div>
+                <span className="text-muted-foreground">To Recover:</span>
+                <span className="text-orange-400 ml-1 font-mono">${currentRecovery.totalLossToRecover.toFixed(2)}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Losses:</span>
+                <span className="text-destructive ml-1 font-mono">{currentRecovery.consecutiveLosses}</span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Max Trades:</span>
+                <span className="text-white ml-1 font-mono">{config.recovery.maxRecoveryTrades}</span>
+              </div>
+            </div>
+            <p className="text-[8px] text-muted-foreground mt-1">
+              Increased lot size to recover losses faster. Max loss: ${config.recovery.maxRecoveryLoss.toFixed(2)}
+            </p>
+          </div>
+        )}
 
         <div className={`flex items-center justify-between p-3 rounded ${config.bgColor} border`}>
           <div className="flex items-center gap-2">
