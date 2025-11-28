@@ -1165,46 +1165,36 @@ export async function registerRoutes(
                     pattern.confidence, confluence, session, regime
                   );
                   
-                  // Check if indicators align with pattern direction
-                  // Allow high-confidence patterns (85%+) to trade regardless of indicator direction
-                  // This is aggressive mode - pattern recognition takes priority
+                  // STRICT MODE: Indicators MUST strongly align with pattern direction
+                  // No bypasses or overrides - indicators must confirm the trade
                   const indicatorsAlign = (
                     (signalType === 'BUY' && (confluence.direction === 'BUY' || confluence.direction === 'STRONG_BUY')) ||
-                    (signalType === 'SELL' && (confluence.direction === 'SELL' || confluence.direction === 'STRONG_SELL')) ||
-                    (confluence.direction === 'NEUTRAL' && pattern.confidence >= 85) || // Allow NEUTRAL for 85%+ confidence
-                    (pattern.confidence >= 88) // Allow ANY indicator direction for 88%+ confidence patterns
+                    (signalType === 'SELL' && (confluence.direction === 'SELL' || confluence.direction === 'STRONG_SELL'))
                   );
                   
-                  // Check if market regime supports the trade direction
-                  // AGGRESSIVE MODE: Allow more trades during all market conditions
+                  // STRICT MODE: Market regime must strongly support the trade
+                  // Only trade in TRENDING markets with the trend direction
                   let regimeSupports = false;
                   if (regime.regime === 'TRENDING') {
-                    // In trends, only trade with the trend
+                    // In trends, ONLY trade with the trend - no exceptions
                     regimeSupports = (signalType === 'BUY' && regime.trendDirection === 'UP') ||
                                     (signalType === 'SELL' && regime.trendDirection === 'DOWN');
-                  } else if (regime.regime === 'RANGING') {
-                    // In ranges, trade reversals OR any direction if pattern confidence is very high
-                    regimeSupports = (signalType === 'BUY' && regime.trendDirection === 'DOWN') ||
-                                    (signalType === 'SELL' && regime.trendDirection === 'UP') ||
-                                    pattern.confidence >= 92; // High confidence patterns can trade in ranging markets
-                  } else if (regime.regime === 'QUIET') {
-                    // Allow high confidence pattern trades even in quiet market
-                    regimeSupports = pattern.confidence >= 93;
                   }
-                  // VOLATILE regimes: regimeSupports stays false - too risky
+                  // RANGING, QUIET, VOLATILE: NO trading - too risky, wait for clear trend
                   
-                  // AGGRESSIVE TRADING MODE - Generate signals more frequently
-                  // Requirements relaxed to prioritize pattern detection over indicator confluence:
-                  // 1. Indicators align OR pattern has 88%+ confidence (bypasses indicator check)
-                  // 2. Confluence score >= 1.5 OR pattern confidence >= 87%
-                  // 3. Trade quality allows trade OR pattern confidence >= 85%
-                  // 4. Market regime supports trade OR pattern confidence >= 88%
-                  const highConfidence = pattern.confidence >= 88;
-                  const veryHighConfidence = pattern.confidence >= 90;
-                  const shouldTrade = (indicatorsAlign || veryHighConfidence) && 
-                                     (confluence.confluenceScore >= 1.5 || highConfidence) && 
-                                     (quality.shouldTrade || pattern.confidence >= 85) && 
-                                     (regimeSupports || highConfidence);
+                  // STRICT TRADING MODE - Only high-probability setups
+                  // All conditions must be met for maximum win rate:
+                  // 1. Indicators must align with pattern direction
+                  // 2. Confluence score >= 3 (strong multi-indicator agreement)
+                  // 3. Trade quality grade must be A or B
+                  // 4. Market regime must support the trade direction
+                  // 5. Pattern confidence must be 95%+ for execution
+                  const highConfidence = pattern.confidence >= 95;
+                  const shouldTrade = indicatorsAlign && 
+                                     confluence.confluenceScore >= 3 && 
+                                     quality.shouldTrade && 
+                                     regimeSupports &&
+                                     highConfidence;
                   
                   if (shouldTrade) {
                     // Boost confidence for strong confluence

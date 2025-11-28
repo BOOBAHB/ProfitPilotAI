@@ -1382,27 +1382,19 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       const hasEnoughData = priceHistory.length >= 20;
       
       if (!hasEnoughData) {
-        // Building data - allow trades with 90%+ confidence while collecting data
-        if (confidence >= 90) {
-          console.log(`[ULTIMATE AI] ${symbol}: Building data (${priceHistory.length}/20) - Allowing high-confidence trade`);
+        // STRICT MODE: Must have full data AND 98%+ confidence to trade early
+        if (confidence >= 98 && priceHistory.length >= 15) {
+          console.log(`[ULTIMATE AI] ${symbol}: Near-full data (${priceHistory.length}/20) - Ultra-high confidence trade`);
           setUltimateStats(prev => ({ ...prev, totalAnalyzed: prev.totalAnalyzed + 1 }));
           return { 
             canTrade: true, 
-            reason: `ULTIMATE: Building data (${priceHistory.length}/20) | Confidence ${confidence.toFixed(0)}%` 
-          };
-        } else if (confidence >= 85 && priceHistory.length >= 10) {
-          // Allow 85%+ confidence if we have at least 10 data points
-          console.log(`[ULTIMATE AI] ${symbol}: Partial data (${priceHistory.length}/20) - Allowing confident trade`);
-          setUltimateStats(prev => ({ ...prev, totalAnalyzed: prev.totalAnalyzed + 1 }));
-          return { 
-            canTrade: true, 
-            reason: `ULTIMATE: Partial data | Confidence ${confidence.toFixed(0)}%` 
+            reason: `ULTIMATE: Near-full data | Ultra confidence ${confidence.toFixed(0)}%` 
           };
         } else {
           setAiStatus(`[ULTIMATE] Collecting data: ${priceHistory.length}/20 points...`);
           return { 
             canTrade: false, 
-            reason: `ULTIMATE: Building data (${priceHistory.length}/20) - Need 90%+ conf or more data` 
+            reason: `ULTIMATE: Building data (${priceHistory.length}/20) - Need 98%+ conf and 15+ points` 
           };
         }
       }
@@ -1420,23 +1412,15 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       // Track analyzed trades
       setUltimateStats(prev => ({ ...prev, totalAnalyzed: prev.totalAnalyzed + 1 }));
       
-      // Override validation failures for high-confidence patterns
-      // Lowered from 97% to 92% to allow more trades
+      // STRICT MODE: Only override validation for perfect setups
+      // Requires 99%+ confidence AND Grade A or B to override
       if (!validation.shouldTrade) {
-        if (confidence >= 92 && validation.grade !== 'F') {
-          // High confidence override - proceed with the trade
-          console.log(`[ULTIMATE AI] ${symbol}: High confidence override (${confidence}%) - Grade ${validation.grade}`);
+        if (confidence >= 99 && (validation.grade === 'A' || validation.grade === 'B')) {
+          // Only ultra-high confidence with good grade can override
+          console.log(`[ULTIMATE AI] ${symbol}: Ultra confidence override (${confidence}%) - Grade ${validation.grade}`);
           return { 
             canTrade: true, 
-            reason: `ULTIMATE: HC Override Grade ${validation.grade} | Confidence ${confidence.toFixed(0)}%` 
-          };
-        }
-        if (confidence >= 88 && (validation.grade === 'B' || validation.grade === 'C')) {
-          // Medium-high confidence with decent grade - allow trade
-          console.log(`[ULTIMATE AI] ${symbol}: Moderate confidence override (${confidence}%) - Grade ${validation.grade}`);
-          return { 
-            canTrade: true, 
-            reason: `ULTIMATE: Override Grade ${validation.grade} | Confidence ${confidence.toFixed(0)}%` 
+            reason: `ULTIMATE: Ultra-HC Override Grade ${validation.grade} | Confidence ${confidence.toFixed(0)}%` 
           };
         }
         setUltimateStats(prev => ({ ...prev, flawsAvoided: prev.flawsAvoided + 1 }));
@@ -1446,28 +1430,20 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         };
       }
       
-      // Flaw detection - AVOID blocks critical flaws, but high confidence can override
+      // STRICT MODE: Never trade if AVOID recommendation - flaws are deal-breakers
       if (flawResult.recommendation === 'AVOID') {
-        // Allow if confidence is high enough (lowered from 98% to 93%)
-        if (confidence >= 93) {
-          console.log(`[ULTIMATE AI] ${symbol}: High confidence override despite flaws`);
+        // Only allow if confidence is 100% and zero critical flaws
+        if (confidence >= 100 && flawResult.flaws.filter(f => f.severity === 'critical').length === 0) {
+          console.log(`[ULTIMATE AI] ${symbol}: Perfect confidence override despite minor flaws`);
           return { 
             canTrade: true, 
-            reason: `ULTIMATE: HC ${confidence.toFixed(0)}% | Flaws: ${flawResult.flaws.length} (overridden)` 
-          };
-        }
-        // Also allow if only 1 minor flaw and confidence is 90%+
-        if (confidence >= 90 && flawResult.flaws.length <= 1) {
-          console.log(`[ULTIMATE AI] ${symbol}: Minor flaw override at ${confidence}%`);
-          return { 
-            canTrade: true, 
-            reason: `ULTIMATE: ${confidence.toFixed(0)}% | Minor flaw bypassed` 
+            reason: `ULTIMATE: Perfect ${confidence.toFixed(0)}% | Minor flaws only` 
           };
         }
         setUltimateStats(prev => ({ ...prev, flawsAvoided: prev.flawsAvoided + 1 }));
         return { 
           canTrade: false, 
-          reason: `ULTIMATE FLAW: ${flawResult.flaws.map(f => f.description).join(', ')}` 
+          reason: `ULTIMATE FLAW DETECTED: ${flawResult.flaws.map(f => f.description).join(', ')}` 
         };
       }
       
