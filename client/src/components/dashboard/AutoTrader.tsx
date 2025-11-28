@@ -62,7 +62,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Zap className="w-4 h-4" />,
     color: "text-cyan-400",
     bgColor: "bg-cyan-500/20 border-cyan-500/50",
-    description: "Professional scalping - lets trades develop before exit",
+    description: "Professional scalping - trades both directions freely",
     minConfidence: 98,
     maxSpreadMultiplier: 1.2,
     tradeIntervalMs: 30000,
@@ -71,7 +71,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     profitLockThreshold: 0.50,
     maxLossThreshold: -1.50,
     trailingStopPercent: 0.60,
-    requireTrendConfirm: true,
+    requireTrendConfirm: false,
     symbols: ['EURUSD', 'GBPUSD'],
     risk: {
       riskPercentPerTrade: 1.0,
@@ -87,7 +87,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <TrendingUp className="w-4 h-4" />,
     color: "text-green-400",
     bgColor: "bg-green-500/20 border-green-500/50",
-    description: "Pro trend following - wider stops for trend moves",
+    description: "Pro trend following - trades with strong trends only",
     minConfidence: 97,
     maxSpreadMultiplier: 1.5,
     tradeIntervalMs: 60000,
@@ -112,8 +112,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Crosshair className="w-4 h-4" />,
     color: "text-purple-400",
     bgColor: "bg-purple-500/20 border-purple-500/50",
-    description: "Pro pattern trading - only highest confidence setups",
-    minConfidence: 99,
+    description: "Pro pattern trading - trades both BUY and SELL signals",
+    minConfidence: 98,
     maxSpreadMultiplier: 1.2,
     tradeIntervalMs: 45000,
     takeProfitPips: 15,
@@ -121,7 +121,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     profitLockThreshold: 0.75,
     maxLossThreshold: -1.50,
     trailingStopPercent: 0.55,
-    requireTrendConfirm: true,
+    requireTrendConfirm: false,
     symbols: ['EURUSD', 'GBPUSD'],
     risk: {
       riskPercentPerTrade: 1.0,
@@ -137,8 +137,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Flame className="w-4 h-4" />,
     color: "text-orange-400",
     bgColor: "bg-orange-500/20 border-orange-500/50",
-    description: "Pro breakout trading - catches strong moves",
-    minConfidence: 98,
+    description: "Pro breakout trading - catches strong moves both ways",
+    minConfidence: 97,
     maxSpreadMultiplier: 1.5,
     tradeIntervalMs: 45000,
     takeProfitPips: 12,
@@ -162,8 +162,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Shield className="w-4 h-4" />,
     color: "text-blue-400",
     bgColor: "bg-blue-500/20 border-blue-500/50",
-    description: "Ultra-safe capital protection - minimal risk",
-    minConfidence: 99.5,
+    description: "Ultra-safe capital protection - balanced trading",
+    minConfidence: 99,
     maxSpreadMultiplier: 1.0,
     tradeIntervalMs: 120000,
     takeProfitPips: 15,
@@ -171,7 +171,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     profitLockThreshold: 0.50,
     maxLossThreshold: -1.00,
     trailingStopPercent: 0.70,
-    requireTrendConfirm: true,
+    requireTrendConfirm: false,
     symbols: ['EURUSD'],
     risk: {
       riskPercentPerTrade: 0.5,
@@ -323,15 +323,17 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
 
   const analyzeTrend = useCallback((symbol: string): 'UP' | 'DOWN' | 'SIDEWAYS' => {
     const history = priceHistoryRef.current.get(symbol) || [];
-    if (history.length < 5) return 'SIDEWAYS';
+    if (history.length < 10) return 'SIDEWAYS';
     
-    const recent = history.slice(-5);
+    const recent = history.slice(-10);
     const first = recent[0];
     const last = recent[recent.length - 1];
     const change = (last - first) / first;
     
-    if (change > 0.0001) return 'UP';
-    if (change < -0.0001) return 'DOWN';
+    // Wider threshold (0.05% = 5 pips) - only block trades on clear trends
+    // This allows more balanced BUY/SELL execution
+    if (change > 0.0005) return 'UP';
+    if (change < -0.0005) return 'DOWN';
     return 'SIDEWAYS';
   }, []);
 
