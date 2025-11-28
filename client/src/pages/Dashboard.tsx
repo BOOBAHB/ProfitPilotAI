@@ -7,7 +7,6 @@ import { MetaTraderConnect } from "@/components/dashboard/MetaTraderConnect";
 import { PatternRecognition } from "@/components/dashboard/PatternRecognition";
 import { AccountPanel } from "@/components/dashboard/AccountPanel";
 import { PositionsPanel } from "@/components/dashboard/PositionsPanel";
-import { AutoTrader } from "@/components/dashboard/AutoTrader";
 import { Button } from "@/components/ui/button";
 import { Settings, Wifi, WifiOff, BarChart3, LineChart, Wallet, Bot, Activity, Sun, Moon } from "lucide-react";
 import { mt5Api } from "@/lib/api";
@@ -197,15 +196,11 @@ export default function Dashboard() {
 
       {/* Desktop Layout */}
       <main className="hidden md:flex flex-1 p-4 md:p-6 gap-4 overflow-hidden">
-        {/* Left Column - Account & AI Controls */}
-        <div className="w-[300px] flex flex-col gap-4 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
+        {/* Left Column - Account & Patterns */}
+        <div className="w-[280px] flex flex-col gap-4 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
           <AccountPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} />
-          <AutoTrader 
-            metaApiAccountId={connectedAccount?.metaApiAccountId || null}
-            mt5AccountId={connectedAccount?.mt5AccountId || null}
-            balance={accountInfo?.balance || 0}
-          />
           <PatternRecognition />
+          <SignalScanner />
         </div>
 
         {/* Middle Column - Main Chart & Trade Panel */}
@@ -222,10 +217,13 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Right Column - Positions & Signals */}
-        <div className="w-[300px] flex flex-col gap-4 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
-          <PositionsPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} />
-          <SignalScanner />
+        {/* Right Column - AI Trader & Positions (Combined) */}
+        <div className="w-[320px] flex flex-col gap-4 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
+          <PositionsPanel 
+            metaApiAccountId={connectedAccount?.metaApiAccountId || null}
+            mt5AccountId={connectedAccount?.mt5AccountId || null}
+            balance={accountInfo?.balance || 0}
+          />
         </div>
       </main>
 
@@ -251,17 +249,16 @@ export default function Dashboard() {
             <div className="space-y-3">
               <MetaTraderConnect />
               <AccountPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} />
-              <AutoTrader 
-                metaApiAccountId={connectedAccount?.metaApiAccountId || null}
-                mt5AccountId={connectedAccount?.mt5AccountId || null}
-                balance={accountInfo?.balance || 0}
-              />
             </div>
           )}
           
           {mobileTab === 'positions' && (
             <div className="space-y-3">
-              <PositionsPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} />
+              <PositionsPanel 
+                metaApiAccountId={connectedAccount?.metaApiAccountId || null}
+                mt5AccountId={connectedAccount?.mt5AccountId || null}
+                balance={accountInfo?.balance || 0}
+              />
             </div>
           )}
           
