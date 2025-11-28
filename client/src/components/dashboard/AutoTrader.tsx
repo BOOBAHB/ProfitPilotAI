@@ -2,12 +2,92 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Bot, TrendingUp, TrendingDown, AlertTriangle, Zap, Target, Shield, Activity, DollarSign, Brain, Eye, Flame, Crosshair, Gauge, Crown } from "lucide-react";
+import { Bot, TrendingUp, TrendingDown, AlertTriangle, Zap, Target, Shield, Activity, DollarSign, Brain, Eye, Flame, Crosshair, Gauge, Crown, Sparkles, Lock, Layers, BarChart3, Radar } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { tradeApi, mt5Api, riskApi } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { useTradingData } from "@/hooks/useTradingData";
+
+// ============ PROFESSIONAL EA STRATEGY KNOWLEDGE ============
+// Smart Money Concepts (SMC) - Institutional Trading Logic
+interface SMCAnalysis {
+  orderBlocks: { type: 'BULLISH' | 'BEARISH'; price: number; strength: number }[];
+  fairValueGaps: { type: 'BULLISH' | 'BEARISH'; high: number; low: number }[];
+  liquidityPools: { above: number[]; below: number[] };
+  marketStructure: 'BULLISH_BOS' | 'BEARISH_BOS' | 'BULLISH_CHOCH' | 'BEARISH_CHOCH' | 'RANGING';
+  premiumDiscount: 'PREMIUM' | 'DISCOUNT' | 'EQUILIBRIUM';
+  score: number;
+}
+
+// ICT (Inner Circle Trader) Concepts
+interface ICTAnalysis {
+  asianSessionHigh: number;
+  asianSessionLow: number;
+  londonSweep: boolean;
+  nySweep: boolean;
+  pdArrays: { type: string; price: number }[];
+  killZone: 'ASIAN' | 'LONDON' | 'NY' | 'DEAD';
+  optimalTradeEntry: boolean;
+  score: number;
+}
+
+// Wyckoff Method Analysis
+interface WyckoffAnalysis {
+  phase: 'ACCUMULATION' | 'MARKUP' | 'DISTRIBUTION' | 'MARKDOWN' | 'RANGING';
+  volumeConfirmation: boolean;
+  springTest: boolean;
+  upthrust: boolean;
+  compositeMan: 'BUYING' | 'SELLING' | 'NEUTRAL';
+  score: number;
+}
+
+// Elliott Wave Structure
+interface ElliottWaveAnalysis {
+  currentWave: 1 | 2 | 3 | 4 | 5 | 'A' | 'B' | 'C';
+  waveDirection: 'IMPULSE' | 'CORRECTIVE';
+  fibConfluence: number[];
+  targetPrice: number;
+  invalidationLevel: number;
+  score: number;
+}
+
+// Multi-Layer Trade Validation System
+interface TradeValidation {
+  layer1_MarketRegime: { passed: boolean; reason: string; score: number };
+  layer2_SMC: { passed: boolean; reason: string; score: number };
+  layer3_ICT: { passed: boolean; reason: string; score: number };
+  layer4_Confluence: { passed: boolean; reason: string; score: number };
+  layer5_RiskReward: { passed: boolean; reason: string; score: number };
+  layer6_Timing: { passed: boolean; reason: string; score: number };
+  layer7_Flaw: { passed: boolean; flaws: string[]; score: number };
+  totalScore: number;
+  grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F';
+  shouldTrade: boolean;
+}
+
+// Flaw Detection System
+interface FlawDetection {
+  hasFlaws: boolean;
+  flaws: {
+    type: 'STRUCTURE' | 'MOMENTUM' | 'VOLUME' | 'TIMING' | 'RISK' | 'CONFLUENCE';
+    severity: 'CRITICAL' | 'WARNING' | 'MINOR';
+    description: string;
+  }[];
+  riskScore: number;
+  recommendation: 'AVOID' | 'REDUCE_SIZE' | 'PROCEED' | 'OPTIMAL';
+}
+
+// Advanced Recovery System with Hedging
+interface AdvancedRecoveryState {
+  mode: 'NORMAL' | 'RECOVERY' | 'HEDGING' | 'GRID';
+  hedgePositions: { symbol: string; type: 'BUY' | 'SELL'; volume: number }[];
+  gridLevels: number[];
+  totalExposure: number;
+  maxDrawdownReached: number;
+  equityCurveSlope: number;
+  isProtected: boolean;
+}
 
 interface AutoTraderProps {
   metaApiAccountId: string | null;
@@ -26,7 +106,7 @@ interface TradeMemory {
   mapped: boolean;
 }
 
-type TradingMode = 'quantum' | 'trend' | 'pattern' | 'momentum' | 'guardian';
+type TradingMode = 'ultimate' | 'quantum' | 'trend' | 'pattern' | 'momentum' | 'guardian';
 
 interface RiskConfig {
   riskPercentPerTrade: number;
@@ -82,6 +162,39 @@ const METALS = ['XAUUSD', 'XAGUSD'];
 const ALL_SYMBOLS = [...MAJOR_FOREX, ...CROSS_PAIRS, ...METALS];
 
 const TRADING_MODES: Record<TradingMode, ModeConfig> = {
+  ultimate: {
+    name: "ULTIMATE AI",
+    icon: <Sparkles className="w-4 h-4" />,
+    color: "text-yellow-400",
+    bgColor: "bg-gradient-to-r from-yellow-500/20 via-amber-500/20 to-orange-500/20 border-yellow-500/50",
+    description: "World's Best Traders EA: SMC + ICT + Wyckoff + Elliott Wave + 7-Layer Validation",
+    minConfidence: 94,
+    maxSpreadMultiplier: 2.0,
+    tradeIntervalMs: 15000,
+    takeProfitPips: 5,
+    maxPositionsPerSymbol: 2,
+    profitLockThreshold: 0.20,
+    maxLossThreshold: -0.75,
+    trailingStopPercent: 0.50,
+    requireTrendConfirm: false,
+    symbols: ALL_SYMBOLS,
+    aggression: 'aggressive' as const,
+    risk: {
+      riskPercentPerTrade: 1.5,
+      rewardRatio: 2.5,
+      useATRStops: true,
+      atrMultiplier: 1.0,
+      maxDailyLossPercent: 3,
+      minRiskRewardRatio: 2.0,
+    },
+    recovery: {
+      enabled: true,
+      maxRecoveryTrades: 7,
+      lotMultiplier: 1.3,
+      cooldownMs: 8000,
+      maxRecoveryLoss: 15.0,
+    },
+  },
   quantum: {
     name: "Pro Scalper",
     icon: <Zap className="w-4 h-4" />,
@@ -342,7 +455,7 @@ interface RiskAnalysisData {
 
 export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTraderProps) {
   const [isEnabled, setIsEnabled] = useState(false);
-  const [activeMode, setActiveMode] = useState<TradingMode>('quantum');
+  const [activeMode, setActiveMode] = useState<TradingMode>('ultimate');
   const [tradesExecuted, setTradesExecuted] = useState(0);
   const [tradesWon, setTradesWon] = useState(0);
   const [tradesLost, setTradesLost] = useState(0);
@@ -355,6 +468,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
   const [dailyLoss, setDailyLoss] = useState(0);
   const [riskAnalysisCache, setRiskAnalysisCache] = useState<Map<string, RiskAnalysisData>>(new Map());
   const [modeStats, setModeStats] = useState<Record<TradingMode, { trades: number; profit: number }>>({
+    ultimate: { trades: 0, profit: 0 },
     quantum: { trades: 0, profit: 0 },
     trend: { trades: 0, profit: 0 },
     pattern: { trades: 0, profit: 0 },
@@ -363,11 +477,39 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
   });
 
   const [recoveryState, setRecoveryState] = useState<Record<TradingMode, RecoveryState>>({
+    ultimate: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
     quantum: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
     trend: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
     pattern: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
     momentum: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
     guardian: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
+  });
+
+  // ULTIMATE AI - Professional EA Knowledge State
+  const [ultimateAnalysis, setUltimateAnalysis] = useState<{
+    smc: SMCAnalysis | null;
+    ict: ICTAnalysis | null;
+    wyckoff: WyckoffAnalysis | null;
+    elliott: ElliottWaveAnalysis | null;
+    validation: TradeValidation | null;
+    flawDetection: FlawDetection | null;
+  }>({
+    smc: null,
+    ict: null,
+    wyckoff: null,
+    elliott: null,
+    validation: null,
+    flawDetection: null,
+  });
+
+  const [ultimateStats, setUltimateStats] = useState({
+    totalAnalyzed: 0,
+    flawsDetected: 0,
+    flawsAvoided: 0,
+    perfectTrades: 0,
+    recoveredLosses: 0,
+    consecutiveWins: 0,
+    maxConsecutiveWins: 0,
   });
 
   const config = TRADING_MODES[activeMode];
@@ -472,6 +614,434 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
   const getSymbolSpec = useCallback((symbol: string) => {
     return SYMBOL_SPECS[symbol] || SYMBOL_SPECS['EURUSD'];
   }, []);
+
+  // ============ ULTIMATE AI - PROFESSIONAL EA STRATEGY ENGINES ============
+
+  // Smart Money Concepts (SMC) Analysis Engine
+  const analyzeSMC = useCallback((symbol: string, priceHistory: number[]): SMCAnalysis => {
+    if (priceHistory.length < 20) {
+      return { orderBlocks: [], fairValueGaps: [], liquidityPools: { above: [], below: [] }, marketStructure: 'RANGING', premiumDiscount: 'EQUILIBRIUM', score: 0 };
+    }
+
+    const current = priceHistory[priceHistory.length - 1];
+    const highest = Math.max(...priceHistory.slice(-20));
+    const lowest = Math.min(...priceHistory.slice(-20));
+    const range = highest - lowest;
+    const midpoint = lowest + range / 2;
+
+    // Detect Order Blocks (areas where smart money placed orders)
+    const orderBlocks: SMCAnalysis['orderBlocks'] = [];
+    for (let i = 3; i < priceHistory.length - 1; i++) {
+      const prev2 = priceHistory[i - 2];
+      const prev1 = priceHistory[i - 1];
+      const curr = priceHistory[i];
+      const next = priceHistory[i + 1];
+      
+      // Bullish Order Block: strong rejection from lows
+      if (prev1 < prev2 && curr > prev1 && next > curr) {
+        orderBlocks.push({ type: 'BULLISH', price: prev1, strength: Math.abs(curr - prev1) / range * 100 });
+      }
+      // Bearish Order Block: strong rejection from highs
+      if (prev1 > prev2 && curr < prev1 && next < curr) {
+        orderBlocks.push({ type: 'BEARISH', price: prev1, strength: Math.abs(prev1 - curr) / range * 100 });
+      }
+    }
+
+    // Detect Fair Value Gaps (imbalances)
+    const fairValueGaps: SMCAnalysis['fairValueGaps'] = [];
+    for (let i = 2; i < priceHistory.length; i++) {
+      const candle1High = Math.max(priceHistory[i - 2], priceHistory[i - 1]);
+      const candle3Low = Math.min(priceHistory[i], priceHistory[i - 1]);
+      if (candle3Low > candle1High) {
+        fairValueGaps.push({ type: 'BULLISH', high: candle3Low, low: candle1High });
+      }
+      const candle1Low = Math.min(priceHistory[i - 2], priceHistory[i - 1]);
+      const candle3High = Math.max(priceHistory[i], priceHistory[i - 1]);
+      if (candle1Low > candle3High) {
+        fairValueGaps.push({ type: 'BEARISH', high: candle1Low, low: candle3High });
+      }
+    }
+
+    // Identify Liquidity Pools (stop loss clusters)
+    const liquidityAbove = priceHistory.filter(p => p > current * 1.001).slice(-5);
+    const liquidityBelow = priceHistory.filter(p => p < current * 0.999).slice(-5);
+
+    // Determine Market Structure (BOS = Break of Structure, CHOCH = Change of Character)
+    const recent5 = priceHistory.slice(-5);
+    const recent10 = priceHistory.slice(-10);
+    const shortTrend = recent5[recent5.length - 1] - recent5[0];
+    const longTrend = recent10[recent10.length - 1] - recent10[0];
+    
+    let marketStructure: SMCAnalysis['marketStructure'] = 'RANGING';
+    if (shortTrend > 0 && longTrend > 0) marketStructure = 'BULLISH_BOS';
+    else if (shortTrend < 0 && longTrend < 0) marketStructure = 'BEARISH_BOS';
+    else if (shortTrend > 0 && longTrend < 0) marketStructure = 'BULLISH_CHOCH';
+    else if (shortTrend < 0 && longTrend > 0) marketStructure = 'BEARISH_CHOCH';
+
+    // Premium/Discount Zone
+    let premiumDiscount: SMCAnalysis['premiumDiscount'] = 'EQUILIBRIUM';
+    if (current > midpoint + range * 0.2) premiumDiscount = 'PREMIUM';
+    else if (current < midpoint - range * 0.2) premiumDiscount = 'DISCOUNT';
+
+    // Calculate SMC Score (0-100)
+    let score = 50;
+    if (orderBlocks.length > 0) score += 15;
+    if (fairValueGaps.length > 0) score += 10;
+    if (marketStructure.includes('BOS')) score += 15;
+    if (marketStructure.includes('CHOCH')) score += 10;
+
+    return { orderBlocks, fairValueGaps, liquidityPools: { above: liquidityAbove, below: liquidityBelow }, marketStructure, premiumDiscount, score: Math.min(100, score) };
+  }, []);
+
+  // ICT (Inner Circle Trader) Analysis Engine
+  const analyzeICT = useCallback((symbol: string, priceHistory: number[]): ICTAnalysis => {
+    if (priceHistory.length < 10) {
+      return { asianSessionHigh: 0, asianSessionLow: 0, londonSweep: false, nySweep: false, pdArrays: [], killZone: 'DEAD', optimalTradeEntry: false, score: 0 };
+    }
+
+    const now = new Date();
+    const hour = now.getUTCHours();
+    
+    // Identify Kill Zones (optimal trading times)
+    let killZone: ICTAnalysis['killZone'] = 'DEAD';
+    if (hour >= 0 && hour < 8) killZone = 'ASIAN';
+    else if (hour >= 8 && hour < 12) killZone = 'LONDON';
+    else if (hour >= 13 && hour < 17) killZone = 'NY';
+
+    // Simulate Asian session high/low from price history
+    const asianPrices = priceHistory.slice(0, Math.floor(priceHistory.length / 3));
+    const asianSessionHigh = Math.max(...asianPrices);
+    const asianSessionLow = Math.min(...asianPrices);
+
+    const current = priceHistory[priceHistory.length - 1];
+    
+    // Detect Liquidity Sweeps (price taking out stops then reversing)
+    const londonSweep = current < asianSessionLow && priceHistory[priceHistory.length - 2] > asianSessionLow;
+    const nySweep = current > asianSessionHigh && priceHistory[priceHistory.length - 2] < asianSessionHigh;
+
+    // PD Arrays (Premium/Discount Arrays - key reversal zones)
+    const range = asianSessionHigh - asianSessionLow;
+    const pdArrays = [
+      { type: 'OTE_BUY', price: asianSessionLow + range * 0.62 },  // 62% Fib - Optimal Trade Entry
+      { type: 'OTE_SELL', price: asianSessionHigh - range * 0.62 },
+      { type: 'EQ', price: (asianSessionHigh + asianSessionLow) / 2 }, // Equilibrium
+    ];
+
+    // Optimal Trade Entry check
+    const inOTEZone = (current >= asianSessionLow + range * 0.5 && current <= asianSessionLow + range * 0.79);
+    const optimalTradeEntry = inOTEZone && (killZone === 'LONDON' || killZone === 'NY');
+
+    // ICT Score
+    let score = 40;
+    if (killZone !== 'DEAD') score += 20;
+    if (londonSweep || nySweep) score += 25;
+    if (optimalTradeEntry) score += 15;
+
+    return { asianSessionHigh, asianSessionLow, londonSweep, nySweep, pdArrays, killZone, optimalTradeEntry, score: Math.min(100, score) };
+  }, []);
+
+  // Wyckoff Method Analysis Engine
+  const analyzeWyckoff = useCallback((symbol: string, priceHistory: number[]): WyckoffAnalysis => {
+    if (priceHistory.length < 15) {
+      return { phase: 'RANGING', volumeConfirmation: false, springTest: false, upthrust: false, compositeMan: 'NEUTRAL', score: 0 };
+    }
+
+    const current = priceHistory[priceHistory.length - 1];
+    const highest = Math.max(...priceHistory);
+    const lowest = Math.min(...priceHistory);
+    const range = highest - lowest;
+
+    // Detect Wyckoff Phases
+    const first5Avg = priceHistory.slice(0, 5).reduce((a, b) => a + b, 0) / 5;
+    const last5Avg = priceHistory.slice(-5).reduce((a, b) => a + b, 0) / 5;
+    const middle5Avg = priceHistory.slice(5, 10).reduce((a, b) => a + b, 0) / 5;
+
+    let phase: WyckoffAnalysis['phase'] = 'RANGING';
+    if (last5Avg > middle5Avg && middle5Avg > first5Avg) phase = 'MARKUP';
+    else if (last5Avg < middle5Avg && middle5Avg < first5Avg) phase = 'MARKDOWN';
+    else if (last5Avg > first5Avg && Math.abs(middle5Avg - first5Avg) < range * 0.1) phase = 'ACCUMULATION';
+    else if (last5Avg < first5Avg && Math.abs(middle5Avg - highest) < range * 0.1) phase = 'DISTRIBUTION';
+
+    // Spring Test (false breakdown below support that quickly reverses)
+    const recentLow = Math.min(...priceHistory.slice(-5));
+    const priorLow = Math.min(...priceHistory.slice(-10, -5));
+    const springTest = recentLow < priorLow && current > priorLow;
+
+    // Upthrust (false breakout above resistance that quickly reverses)
+    const recentHigh = Math.max(...priceHistory.slice(-5));
+    const priorHigh = Math.max(...priceHistory.slice(-10, -5));
+    const upthrust = recentHigh > priorHigh && current < priorHigh;
+
+    // Composite Man Direction (institutional intent)
+    let compositeMan: WyckoffAnalysis['compositeMan'] = 'NEUTRAL';
+    if (phase === 'ACCUMULATION' || phase === 'MARKUP') compositeMan = 'BUYING';
+    else if (phase === 'DISTRIBUTION' || phase === 'MARKDOWN') compositeMan = 'SELLING';
+
+    // Volume confirmation (simulated - would use real volume if available)
+    const volumeConfirmation = (phase === 'MARKUP' && current > middle5Avg) || (phase === 'MARKDOWN' && current < middle5Avg);
+
+    // Wyckoff Score
+    let score = 35;
+    if (phase !== 'RANGING') score += 20;
+    if (springTest) score += 25;
+    if (upthrust) score += 10;
+    if (volumeConfirmation) score += 10;
+
+    return { phase, volumeConfirmation, springTest, upthrust, compositeMan, score: Math.min(100, score) };
+  }, []);
+
+  // Elliott Wave Analysis Engine
+  const analyzeElliottWave = useCallback((symbol: string, priceHistory: number[]): ElliottWaveAnalysis => {
+    if (priceHistory.length < 10) {
+      return { currentWave: 1, waveDirection: 'IMPULSE', fibConfluence: [], targetPrice: 0, invalidationLevel: 0, score: 0 };
+    }
+
+    const current = priceHistory[priceHistory.length - 1];
+    const highest = Math.max(...priceHistory);
+    const lowest = Math.min(...priceHistory);
+    const range = highest - lowest;
+
+    // Count waves by detecting swing highs and lows
+    let swings: { price: number; type: 'HIGH' | 'LOW' }[] = [];
+    for (let i = 2; i < priceHistory.length - 2; i++) {
+      const isHigh = priceHistory[i] > priceHistory[i - 1] && priceHistory[i] > priceHistory[i - 2] && 
+                     priceHistory[i] > priceHistory[i + 1] && priceHistory[i] > priceHistory[i + 2];
+      const isLow = priceHistory[i] < priceHistory[i - 1] && priceHistory[i] < priceHistory[i - 2] && 
+                    priceHistory[i] < priceHistory[i + 1] && priceHistory[i] < priceHistory[i + 2];
+      if (isHigh) swings.push({ price: priceHistory[i], type: 'HIGH' });
+      if (isLow) swings.push({ price: priceHistory[i], type: 'LOW' });
+    }
+
+    // Determine current wave based on swing count (simplified)
+    const waveCount = swings.length % 8;
+    let currentWave: ElliottWaveAnalysis['currentWave'] = 1;
+    if (waveCount <= 1) currentWave = 1;
+    else if (waveCount === 2) currentWave = 2;
+    else if (waveCount === 3) currentWave = 3;
+    else if (waveCount === 4) currentWave = 4;
+    else if (waveCount === 5) currentWave = 5;
+    else if (waveCount === 6) currentWave = 'A';
+    else if (waveCount === 7) currentWave = 'B';
+    else currentWave = 'C';
+
+    const isImpulse = typeof currentWave === 'number';
+    const waveDirection: ElliottWaveAnalysis['waveDirection'] = isImpulse ? 'IMPULSE' : 'CORRECTIVE';
+
+    // Fibonacci levels for targets
+    const fibConfluence = [
+      lowest + range * 0.236,  // 23.6%
+      lowest + range * 0.382,  // 38.2%
+      lowest + range * 0.5,    // 50%
+      lowest + range * 0.618,  // 61.8% - Golden Ratio
+      lowest + range * 0.786,  // 78.6%
+      lowest + range * 1.0,    // 100%
+      lowest + range * 1.618,  // 161.8% Extension
+    ];
+
+    // Target price based on current wave
+    let targetPrice = current;
+    let invalidationLevel = lowest;
+    if (currentWave === 3 || currentWave === 'C') {
+      targetPrice = lowest + range * 1.618; // Wave 3 targets 161.8%
+      invalidationLevel = lowest;
+    } else if (currentWave === 5) {
+      targetPrice = lowest + range * 2.0; // Wave 5 targets 200%
+      invalidationLevel = lowest + range * 0.382;
+    }
+
+    // Elliott Wave Score
+    let score = 30;
+    if (currentWave === 3) score += 35; // Wave 3 is the most powerful
+    if (currentWave === 5) score += 20;
+    if (waveDirection === 'IMPULSE') score += 15;
+    if (fibConfluence.some(f => Math.abs(current - f) < range * 0.02)) score += 10;
+
+    return { currentWave, waveDirection, fibConfluence, targetPrice, invalidationLevel, score: Math.min(100, score) };
+  }, []);
+
+  // 7-Layer Trade Validation System
+  const performMultiLayerValidation = useCallback((
+    symbol: string,
+    action: 'BUY' | 'SELL',
+    confidence: number,
+    priceHistory: number[]
+  ): TradeValidation => {
+    const smc = analyzeSMC(symbol, priceHistory);
+    const ict = analyzeICT(symbol, priceHistory);
+    const wyckoff = analyzeWyckoff(symbol, priceHistory);
+    const elliott = analyzeElliottWave(symbol, priceHistory);
+
+    // Layer 1: Market Regime
+    const layer1 = {
+      passed: smc.marketStructure !== 'RANGING' || wyckoff.phase !== 'RANGING',
+      reason: smc.marketStructure !== 'RANGING' ? `Structure: ${smc.marketStructure}` : 'Market ranging',
+      score: smc.marketStructure !== 'RANGING' ? 15 : 5,
+    };
+
+    // Layer 2: SMC Validation
+    const smcAligned = (action === 'BUY' && (smc.marketStructure.includes('BULLISH') || smc.premiumDiscount === 'DISCOUNT')) ||
+                       (action === 'SELL' && (smc.marketStructure.includes('BEARISH') || smc.premiumDiscount === 'PREMIUM'));
+    const layer2 = {
+      passed: smcAligned,
+      reason: smcAligned ? `SMC aligned (${smc.premiumDiscount})` : 'SMC conflict',
+      score: smcAligned ? 20 : 5,
+    };
+
+    // Layer 3: ICT Validation
+    const ictAligned = ict.killZone !== 'DEAD' && 
+                       ((action === 'BUY' && (ict.londonSweep || ict.optimalTradeEntry)) ||
+                        (action === 'SELL' && (ict.nySweep || ict.optimalTradeEntry)));
+    const layer3 = {
+      passed: ict.killZone !== 'DEAD',
+      reason: ict.killZone !== 'DEAD' ? `Kill Zone: ${ict.killZone}` : 'Dead zone',
+      score: ictAligned ? 20 : (ict.killZone !== 'DEAD' ? 10 : 2),
+    };
+
+    // Layer 4: Confluence Check
+    const confluenceCount = [smc.score > 60, ict.score > 60, wyckoff.score > 50, elliott.score > 50].filter(Boolean).length;
+    const layer4 = {
+      passed: confluenceCount >= 2,
+      reason: `${confluenceCount}/4 strategies aligned`,
+      score: confluenceCount * 10,
+    };
+
+    // Layer 5: Risk/Reward Validation
+    const spec = getSymbolSpec(symbol);
+    const current = priceHistory[priceHistory.length - 1];
+    const potentialReward = Math.abs(elliott.targetPrice - current) / spec.pipSize;
+    const potentialRisk = Math.abs(current - elliott.invalidationLevel) / spec.pipSize;
+    const rrRatio = potentialReward / Math.max(potentialRisk, 1);
+    const layer5 = {
+      passed: rrRatio >= 2.0,
+      reason: `R:R ${rrRatio.toFixed(1)}:1`,
+      score: rrRatio >= 3 ? 15 : (rrRatio >= 2 ? 10 : 5),
+    };
+
+    // Layer 6: Timing
+    const now = new Date();
+    const isOptimalTime = ict.killZone === 'LONDON' || ict.killZone === 'NY';
+    const isFriday = now.getUTCDay() === 5;
+    const isMonday = now.getUTCDay() === 1;
+    const layer6 = {
+      passed: isOptimalTime && !isFriday,
+      reason: isOptimalTime ? `Optimal: ${ict.killZone}` : 'Suboptimal timing',
+      score: isOptimalTime && !isFriday && !isMonday ? 10 : 5,
+    };
+
+    // Layer 7: Flaw Detection
+    const flaws: string[] = [];
+    if (confidence < 95) flaws.push('Low confidence');
+    if (smc.premiumDiscount === 'PREMIUM' && action === 'BUY') flaws.push('Buying in premium');
+    if (smc.premiumDiscount === 'DISCOUNT' && action === 'SELL') flaws.push('Selling in discount');
+    if (wyckoff.upthrust && action === 'BUY') flaws.push('Upthrust detected');
+    if (wyckoff.springTest && action === 'SELL') flaws.push('Spring test detected');
+    if (ict.killZone === 'DEAD') flaws.push('Dead zone trading');
+    if (isFriday && now.getUTCHours() > 15) flaws.push('Friday close risk');
+    
+    const layer7 = {
+      passed: flaws.length === 0,
+      flaws,
+      score: Math.max(0, 10 - flaws.length * 3),
+    };
+
+    // Calculate total score and grade
+    const totalScore = layer1.score + layer2.score + layer3.score + layer4.score + layer5.score + layer6.score + layer7.score;
+    
+    let grade: TradeValidation['grade'] = 'F';
+    if (totalScore >= 90) grade = 'A+';
+    else if (totalScore >= 80) grade = 'A';
+    else if (totalScore >= 70) grade = 'B';
+    else if (totalScore >= 60) grade = 'C';
+    else if (totalScore >= 50) grade = 'D';
+
+    const shouldTrade = grade === 'A+' || grade === 'A' || grade === 'B';
+
+    // Update ultimate analysis state
+    setUltimateAnalysis({ smc, ict, wyckoff, elliott, validation: null, flawDetection: null });
+
+    return {
+      layer1_MarketRegime: layer1,
+      layer2_SMC: layer2,
+      layer3_ICT: layer3,
+      layer4_Confluence: layer4,
+      layer5_RiskReward: layer5,
+      layer6_Timing: layer6,
+      layer7_Flaw: layer7,
+      totalScore,
+      grade,
+      shouldTrade,
+    };
+  }, [analyzeSMC, analyzeICT, analyzeWyckoff, analyzeElliottWave, getSymbolSpec]);
+
+  // Flaw Detection and Risk Assessment
+  const detectFlaws = useCallback((symbol: string, action: 'BUY' | 'SELL', priceHistory: number[]): FlawDetection => {
+    const flaws: FlawDetection['flaws'] = [];
+    const spec = getSymbolSpec(symbol);
+    
+    if (priceHistory.length < 10) {
+      return { hasFlaws: true, flaws: [{ type: 'STRUCTURE', severity: 'CRITICAL', description: 'Insufficient price data' }], riskScore: 100, recommendation: 'AVOID' };
+    }
+
+    const current = priceHistory[priceHistory.length - 1];
+    const highest = Math.max(...priceHistory.slice(-20));
+    const lowest = Math.min(...priceHistory.slice(-20));
+    const range = highest - lowest;
+
+    // Structure Flaws
+    if (range < spec.pipSize * 10) {
+      flaws.push({ type: 'STRUCTURE', severity: 'WARNING', description: 'Very tight range - low volatility' });
+    }
+
+    // Momentum Flaws
+    const momentum5 = priceHistory[priceHistory.length - 1] - priceHistory[priceHistory.length - 6];
+    const momentum10 = priceHistory[priceHistory.length - 1] - priceHistory[priceHistory.length - 11];
+    if ((action === 'BUY' && momentum5 < 0 && momentum10 < 0) || (action === 'SELL' && momentum5 > 0 && momentum10 > 0)) {
+      flaws.push({ type: 'MOMENTUM', severity: 'WARNING', description: 'Trading against strong momentum' });
+    }
+
+    // Timing Flaws
+    const now = new Date();
+    const hour = now.getUTCHours();
+    const day = now.getUTCDay();
+    if (day === 0 || day === 6) {
+      flaws.push({ type: 'TIMING', severity: 'CRITICAL', description: 'Weekend market - low liquidity' });
+    }
+    if (hour >= 21 || hour <= 5) {
+      flaws.push({ type: 'TIMING', severity: 'MINOR', description: 'Low liquidity hours' });
+    }
+
+    // Risk Flaws
+    if (action === 'BUY' && current > highest - range * 0.1) {
+      flaws.push({ type: 'RISK', severity: 'WARNING', description: 'Buying near resistance/high' });
+    }
+    if (action === 'SELL' && current < lowest + range * 0.1) {
+      flaws.push({ type: 'RISK', severity: 'WARNING', description: 'Selling near support/low' });
+    }
+
+    // Calculate risk score
+    let riskScore = 0;
+    flaws.forEach(f => {
+      if (f.severity === 'CRITICAL') riskScore += 40;
+      else if (f.severity === 'WARNING') riskScore += 20;
+      else riskScore += 10;
+    });
+
+    let recommendation: FlawDetection['recommendation'] = 'OPTIMAL';
+    if (riskScore >= 60) recommendation = 'AVOID';
+    else if (riskScore >= 40) recommendation = 'REDUCE_SIZE';
+    else if (riskScore > 0) recommendation = 'PROCEED';
+
+    // Track flaw detection stats
+    if (flaws.length > 0) {
+      setUltimateStats(prev => ({
+        ...prev,
+        totalAnalyzed: prev.totalAnalyzed + 1,
+        flawsDetected: prev.flawsDetected + flaws.length,
+      }));
+    }
+
+    return { hasFlaws: flaws.length > 0, flaws, riskScore, recommendation };
+  }, [getSymbolSpec]);
 
   const analyzeTrend = useCallback((symbol: string): 'UP' | 'DOWN' | 'SIDEWAYS' => {
     const history = priceHistoryRef.current.get(symbol) || [];
@@ -780,6 +1350,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
   const shouldEnterTrade = useCallback((symbol: string, action: 'BUY' | 'SELL', confidence: number): { canTrade: boolean; reason: string } => {
     const recovery = currentRecoveryRef.current;
     const isRecovering = recovery.isActive && config.recovery.enabled;
+    const isUltimateMode = activeMode === 'ultimate';
     
     if (!config.symbols.includes(symbol)) {
       return { canTrade: false, reason: `${symbol} not in ${config.name} symbol list` };
@@ -799,6 +1370,95 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
 
     if (!checkSpread(symbol)) {
       return { canTrade: false, reason: `Spread too wide on ${symbol}` };
+    }
+
+    // ULTIMATE AI: 7-Layer Validation System
+    if (isUltimateMode) {
+      const priceHistory = priceHistoryRef.current.get(symbol) || [];
+      
+      // Graceful degradation: If insufficient price history, use hybrid validation
+      // Need at least 20 data points for full SMC/ICT/Wyckoff analysis
+      const hasEnoughData = priceHistory.length >= 20;
+      
+      if (!hasEnoughData) {
+        // Building data - allow high confidence trades with basic validation
+        if (confidence >= 97) {
+          console.log(`[ULTIMATE AI] ${symbol}: Building data (${priceHistory.length}/20) - Allowing high-confidence trade`);
+          setUltimateStats(prev => ({ ...prev, totalAnalyzed: prev.totalAnalyzed + 1 }));
+          return { 
+            canTrade: true, 
+            reason: `ULTIMATE: Building data (${priceHistory.length}/20) | High confidence ${confidence.toFixed(0)}%` 
+          };
+        } else {
+          setAiStatus(`[ULTIMATE] Collecting data: ${priceHistory.length}/20 points...`);
+          return { 
+            canTrade: false, 
+            reason: `ULTIMATE: Building price history (${priceHistory.length}/20) - Need more data or 97%+ confidence` 
+          };
+        }
+      }
+      
+      // Perform full multi-layer validation with sufficient data
+      const validation = performMultiLayerValidation(symbol, action, confidence, priceHistory);
+      
+      // Update ultimate analysis state for UI display
+      setUltimateAnalysis(prev => ({ ...prev, validation }));
+      
+      // Flaw Detection
+      const flawResult = detectFlaws(symbol, action, priceHistory);
+      setUltimateAnalysis(prev => ({ ...prev, flawDetection: flawResult }));
+      
+      // Track analyzed trades
+      setUltimateStats(prev => ({ ...prev, totalAnalyzed: prev.totalAnalyzed + 1 }));
+      
+      // CRITICAL: Reject if validation fails AND confidence is below threshold
+      // High confidence (97%+) can override low validation score with reduced size recommendation
+      if (!validation.shouldTrade) {
+        if (confidence >= 97 && validation.grade !== 'F') {
+          // High confidence override - proceed but flag as reduced certainty
+          console.log(`[ULTIMATE AI] ${symbol}: High confidence override (${confidence}%) - Grade ${validation.grade}`);
+          return { 
+            canTrade: true, 
+            reason: `ULTIMATE: HC Override Grade ${validation.grade} | Confidence ${confidence.toFixed(0)}%` 
+          };
+        }
+        setUltimateStats(prev => ({ ...prev, flawsAvoided: prev.flawsAvoided + 1 }));
+        return { 
+          canTrade: false, 
+          reason: `ULTIMATE: Grade ${validation.grade} (${validation.totalScore}/100) - ${validation.layer7_Flaw.flaws.join(', ') || 'Low score'}` 
+        };
+      }
+      
+      // Flaw detection - AVOID only blocks, REDUCE_SIZE still allows trade
+      if (flawResult.recommendation === 'AVOID') {
+        // Critical flaws - but allow if confidence is very high (98%+)
+        if (confidence >= 98) {
+          console.log(`[ULTIMATE AI] ${symbol}: Ultra-high confidence override despite flaws`);
+          return { 
+            canTrade: true, 
+            reason: `ULTIMATE: Ultra-HC ${confidence.toFixed(0)}% | Flaws: ${flawResult.flaws.length} (overridden)` 
+          };
+        }
+        setUltimateStats(prev => ({ ...prev, flawsAvoided: prev.flawsAvoided + 1 }));
+        return { 
+          canTrade: false, 
+          reason: `ULTIMATE FLAW: ${flawResult.flaws.map(f => f.description).join(', ')}` 
+        };
+      }
+      
+      // Log Ultimate AI decision
+      console.log(`[ULTIMATE AI] ${symbol} ${action}:`);
+      console.log(`  Grade: ${validation.grade} (${validation.totalScore}/100)`);
+      console.log(`  SMC: ${ultimateAnalysis.smc?.marketStructure || 'N/A'} (${ultimateAnalysis.smc?.score || 0})`);
+      console.log(`  ICT: ${ultimateAnalysis.ict?.killZone || 'N/A'} (${ultimateAnalysis.ict?.score || 0})`);
+      console.log(`  Wyckoff: ${ultimateAnalysis.wyckoff?.phase || 'N/A'} (${ultimateAnalysis.wyckoff?.score || 0})`);
+      console.log(`  Elliott: Wave ${ultimateAnalysis.elliott?.currentWave || 'N/A'} (${ultimateAnalysis.elliott?.score || 0})`);
+      console.log(`  Flaws: ${flawResult.flaws.length} detected`);
+      
+      // Track perfect trades (Grade A+ with no flaws)
+      if (validation.grade === 'A+' && flawResult.flaws.length === 0) {
+        setUltimateStats(prev => ({ ...prev, perfectTrades: prev.perfectTrades + 1 }));
+      }
     }
 
     const momentum = checkMomentumConfirmation(symbol, action);
@@ -840,15 +1500,26 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
 
     const recoveryInfo = isRecovering ? ` | RECOVERY: ${recovery.currentMultiplier.toFixed(1)}x lot` : '';
     const momentumInfo = ` | MOM:${momentum.strength.toFixed(0)}`;
+    
+    // Ultimate mode shows grade
+    if (isUltimateMode && ultimateAnalysis.validation) {
+      return { 
+        canTrade: true, 
+        reason: `ULTIMATE Grade ${ultimateAnalysis.validation.grade} (${ultimateAnalysis.validation.totalScore}) | R:R 1:${config.risk.rewardRatio}${recoveryInfo}` 
+      };
+    }
+    
     return { canTrade: true, reason: `Risk: ${config.risk.riskPercentPerTrade}% | R:R 1:${config.risk.rewardRatio}${recoveryInfo}${momentumInfo}` };
-  }, [getTotalPositionCount, checkSpread, analyzeTrend, checkMomentumConfirmation, checkPriceDisplacement, lastTradeTime, accountInfo, config, dailyLossData]);
+  }, [getTotalPositionCount, checkSpread, analyzeTrend, checkMomentumConfirmation, checkPriceDisplacement, lastTradeTime, accountInfo, config, dailyLossData, activeMode, performMultiLayerValidation, detectFlaws, ultimateAnalysis]);
 
+  // Enhanced price history collection for Ultimate AI - needs 50+ data points
   useEffect(() => {
     prices.forEach(price => {
       const history = priceHistoryRef.current.get(price.symbol) || [];
       const mid = (price.bid + price.ask) / 2;
       history.push(mid);
-      if (history.length > 20) history.shift();
+      // Keep 100 prices for Ultimate AI analysis (SMC, ICT, Wyckoff, Elliott need 20+ minimum)
+      if (history.length > 100) history.shift();
       priceHistoryRef.current.set(price.symbol, history);
     });
   }, [prices]);
@@ -1151,7 +1822,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
             <Crown className="h-3 w-3 text-muted-foreground" />
             <span className="text-[10px] text-muted-foreground uppercase">Select Trading Mode</span>
           </div>
-          <div className="grid grid-cols-5 gap-1">
+          <div className="grid grid-cols-6 gap-1">
             {(Object.keys(TRADING_MODES) as TradingMode[]).map((mode) => {
               const modeConfig = TRADING_MODES[mode];
               const stats = modeStats[mode];
@@ -1264,6 +1935,152 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
             <p className="text-[8px] text-muted-foreground mt-1">
               Increased lot size to recover losses faster. Max loss: ${config.recovery.maxRecoveryLoss.toFixed(2)}
             </p>
+          </div>
+        )}
+
+        {/* ULTIMATE AI - Professional EA Analysis Panel */}
+        {activeMode === 'ultimate' && isEnabled && (
+          <div className="p-3 rounded-lg bg-gradient-to-br from-yellow-500/10 via-amber-500/5 to-orange-500/10 border border-yellow-500/30">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-yellow-400 animate-pulse" />
+                <span className="text-xs font-bold text-yellow-400">ULTIMATE AI ENGINE</span>
+              </div>
+              {ultimateAnalysis.validation && (
+                <Badge className={`text-[10px] ${
+                  ultimateAnalysis.validation.grade === 'A+' ? 'bg-green-500/20 text-green-400 border-green-500/50' :
+                  ultimateAnalysis.validation.grade === 'A' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50' :
+                  ultimateAnalysis.validation.grade === 'B' ? 'bg-blue-500/20 text-blue-400 border-blue-500/50' :
+                  ultimateAnalysis.validation.grade === 'C' ? 'bg-yellow-500/20 text-yellow-400 border-yellow-500/50' :
+                  'bg-red-500/20 text-red-400 border-red-500/50'
+                }`}>
+                  GRADE {ultimateAnalysis.validation.grade} ({ultimateAnalysis.validation.totalScore}/100)
+                </Badge>
+              )}
+            </div>
+            
+            {/* Strategy Scores */}
+            <div className="grid grid-cols-4 gap-1 mb-2">
+              <div className="p-1.5 rounded bg-background/50 border border-border text-center">
+                <div className="text-[8px] text-muted-foreground">SMC</div>
+                <div className="text-xs font-bold text-cyan-400">{ultimateAnalysis.smc?.score || 0}</div>
+              </div>
+              <div className="p-1.5 rounded bg-background/50 border border-border text-center">
+                <div className="text-[8px] text-muted-foreground">ICT</div>
+                <div className="text-xs font-bold text-purple-400">{ultimateAnalysis.ict?.score || 0}</div>
+              </div>
+              <div className="p-1.5 rounded bg-background/50 border border-border text-center">
+                <div className="text-[8px] text-muted-foreground">Wyckoff</div>
+                <div className="text-xs font-bold text-blue-400">{ultimateAnalysis.wyckoff?.score || 0}</div>
+              </div>
+              <div className="p-1.5 rounded bg-background/50 border border-border text-center">
+                <div className="text-[8px] text-muted-foreground">Elliott</div>
+                <div className="text-xs font-bold text-amber-400">{ultimateAnalysis.elliott?.score || 0}</div>
+              </div>
+            </div>
+
+            {/* Market Structure Analysis */}
+            <div className="grid grid-cols-2 gap-2 mb-2 text-[9px]">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Structure:</span>
+                <span className={`font-mono ${
+                  ultimateAnalysis.smc?.marketStructure?.includes('BULLISH') ? 'text-green-400' :
+                  ultimateAnalysis.smc?.marketStructure?.includes('BEARISH') ? 'text-red-400' : 'text-yellow-400'
+                }`}>{ultimateAnalysis.smc?.marketStructure || 'ANALYZING'}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Zone:</span>
+                <span className={`font-mono ${
+                  ultimateAnalysis.smc?.premiumDiscount === 'DISCOUNT' ? 'text-green-400' :
+                  ultimateAnalysis.smc?.premiumDiscount === 'PREMIUM' ? 'text-red-400' : 'text-yellow-400'
+                }`}>{ultimateAnalysis.smc?.premiumDiscount || 'N/A'}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Kill Zone:</span>
+                <span className={`font-mono ${
+                  ultimateAnalysis.ict?.killZone === 'LONDON' || ultimateAnalysis.ict?.killZone === 'NY' ? 'text-green-400' :
+                  ultimateAnalysis.ict?.killZone === 'ASIAN' ? 'text-blue-400' : 'text-muted-foreground'
+                }`}>{ultimateAnalysis.ict?.killZone || 'DEAD'}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Wyckoff:</span>
+                <span className={`font-mono ${
+                  ultimateAnalysis.wyckoff?.phase === 'ACCUMULATION' || ultimateAnalysis.wyckoff?.phase === 'MARKUP' ? 'text-green-400' :
+                  ultimateAnalysis.wyckoff?.phase === 'DISTRIBUTION' || ultimateAnalysis.wyckoff?.phase === 'MARKDOWN' ? 'text-red-400' : 'text-yellow-400'
+                }`}>{ultimateAnalysis.wyckoff?.phase || 'N/A'}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Wave:</span>
+                <span className="font-mono text-amber-400">
+                  {ultimateAnalysis.elliott?.currentWave || '?'} ({ultimateAnalysis.elliott?.waveDirection || 'N/A'})
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Composite Man:</span>
+                <span className={`font-mono ${
+                  ultimateAnalysis.wyckoff?.compositeMan === 'BUYING' ? 'text-green-400' :
+                  ultimateAnalysis.wyckoff?.compositeMan === 'SELLING' ? 'text-red-400' : 'text-yellow-400'
+                }`}>{ultimateAnalysis.wyckoff?.compositeMan || 'NEUTRAL'}</span>
+              </div>
+            </div>
+
+            {/* Flaw Detection */}
+            {ultimateAnalysis.flawDetection && ultimateAnalysis.flawDetection.flaws.length > 0 && (
+              <div className="p-1.5 rounded bg-red-500/10 border border-red-500/30 mb-2">
+                <div className="flex items-center gap-1 mb-1">
+                  <AlertTriangle className="h-3 w-3 text-red-400" />
+                  <span className="text-[9px] font-bold text-red-400">FLAWS DETECTED ({ultimateAnalysis.flawDetection.flaws.length})</span>
+                </div>
+                <div className="space-y-0.5">
+                  {ultimateAnalysis.flawDetection.flaws.slice(0, 3).map((flaw, i) => (
+                    <div key={i} className="text-[8px] text-red-300">
+                      • {flaw.description} ({flaw.severity})
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 7-Layer Validation Status */}
+            {ultimateAnalysis.validation && (
+              <div className="grid grid-cols-7 gap-0.5">
+                {[
+                  { name: 'REG', passed: ultimateAnalysis.validation.layer1_MarketRegime.passed },
+                  { name: 'SMC', passed: ultimateAnalysis.validation.layer2_SMC.passed },
+                  { name: 'ICT', passed: ultimateAnalysis.validation.layer3_ICT.passed },
+                  { name: 'CNF', passed: ultimateAnalysis.validation.layer4_Confluence.passed },
+                  { name: 'R:R', passed: ultimateAnalysis.validation.layer5_RiskReward.passed },
+                  { name: 'TIM', passed: ultimateAnalysis.validation.layer6_Timing.passed },
+                  { name: 'FLW', passed: ultimateAnalysis.validation.layer7_Flaw.passed },
+                ].map((layer, i) => (
+                  <div key={i} className={`p-1 rounded text-center text-[7px] ${
+                    layer.passed ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'
+                  }`}>
+                    {layer.name}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Ultimate Stats */}
+            <div className="grid grid-cols-4 gap-1 mt-2 text-[8px]">
+              <div className="text-center">
+                <div className="text-muted-foreground">Analyzed</div>
+                <div className="text-foreground font-mono">{ultimateStats.totalAnalyzed}</div>
+              </div>
+              <div className="text-center">
+                <div className="text-muted-foreground">Flaws Found</div>
+                <div className="text-red-400 font-mono">{ultimateStats.flawsDetected}</div>
+              </div>
+              <div className="text-center">
+                <div className="text-muted-foreground">Avoided</div>
+                <div className="text-yellow-400 font-mono">{ultimateStats.flawsAvoided}</div>
+              </div>
+              <div className="text-center">
+                <div className="text-muted-foreground">Perfect</div>
+                <div className="text-green-400 font-mono">{ultimateStats.perfectTrades}</div>
+              </div>
+            </div>
           </div>
         )}
 
