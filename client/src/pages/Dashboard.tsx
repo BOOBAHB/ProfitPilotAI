@@ -7,11 +7,13 @@ import { MetaTraderConnect } from "@/components/dashboard/MetaTraderConnect";
 import { PatternRecognition } from "@/components/dashboard/PatternRecognition";
 import { AccountPanel } from "@/components/dashboard/AccountPanel";
 import { PositionsPanel } from "@/components/dashboard/PositionsPanel";
+import { AutoTrader } from "@/components/dashboard/AutoTrader";
 import { Button } from "@/components/ui/button";
 import { 
   Zap, Wifi, WifiOff, TrendingUp, TrendingDown, 
   LineChart, Wallet, Bot, Activity, Sun, Moon,
-  ChevronDown, Shield, Target, Brain, Sparkles
+  ChevronDown, Shield, Target, Brain, Sparkles,
+  Monitor, Smartphone
 } from "lucide-react";
 import { mt5Api } from "@/lib/api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -33,6 +35,7 @@ const TRADING_SYMBOLS = [
 ];
 
 type MobileTab = 'chart' | 'account' | 'positions' | 'ai';
+type ViewMode = 'desktop' | 'ios';
 
 export default function Dashboard() {
   const [connectedAccount, setConnectedAccount] = useState<{
@@ -41,6 +44,7 @@ export default function Dashboard() {
   } | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState('EURUSD');
   const [mobileTab, setMobileTab] = useState<MobileTab>('chart');
+  const [viewMode, setViewMode] = useState<ViewMode>('desktop');
   const { theme, toggleTheme } = useTheme();
 
   const { data: accounts } = useQuery({
@@ -203,6 +207,30 @@ export default function Dashboard() {
           <div className="hidden md:block">
             <MetaTraderConnect />
           </div>
+
+          {/* View Mode Toggle */}
+          <div className="hidden md:flex items-center gap-1 p-1 rounded-xl bg-secondary/50 border border-border/50">
+            <Button
+              variant={viewMode === 'desktop' ? 'default' : 'ghost'}
+              size="sm"
+              className={`h-8 px-3 rounded-lg ${viewMode === 'desktop' ? 'bg-primary text-primary-foreground' : ''}`}
+              onClick={() => setViewMode('desktop')}
+              data-testid="view-desktop"
+            >
+              <Monitor className="h-4 w-4 mr-1" />
+              <span className="text-xs">Desktop</span>
+            </Button>
+            <Button
+              variant={viewMode === 'ios' ? 'default' : 'ghost'}
+              size="sm"
+              className={`h-8 px-3 rounded-lg ${viewMode === 'ios' ? 'bg-primary text-primary-foreground' : ''}`}
+              onClick={() => setViewMode('ios')}
+              data-testid="view-ios"
+            >
+              <Smartphone className="h-4 w-4 mr-1" />
+              <span className="text-xs">iOS</span>
+            </Button>
+          </div>
           
           <Button 
             variant="ghost" 
@@ -216,10 +244,10 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* Desktop Layout - Three Column Command Center */}
-      <main className="hidden md:flex flex-1 p-4 lg:p-6 gap-4 lg:gap-6 overflow-hidden">
-        {/* Left Column - Intelligence Hub */}
-        <div className="w-[300px] lg:w-[320px] flex flex-col gap-4 h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin pr-1">
+      {/* Desktop Layout - Optimized Command Center */}
+      <main className={`hidden md:flex flex-1 p-4 lg:p-6 gap-4 lg:gap-6 overflow-hidden ${viewMode === 'ios' ? 'flex-col' : ''}`}>
+        {/* Left Column - Intelligence Hub (hidden in iOS mode) */}
+        <div className={`${viewMode === 'ios' ? 'hidden' : 'w-[300px] lg:w-[320px]'} flex flex-col gap-4 h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin pr-1`}>
           {/* Quick Stats Cards */}
           <div className="grid grid-cols-2 gap-3">
             <div className="stat-card">
@@ -256,7 +284,7 @@ export default function Dashboard() {
         </div>
 
         {/* Center Column - Main Trading View */}
-        <div className="flex-1 flex flex-col gap-4 h-[calc(100vh-6rem)] min-w-0">
+        <div className={`flex-1 flex flex-col gap-4 ${viewMode === 'ios' ? 'h-auto' : 'h-[calc(100vh-6rem)]'} min-w-0`}>
           {/* Symbol Bar for Desktop */}
           <div className="hidden lg:flex items-center justify-between px-4 py-3 bg-card/50 rounded-xl border border-border/50">
             <div className="flex items-center gap-4">
@@ -327,7 +355,14 @@ export default function Dashboard() {
         </div>
 
         {/* Right Column - AI Trader & Positions */}
-        <div className="w-[340px] lg:w-[360px] flex flex-col gap-4 h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin pl-1">
+        <div className={`${viewMode === 'ios' ? 'w-full' : 'w-[380px] lg:w-[420px] xl:w-[480px]'} flex flex-col gap-4 h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin pl-1`}>
+          {/* AutoTrader - THE MAIN AI TRADING COMPONENT */}
+          <AutoTrader 
+            metaApiAccountId={connectedAccount?.metaApiAccountId || null}
+            mt5AccountId={connectedAccount?.mt5AccountId || null}
+            balance={accountInfo?.balance || 0}
+          />
+          
           <PositionsPanel 
             metaApiAccountId={connectedAccount?.metaApiAccountId || null}
             mt5AccountId={connectedAccount?.mt5AccountId || null}
@@ -396,6 +431,11 @@ export default function Dashboard() {
           
           {mobileTab === 'ai' && (
             <div className="space-y-4">
+              <AutoTrader 
+                metaApiAccountId={connectedAccount?.metaApiAccountId || null}
+                mt5AccountId={connectedAccount?.mt5AccountId || null}
+                balance={accountInfo?.balance || 0}
+              />
               <SignalScanner />
               <PatternRecognition />
             </div>

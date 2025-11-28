@@ -1822,10 +1822,11 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
             <Crown className="h-3 w-3 text-muted-foreground" />
             <span className="text-[10px] text-muted-foreground uppercase">Select Trading Mode</span>
           </div>
-          <div className="grid grid-cols-6 gap-1">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 min-w-0">
             {(Object.keys(TRADING_MODES) as TradingMode[]).map((mode) => {
               const modeConfig = TRADING_MODES[mode];
               const stats = modeStats[mode];
+              const isUltimate = mode === 'ultimate';
               return (
                 <button
                   key={mode}
@@ -1833,19 +1834,26 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
                   disabled={isEnabled}
                   className={`relative p-2 rounded-lg border transition-all duration-300 ${
                     activeMode === mode
-                      ? `${modeConfig.bgColor} border-2`
-                      : 'bg-muted border-border hover:border-muted-foreground'
+                      ? `${modeConfig.bgColor} border-2 ${isUltimate ? 'ring-2 ring-yellow-400/50 shadow-lg shadow-yellow-500/20' : ''}`
+                      : isUltimate 
+                        ? 'bg-gradient-to-br from-yellow-500/10 to-amber-500/10 border-yellow-500/30 hover:border-yellow-400'
+                        : 'bg-muted border-border hover:border-muted-foreground'
                   } ${isEnabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                   data-testid={`mode-${mode}`}
                 >
-                  <div className={`flex flex-col items-center gap-1 ${modeConfig.color}`}>
+                  <div className={`flex flex-col items-center gap-1 ${isUltimate ? 'text-yellow-400' : modeConfig.color}`}>
                     {modeConfig.icon}
-                    <span className="text-[8px] font-medium truncate w-full text-center">
+                    <span className={`text-[8px] font-medium truncate w-full text-center ${isUltimate ? 'font-bold' : ''}`}>
                       {modeConfig.name.split(' ')[0]}
                     </span>
                   </div>
                   {activeMode === mode && (
-                    <div className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-primary animate-pulse" />
+                    <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full ${isUltimate ? 'bg-yellow-400' : 'bg-primary'} animate-pulse`} />
+                  )}
+                  {isUltimate && activeMode !== mode && (
+                    <div className="absolute -top-1 -right-1 text-[6px] bg-yellow-500 text-black px-1 rounded font-bold">
+                      NEW
+                    </div>
                   )}
                 </button>
               );
