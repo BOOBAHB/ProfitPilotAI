@@ -19,7 +19,7 @@ let simulatedDataInterval: NodeJS.Timeout | null = null;
 let simulatedPatternInterval: NodeJS.Timeout | null = null;
 let marketDataStreamCleanup: (() => void) | null = null;
 let metaApiStreamService: MetaApiStreamService | null = null;
-let useWebSocketStreaming = false; // Disabled - MetaAPI uses Socket.IO v2 which has compatibility issues
+let useWebSocketStreaming = true; // ENABLED - Now using Socket.IO v2 client for MetaAPI compatibility
 
 export async function registerRoutes(
   httpServer: Server,
@@ -1227,11 +1227,11 @@ export async function registerRoutes(
         }
       };
 
-      // MAXIMUM SPEED STREAMING - 200ms intervals for near-instant updates
-      // With 8 priority symbols at 200ms intervals: 8 * 300 = 2400 requests/min
-      // MetaAPI allows ~12,000/min so this is well within limits
-      const priceInterval = setInterval(pollPrices, 200); // 200ms price updates (maximum speed)
-      const patternInterval = setInterval(analyzePatterns, 3000); // 3 second pattern analysis (ultra-fast)
+      // OPTIMIZED SPEED STREAMING - 1 second intervals to avoid rate limiting
+      // With 8 priority symbols at 1s intervals: 8 * 60 = 480 requests/min
+      // This stays well within MetaAPI limits while providing fast updates
+      const priceInterval = setInterval(pollPrices, 1000); // 1s price updates (fast but sustainable)
+      const patternInterval = setInterval(analyzePatterns, 5000); // 5 second pattern analysis
 
       // Initial fetch
       await pollPrices();

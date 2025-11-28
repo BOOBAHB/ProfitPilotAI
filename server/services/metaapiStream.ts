@@ -1,9 +1,9 @@
 // MetaAPI Real-Time WebSocket Streaming Service
-// Uses Socket.io for true tick-by-tick market data
+// Uses Socket.io v2 for true tick-by-tick market data - NO RATE LIMITS
 
-import { io, Socket } from 'socket.io-client';
+import io from 'socket.io-client';
 
-// MetaAPI uses Socket.IO v2, so we need v4 client with EIO=3 for compatibility
+// MetaAPI WebSocket endpoint - use london region for FP Markets
 const METAAPI_WS_URL = 'https://mt-client-api-v1.london.agiliumtrade.ai';
 
 export interface TickData {
@@ -12,31 +12,30 @@ export interface TickData {
   ask: number;
   time: string;
   brokerTime: string;
-  profitTickValue?: number;
-  lossTickValue?: number;
 }
 
-export interface StreamingCallbacks {
+export interface StreamCallbacks {
   onPrice: (tick: TickData) => void;
   onAccountUpdate: (data: any) => void;
   onPositionUpdate: (positions: any[]) => void;
   onError: (error: any) => void;
   onConnected: () => void;
   onDisconnected: () => void;
+  onSynchronized?: () => void;
 }
 
 export class MetaApiStreamService {
-  private socket: Socket | null = null;
+  private socket: SocketIOClient.Socket | null = null;
   private token: string;
   private accountId: string;
-  private callbacks: StreamingCallbacks;
-  private subscribedSymbols: Set<string> = new Set();
-  private reconnectAttempts = 0;
-  private maxReconnectAttempts = 10;
+  private callbacks: StreamCallbacks;
   private isConnected = false;
   private isSynchronized = false;
+  private reconnectAttempts = 0;
+  private maxReconnectAttempts = 10;
+  private subscribedSymbols: Set<string> = new Set();
 
-  constructor(token: string, accountId: string, callbacks: StreamingCallbacks) {
+  constructor(token: string, accountId: string, callbacks: StreamCallbacks) {
     this.token = token;
     this.accountId = accountId;
     this.callbacks = callbacks;
@@ -45,201 +44,271 @@ export class MetaApiStreamService {
   async connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       try {
-        console.log('[MetaAPI Stream] Connecting to WebSocket...');
+        console.log('[MetaAPI Stream] Connecting to WebSocket with Socket.IO v2...');
+        console.log('[MetaAPI Stream] Account ID:', this.accountId);
+        console.log('[MetaAPI Stream] URL:', METAAPI_WS_URL);
         
-        // Use EIO=3 for Socket.IO v2 compatibility with v4 client
+        // Socket.IO v2 connection - use query for auth token
         this.socket = io(METAAPI_WS_URL, {
           path: '/ws',
+          transports: ['websocket', 'polling'],
+          query: {
+            'auth-token': this.token
+          },
           reconnection: true,
           reconnectionAttempts: this.maxReconnectAttempts,
           reconnectionDelay: 1000,
           reconnectionDelayMax: 5000,
-          query: {
-            'auth-token': this.token,
-            'EIO': '3' // Engine.IO v3 for Socket.IO v2 compatibility
-          },
-          transports: ['websocket', 'polling'],
-          forceNew: true,
-          timeout: 20000
+          timeout: 20000,
+          forceNew: true
         });
 
         this.socket.on('connect', () => {
-          console.log('[MetaAPI Stream] Connected to WebSocket');
+          console.log('[MetaAPI Stream] ✓ Connected to WebSocket!');
+          console.log('[MetaAPI Stream] Socket ID:', this.socket?.id);
           this.isConnected = true;
           this.reconnectAttempts = 0;
           this.callbacks.onConnected();
           
-          // Start synchronization
-          this.synchronize();
+          // Start synchronization with the trading terminal
+          this.startSynchronization();
           resolve();
         });
 
-        this.socket.on('disconnect', (reason) => {
+        this.socket.on('connect_error', (error: any) => {
+          console.error('[MetaAPI Stream] Connection error:', error.message || error);
+          this.reconnectAttempts++;
+          
+          if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+            this.callbacks.onError(error);
+            reject(error);
+          }
+        });
+
+        this.socket.on('error', (error: any) => {
+          console.error('[MetaAPI Stream] Socket error:', error);
+          this.callbacks.onError(error);
+        });
+
+        this.socket.on('disconnect', (reason: string) => {
           console.log('[MetaAPI Stream] Disconnected:', reason);
           this.isConnected = false;
           this.isSynchronized = false;
           this.callbacks.onDisconnected();
         });
 
-        this.socket.on('synchronization', (data: any) => {
-          this.handleSynchronization(data);
+        this.socket.on('reconnect', (attemptNumber: number) => {
+          console.log('[MetaAPI Stream] Reconnected after', attemptNumber, 'attempts');
+          this.startSynchronization();
         });
 
-        this.socket.on('response', (response: any) => {
-          console.log('[MetaAPI Stream] Response:', response.type);
+        // Log ALL incoming events for debugging
+        this.socket.onAny((eventName: string, ...args: any[]) => {
+          console.log(`[MetaAPI Stream] Event: ${eventName}`, JSON.stringify(args).substring(0, 200));
         });
 
-        this.socket.on('processingError', (error: any) => {
-          console.error('[MetaAPI Stream] Processing error:', error);
-          this.callbacks.onError(error);
+        // Handle all MetaAPI responses
+        this.socket.on('response', (data: any) => {
+          console.log('[MetaAPI Stream] Response received:', data?.type || 'unknown');
+          this.handleResponse(data);
         });
 
-        this.socket.on('connect_error', (error) => {
-          console.error('[MetaAPI Stream] Connection error:', error.message);
-          this.reconnectAttempts++;
-          if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-            reject(new Error('Max reconnection attempts reached'));
+        // Handle synchronization events
+        this.socket.on('synchronization', (event: any) => {
+          console.log('[MetaAPI Stream] Sync event:', event?.type || 'unknown');
+          this.handleSynchronization(event);
+        });
+
+        // Handle price quotes - direct price events
+        this.socket.on('prices', (data: any) => {
+          if (data && data.prices) {
+            data.prices.forEach((price: any) => {
+              this.callbacks.onPrice({
+                symbol: price.symbol,
+                bid: price.bid,
+                ask: price.ask,
+                time: price.time || new Date().toISOString(),
+                brokerTime: price.brokerTime || ''
+              });
+            });
           }
         });
 
+        // Handle tick quotes
+        this.socket.on('tick', (tick: any) => {
+          if (tick) {
+            this.callbacks.onPrice({
+              symbol: tick.symbol,
+              bid: tick.bid,
+              ask: tick.ask,
+              time: tick.time || new Date().toISOString(),
+              brokerTime: tick.brokerTime || ''
+            });
+          }
+        });
+
+        // Timeout for initial connection
+        setTimeout(() => {
+          if (!this.isConnected) {
+            console.error('[MetaAPI Stream] Connection timeout');
+            reject(new Error('Connection timeout'));
+          }
+        }, 30000);
+
       } catch (error) {
+        console.error('[MetaAPI Stream] Failed to initialize:', error);
         reject(error);
       }
     });
   }
 
-  private synchronize(): void {
+  private startSynchronization() {
     if (!this.socket || !this.isConnected) return;
 
-    const syncRequest = {
-      accountId: this.accountId,
-      type: 'synchronize',
-      requestId: this.generateRequestId(),
-      application: 'QuantumTrader',
-      instanceIndex: 0
-    };
-
     console.log('[MetaAPI Stream] Starting synchronization...');
-    this.socket.emit('request', syncRequest);
+    
+    // Request synchronization with the trading terminal
+    this.socket.emit('request', {
+      type: 'synchronize',
+      accountId: this.accountId,
+      requestId: `sync-${Date.now()}`,
+      startingHistoryOrderTime: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+      startingDealTime: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+    });
   }
 
-  private handleSynchronization(data: any): void {
+  private handleResponse(data: any) {
     if (!data) return;
 
     switch (data.type) {
       case 'authenticated':
-        console.log('[MetaAPI Stream] Authenticated successfully');
+        console.log('[MetaAPI Stream] ✓ Authenticated successfully');
         break;
 
       case 'accountInformation':
         console.log('[MetaAPI Stream] Account info received');
-        this.callbacks.onAccountUpdate(data.accountInformation);
+        this.callbacks.onAccountUpdate({
+          balance: data.accountInformation?.balance,
+          equity: data.accountInformation?.equity,
+          margin: data.accountInformation?.margin,
+          freeMargin: data.accountInformation?.freeMargin,
+          leverage: data.accountInformation?.leverage,
+          currency: data.accountInformation?.currency
+        });
         break;
 
       case 'positions':
-        console.log('[MetaAPI Stream] Positions update:', data.positions?.length || 0);
+        console.log('[MetaAPI Stream] Positions received:', data.positions?.length || 0);
         this.callbacks.onPositionUpdate(data.positions || []);
         break;
 
+      case 'orders':
+        console.log('[MetaAPI Stream] Orders received:', data.orders?.length || 0);
+        break;
+
       case 'prices':
-        // Real-time tick data!
-        if (data.prices && Array.isArray(data.prices)) {
-          for (const price of data.prices) {
+        if (data.prices) {
+          data.prices.forEach((price: any) => {
             this.callbacks.onPrice({
               symbol: price.symbol,
               bid: price.bid,
               ask: price.ask,
-              time: price.time,
-              brokerTime: price.brokerTime,
-              profitTickValue: price.profitTickValue,
-              lossTickValue: price.lossTickValue
+              time: price.time || new Date().toISOString(),
+              brokerTime: price.brokerTime || ''
             });
-          }
+          });
         }
+        break;
+
+      case 'error':
+        console.error('[MetaAPI Stream] Error:', data.error);
+        this.callbacks.onError(data.error);
+        break;
+
+      default:
+        // Log unknown response types for debugging
+        if (data.type) {
+          console.log('[MetaAPI Stream] Response type:', data.type);
+        }
+    }
+  }
+
+  private handleSynchronization(event: any) {
+    if (!event) return;
+
+    console.log('[MetaAPI Stream] Sync event:', event.type);
+
+    switch (event.type) {
+      case 'authenticated':
+        console.log('[MetaAPI Stream] ✓ Authentication confirmed');
+        break;
+
+      case 'accountInformation':
+        this.callbacks.onAccountUpdate(event.accountInformation);
+        break;
+
+      case 'positions':
+        this.callbacks.onPositionUpdate(event.positions || []);
         break;
 
       case 'dealSynchronizationFinished':
       case 'orderSynchronizationFinished':
-        console.log('[MetaAPI Stream] Synchronization complete');
+        console.log('[MetaAPI Stream] ✓ Synchronization complete!');
         this.isSynchronized = true;
-        // Subscribe to all symbols after sync
+        
+        // Subscribe to price updates for all symbols after sync
         this.subscribeToAllSymbols();
-        break;
-
-      case 'specifications':
-        console.log('[MetaAPI Stream] Received symbol specifications');
+        
+        if (this.callbacks.onSynchronized) {
+          this.callbacks.onSynchronized();
+        }
         break;
 
       default:
-        // Handle price updates that come in different format
-        if (data.prices) {
-          for (const price of data.prices) {
-            this.callbacks.onPrice({
-              symbol: price.symbol,
-              bid: price.bid,
-              ask: price.ask,
-              time: price.time,
-              brokerTime: price.brokerTime
-            });
-          }
-        }
+        break;
     }
   }
 
-  async subscribeToSymbol(symbol: string): Promise<void> {
-    if (!this.socket || !this.isConnected) {
-      throw new Error('Not connected to WebSocket');
-    }
+  private subscribeToAllSymbols() {
+    const symbols = [
+      'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD',
+      'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'
+    ];
 
-    if (this.subscribedSymbols.has(symbol)) {
-      return; // Already subscribed
-    }
+    symbols.forEach(symbol => this.subscribeToSymbol(symbol));
+  }
 
-    const subscribeRequest = {
-      accountId: this.accountId,
+  subscribeToSymbol(symbol: string) {
+    if (!this.socket || !this.isConnected) return;
+    if (this.subscribedSymbols.has(symbol)) return;
+
+    console.log('[MetaAPI Stream] Subscribing to:', symbol);
+    
+    this.socket.emit('request', {
       type: 'subscribeToMarketData',
-      requestId: this.generateRequestId(),
+      accountId: this.accountId,
       symbol: symbol,
-      subscriptions: [
-        { type: 'quotes' }, // Bid/Ask updates
-        { type: 'ticks' }   // Individual tick data
-      ]
-    };
+      requestId: `sub-${symbol}-${Date.now()}`
+    });
 
-    console.log(`[MetaAPI Stream] Subscribing to ${symbol}...`);
-    this.socket.emit('request', subscribeRequest);
     this.subscribedSymbols.add(symbol);
   }
 
-  private async subscribeToAllSymbols(): Promise<void> {
-    const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'];
-    
-    for (const symbol of symbols) {
-      try {
-        await this.subscribeToSymbol(symbol);
-        // Small delay to avoid rate limiting
-        await new Promise(resolve => setTimeout(resolve, 100));
-      } catch (error) {
-        console.error(`[MetaAPI Stream] Failed to subscribe to ${symbol}:`, error);
-      }
-    }
-  }
-
-  async unsubscribeFromSymbol(symbol: string): Promise<void> {
+  unsubscribeFromSymbol(symbol: string) {
     if (!this.socket || !this.isConnected) return;
+    if (!this.subscribedSymbols.has(symbol)) return;
 
-    const unsubscribeRequest = {
-      accountId: this.accountId,
+    this.socket.emit('request', {
       type: 'unsubscribeFromMarketData',
-      requestId: this.generateRequestId(),
-      symbol: symbol
-    };
+      accountId: this.accountId,
+      symbol: symbol,
+      requestId: `unsub-${symbol}-${Date.now()}`
+    });
 
-    this.socket.emit('request', unsubscribeRequest);
     this.subscribedSymbols.delete(symbol);
   }
 
-  disconnect(): void {
+  disconnect() {
     if (this.socket) {
       console.log('[MetaAPI Stream] Disconnecting...');
       this.socket.disconnect();
@@ -250,15 +319,15 @@ export class MetaApiStreamService {
     }
   }
 
-  private generateRequestId(): string {
-    return `${Date.now()}-${Math.random().toString(36).substring(7)}`;
+  isActive(): boolean {
+    return this.isConnected && this.isSynchronized;
   }
 
-  get connected(): boolean {
-    return this.isConnected;
-  }
-
-  get synchronized(): boolean {
-    return this.isSynchronized;
+  getConnectionStatus(): { connected: boolean; synchronized: boolean; subscribedSymbols: string[] } {
+    return {
+      connected: this.isConnected,
+      synchronized: this.isSynchronized,
+      subscribedSymbols: Array.from(this.subscribedSymbols)
+    };
   }
 }

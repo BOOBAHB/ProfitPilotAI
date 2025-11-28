@@ -387,30 +387,30 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 200, // 200ms - MAXIMUM SPEED
-    staleTime: 100,
+    refetchInterval: 3000, // 3s - AI trader needs fast updates
+    staleTime: 2000,
   });
 
   const { data: positions } = useQuery({
     queryKey: ['positions', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : [],
     enabled: !!metaApiAccountId,
-    refetchInterval: 200, // 200ms - MAXIMUM SPEED
-    staleTime: 100,
+    refetchInterval: 2000, // 2s - need to track positions for exits
+    staleTime: 1500,
   });
 
   const { data: dailyLossData } = useQuery({
     queryKey: ['daily-loss', mt5AccountId],
     queryFn: () => mt5AccountId ? riskApi.getDailyLoss(mt5AccountId) : null,
     enabled: !!mt5AccountId,
-    refetchInterval: 200, // 200ms - MAXIMUM SPEED
+    refetchInterval: 5000, // 5s - risk tracking
   });
 
   const { data: dailyPnLData } = useQuery({
     queryKey: ['daily-profit', mt5AccountId],
     queryFn: () => mt5AccountId ? riskApi.getDailyProfit(mt5AccountId) : null,
     enabled: !!mt5AccountId,
-    refetchInterval: 200, // 200ms - MAXIMUM SPEED
+    refetchInterval: 5000, // 5s - P&L tracking
   });
 
   const executeTradeMutation = useMutation({

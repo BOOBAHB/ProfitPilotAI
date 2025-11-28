@@ -58,15 +58,15 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
   const symbol = selectedSymbol || SYMBOLS[symbolIndex].value;
   const currentPrice = getPrice(symbol);
 
-  // Fetch real candle data at MAXIMUM SPEED - 200ms intervals
+  // Fetch real candle data at optimized speed - 3s intervals to avoid rate limiting
   const { data: candleData } = useQuery({
     queryKey: ['candles', metaApiAccountId, symbol, timeframe],
     queryFn: () => metaApiAccountId 
       ? mt5Api.getCandles(metaApiAccountId, symbol, timeframe, 100) 
       : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 200, // 200ms - MAXIMUM SPEED like MetaTrader
-    staleTime: 100,
+    refetchInterval: 3000, // 3s - fast but sustainable
+    staleTime: 2000,
   });
 
   // Calculate technical indicators
