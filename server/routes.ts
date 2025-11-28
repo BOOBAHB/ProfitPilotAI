@@ -50,6 +50,23 @@ export async function registerRoutes(
     });
   }
 
+  // Serve deployment package for VPS download
+  app.get("/api/download/quantum-trader.tar.gz", (req, res) => {
+    const path = require("path");
+    const fs = require("fs");
+    const possiblePaths = [
+      path.join(process.cwd(), "quantum-trader.tar.gz"),
+      "/home/runner/workspace/quantum-trader.tar.gz",
+      path.join(__dirname, "..", "quantum-trader.tar.gz")
+    ];
+    for (const filePath of possiblePaths) {
+      if (fs.existsSync(filePath)) {
+        return res.download(filePath);
+      }
+    }
+    res.status(404).json({ error: "Deployment package not found", checked: possiblePaths });
+  });
+
   // Check MetaAPI status
   app.get("/api/mt5/status", async (req, res) => {
     res.json({ 
