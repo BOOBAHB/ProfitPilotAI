@@ -95,37 +95,57 @@ export class MetaApiService {
     this.token = token;
   }
 
-  private async request(url: string, options: RequestInit = {}) {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        'auth-token': this.token,
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
-    });
-
-    // Read body as text first (can only read once)
-    const text = await response.text();
-
-    if (!response.ok) {
-      let errorMessage = `${response.status}`;
+  private async request(url: string, options: RequestInit = {}, retries = 3) {
+    let lastError: Error | null = null;
+    
+    for (let attempt = 1; attempt <= retries; attempt++) {
       try {
-        if (text) {
-          const errorBody = JSON.parse(text);
-          errorMessage = errorBody.message || errorBody.error || JSON.stringify(errorBody);
-        } else {
-          errorMessage = response.statusText;
-        }
-      } catch {
-        errorMessage = text || response.statusText;
-      }
-      throw new Error(`MetaAPI Error: ${errorMessage}`);
-    }
+        const response = await fetch(url, {
+          ...options,
+          headers: {
+            'auth-token': this.token,
+            'Content-Type': 'application/json',
+            ...options.headers,
+          },
+        });
 
-    // Some endpoints return empty response
-    if (!text) return {};
-    return JSON.parse(text);
+        // Read body as text first (can only read once)
+        const text = await response.text();
+
+        if (!response.ok) {
+          let errorMessage = `${response.status}`;
+          try {
+            if (text) {
+              const errorBody = JSON.parse(text);
+              errorMessage = errorBody.message || errorBody.error || JSON.stringify(errorBody);
+            } else {
+              errorMessage = response.statusText;
+            }
+          } catch {
+            errorMessage = text || response.statusText;
+          }
+          throw new Error(`MetaAPI Error: ${errorMessage}`);
+        }
+
+        // Some endpoints return empty response
+        if (!text) return {};
+        return JSON.parse(text);
+      } catch (error: any) {
+        lastError = error;
+        const isDnsError = error.cause?.code === 'ENOTFOUND' || 
+                          error.message?.includes('fetch failed') ||
+                          error.message?.includes('ENOTFOUND');
+        
+        if (isDnsError && attempt < retries) {
+          console.log(`[MetaAPI] DNS/network error on attempt ${attempt}/${retries}, retrying in ${attempt * 1000}ms...`);
+          await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+          continue;
+        }
+        throw error;
+      }
+    }
+    
+    throw lastError;
   }
 
   // ==================== PROVISIONING API ====================
