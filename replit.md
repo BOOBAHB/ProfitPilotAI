@@ -1,6 +1,6 @@
 # Overview
 
-This is a Quantum AI Trader application - an automated trading platform that integrates with MetaTrader 5 for executing forex and cryptocurrency trades. The application features real-time market data streaming, AI-powered pattern recognition for detecting candlestick patterns, automated trade signal generation, and live trade execution capabilities. Built as a full-stack TypeScript application with React frontend and Express backend, it provides a futuristic dashboard interface for monitoring trading performance, analyzing patterns, and managing MT5 account connections.
+This is a Quantum AI Trader application - an automated trading platform that integrates with MetaTrader 5 for executing forex and cryptocurrency trades. The application features real-time market data streaming, AI-powered pattern recognition for detecting candlestick patterns, automated trade signal generation, and live trade execution capabilities. Built as a full-stack TypeScript application with React frontend and Express backend, it provides a futuristic dashboard interface for monitoring trading performance, analyzing patterns, and managing MT5 account connections. Now includes simulated profit withdrawal functionality via e-transfer request system for prototype compliance.
 
 # User Preferences
 
@@ -47,6 +47,7 @@ Preferred communication style: Simple, everyday language.
 - `trades` - Trade history and open positions
 - `detectedPatterns` - Pattern recognition results
 - `tradeSignals` - Generated buy/sell signals
+- `withdrawalRequests` - Simulated e-transfer withdrawal request tracking
 
 **Schema Validation**: Drizzle-Zod automatically generates Zod schemas from database schema for runtime validation of inserts and updates.
 
