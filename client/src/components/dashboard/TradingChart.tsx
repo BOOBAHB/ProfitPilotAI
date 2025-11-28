@@ -271,8 +271,8 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
       </div>
       
       {/* Row 3: Chart Canvas */}
-      <div className="flex-1 min-h-0">
-        <ResponsiveContainer width="100%" height="100%">
+      <div className="flex-1 min-h-[200px]">
+        <ResponsiveContainer width="100%" height="100%" minHeight={200}>
           <ComposedChart data={chartData} margin={{ top: 8, right: 40, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
@@ -385,8 +385,8 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
 
         {/* Indicator Panel */}
         {activeIndicator && (
-          <div className="h-24 border-t border-white/5 shrink-0">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="h-24 min-h-[96px] border-t border-white/5 shrink-0">
+            <ResponsiveContainer width="100%" height="100%" minHeight={96}>
               {activeIndicator === 'rsi' ? (
                 <AreaChart data={chartData} margin={{ top: 5, right: 50, left: 0, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />

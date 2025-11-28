@@ -8,12 +8,14 @@ import { PatternRecognition } from "@/components/dashboard/PatternRecognition";
 import { AccountPanel } from "@/components/dashboard/AccountPanel";
 import { PositionsPanel } from "@/components/dashboard/PositionsPanel";
 import { AutoTrader } from "@/components/dashboard/AutoTrader";
+import { FloatingPositions } from "@/components/dashboard/FloatingPositions";
+import { FloatingTrade } from "@/components/dashboard/FloatingTrade";
 import { Button } from "@/components/ui/button";
 import { 
   Zap, Wifi, WifiOff, TrendingUp, TrendingDown, 
   LineChart, Wallet, Bot, Activity, Sun, Moon,
   ChevronDown, Shield, Target, Brain, Sparkles,
-  Monitor, Smartphone
+  Monitor, Smartphone, Layers, LayoutGrid
 } from "lucide-react";
 import { mt5Api } from "@/lib/api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -45,6 +47,8 @@ export default function Dashboard() {
   const [selectedSymbol, setSelectedSymbol] = useState('EURUSD');
   const [mobileTab, setMobileTab] = useState<MobileTab>('chart');
   const [viewMode, setViewMode] = useState<ViewMode>('desktop');
+  const [showFloatingPositions, setShowFloatingPositions] = useState(false);
+  const [showFloatingTrade, setShowFloatingTrade] = useState(false);
   const { theme, toggleTheme } = useTheme();
 
   const { data: accounts } = useQuery({
@@ -208,27 +212,49 @@ export default function Dashboard() {
             <MetaTraderConnect />
           </div>
 
-          {/* View Mode Toggle */}
+          {/* Floating Panel Toggles */}
           <div className="hidden md:flex items-center gap-1 p-1 rounded-xl bg-secondary/50 border border-border/50">
+            <Button
+              variant={showFloatingPositions ? 'default' : 'ghost'}
+              size="sm"
+              className={`h-8 px-3 rounded-lg ${showFloatingPositions ? 'bg-primary text-primary-foreground' : ''}`}
+              onClick={() => setShowFloatingPositions(!showFloatingPositions)}
+              data-testid="toggle-positions"
+            >
+              <Layers className="h-4 w-4 mr-1" />
+              <span className="text-xs">Positions</span>
+            </Button>
+            <Button
+              variant={showFloatingTrade ? 'default' : 'ghost'}
+              size="sm"
+              className={`h-8 px-3 rounded-lg ${showFloatingTrade ? 'bg-chart-4 text-white' : ''}`}
+              onClick={() => setShowFloatingTrade(!showFloatingTrade)}
+              data-testid="toggle-trade"
+            >
+              <Target className="h-4 w-4 mr-1" />
+              <span className="text-xs">Trade</span>
+            </Button>
+          </div>
+
+          {/* View Mode Toggle */}
+          <div className="hidden lg:flex items-center gap-1 p-1 rounded-xl bg-secondary/50 border border-border/50">
             <Button
               variant={viewMode === 'desktop' ? 'default' : 'ghost'}
               size="sm"
-              className={`h-8 px-3 rounded-lg ${viewMode === 'desktop' ? 'bg-primary text-primary-foreground' : ''}`}
+              className={`h-8 px-2 rounded-lg ${viewMode === 'desktop' ? 'bg-primary text-primary-foreground' : ''}`}
               onClick={() => setViewMode('desktop')}
               data-testid="view-desktop"
             >
-              <Monitor className="h-4 w-4 mr-1" />
-              <span className="text-xs">Desktop</span>
+              <Monitor className="h-4 w-4" />
             </Button>
             <Button
               variant={viewMode === 'ios' ? 'default' : 'ghost'}
               size="sm"
-              className={`h-8 px-3 rounded-lg ${viewMode === 'ios' ? 'bg-primary text-primary-foreground' : ''}`}
+              className={`h-8 px-2 rounded-lg ${viewMode === 'ios' ? 'bg-primary text-primary-foreground' : ''}`}
               onClick={() => setViewMode('ios')}
               data-testid="view-ios"
             >
-              <Smartphone className="h-4 w-4 mr-1" />
-              <span className="text-xs">iOS</span>
+              <Smartphone className="h-4 w-4" />
             </Button>
           </div>
           
@@ -499,6 +525,24 @@ export default function Dashboard() {
           </div>
         </nav>
       </main>
+
+      {/* Floating Panels */}
+      <FloatingPositions
+        metaApiAccountId={connectedAccount?.metaApiAccountId || null}
+        mt5AccountId={connectedAccount?.mt5AccountId || null}
+        isOpen={showFloatingPositions}
+        onClose={() => setShowFloatingPositions(false)}
+        defaultPosition={{ x: window.innerWidth - 450, y: 90 }}
+      />
+      
+      <FloatingTrade
+        metaApiAccountId={connectedAccount?.metaApiAccountId || null}
+        mt5AccountId={connectedAccount?.mt5AccountId || null}
+        selectedSymbol={selectedSymbol}
+        isOpen={showFloatingTrade}
+        onClose={() => setShowFloatingTrade(false)}
+        defaultPosition={{ x: 80, y: 200 }}
+      />
     </div>
   );
 }
