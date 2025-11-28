@@ -16,6 +16,7 @@ let realDataStreamActive = false;
 let lastSuccessfulPriceFetch: Date | null = null;
 let simulatedDataInterval: NodeJS.Timeout | null = null;
 let simulatedPatternInterval: NodeJS.Timeout | null = null;
+let marketDataStreamCleanup: (() => void) | null = null;
 
 export async function registerRoutes(
   httpServer: Server,
@@ -120,7 +121,7 @@ export async function registerRoutes(
 
       // Start streaming market data and stop simulated stream
       stopSimulatedDataStream();
-      startMarketDataStream(metaApiAccountId, mt5Account.id);
+      marketDataStreamCleanup = await startMarketDataStream(metaApiAccountId, mt5Account.id) || null;
 
       res.json({ 
         success: true, 
@@ -158,6 +159,14 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Account not found" });
       }
 
+      // Stop the market data stream FIRST (clears pattern analysis interval)
+      if (marketDataStreamCleanup) {
+        console.log("Stopping market data stream and pattern analysis...");
+        marketDataStreamCleanup();
+        marketDataStreamCleanup = null;
+      }
+      realDataStreamActive = false;
+
       // Try to undeploy from MetaAPI if we have a connection
       if (hasMetaApiToken() && account.metaApiAccountId) {
         try {
@@ -171,12 +180,13 @@ export async function registerRoutes(
       // Stop any active simulated data streams
       stopSimulatedDataStream();
 
-      // Delete from database
+      // Delete from database (cascade deletes related records)
       await storage.deleteMt5Account(accountId);
       
       // Clear the cache for this account
       metaApiCache.clearCache();
 
+      console.log("Account disconnected and all related data cleaned up");
       res.json({ success: true, message: "Account disconnected successfully" });
     } catch (error: any) {
       console.error("MT5 disconnect error:", error);
@@ -1201,7 +1211,7 @@ export async function registerRoutes(
       
       if (connectedAccount && connectedAccount.metaApiAccountId) {
         console.log(`Found existing connected account: ${connectedAccount.metaApiAccountId}`);
-        await startMarketDataStream(connectedAccount.metaApiAccountId, connectedAccount.id);
+        marketDataStreamCleanup = await startMarketDataStream(connectedAccount.metaApiAccountId, connectedAccount.id) || null;
       } else {
         // No connected account, start simulated stream
         startSimulatedDataStream();
