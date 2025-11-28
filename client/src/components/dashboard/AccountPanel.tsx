@@ -30,9 +30,9 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 200, // Refresh every 200ms for ultra-fast real-time updates
+    refetchInterval: 3000, // Refresh every 3s (reduced for API rate limiting)
     refetchIntervalInBackground: true,
-    staleTime: 0,
+    staleTime: 2000,
   });
 
   const handleManualRefresh = useCallback(async () => {

@@ -53,6 +53,7 @@ interface ModeConfig {
   trailingStopPercent: number;
   requireTrendConfirm: boolean;
   symbols: string[];
+  aggression: 'aggressive' | 'balanced' | 'conservative';
   risk: RiskConfig;
 }
 
@@ -62,17 +63,18 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Zap className="w-4 h-4" />,
     color: "text-cyan-400",
     bgColor: "bg-cyan-500/20 border-cyan-500/50",
-    description: "Professional scalping - quick 4-pip targets",
+    description: "Dynamic TP (0.5-15 pips) based on volatility - aggressive",
     minConfidence: 98,
     maxSpreadMultiplier: 1.2,
     tradeIntervalMs: 30000,
     takeProfitPips: 4,
     maxPositionsPerSymbol: 1,
-    profitLockThreshold: 0.30,
+    profitLockThreshold: 0.25,
     maxLossThreshold: -1.50,
     trailingStopPercent: 0.60,
     requireTrendConfirm: false,
     symbols: ['EURUSD', 'GBPUSD'],
+    aggression: 'aggressive' as const,
     risk: {
       riskPercentPerTrade: 1.0,
       rewardRatio: 1.5,
@@ -87,17 +89,18 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <TrendingUp className="w-4 h-4" />,
     color: "text-green-400",
     bgColor: "bg-green-500/20 border-green-500/50",
-    description: "Pro trend following - 8-pip targets",
+    description: "Dynamic TP (0.5-15 pips) based on volatility - balanced",
     minConfidence: 97,
     maxSpreadMultiplier: 1.5,
     tradeIntervalMs: 60000,
     takeProfitPips: 8,
     maxPositionsPerSymbol: 1,
-    profitLockThreshold: 0.50,
+    profitLockThreshold: 0.40,
     maxLossThreshold: -2.00,
     trailingStopPercent: 0.50,
     requireTrendConfirm: true,
     symbols: ['EURUSD', 'GBPUSD', 'USDJPY'],
+    aggression: 'balanced' as const,
     risk: {
       riskPercentPerTrade: 1.5,
       rewardRatio: 2.0,
@@ -112,17 +115,18 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Crosshair className="w-4 h-4" />,
     color: "text-purple-400",
     bgColor: "bg-purple-500/20 border-purple-500/50",
-    description: "Pro pattern trading - 5-pip quick exits",
+    description: "Dynamic TP (0.5-15 pips) based on volatility - aggressive",
     minConfidence: 98,
     maxSpreadMultiplier: 1.2,
     tradeIntervalMs: 45000,
     takeProfitPips: 5,
     maxPositionsPerSymbol: 1,
-    profitLockThreshold: 0.35,
+    profitLockThreshold: 0.25,
     maxLossThreshold: -1.50,
     trailingStopPercent: 0.55,
     requireTrendConfirm: false,
     symbols: ['EURUSD', 'GBPUSD'],
+    aggression: 'aggressive' as const,
     risk: {
       riskPercentPerTrade: 1.0,
       rewardRatio: 1.5,
@@ -137,17 +141,18 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Flame className="w-4 h-4" />,
     color: "text-orange-400",
     bgColor: "bg-orange-500/20 border-orange-500/50",
-    description: "Pro breakout trading - 6-pip targets",
+    description: "Dynamic TP (0.5-15 pips) based on volatility - balanced",
     minConfidence: 97,
     maxSpreadMultiplier: 1.5,
     tradeIntervalMs: 45000,
     takeProfitPips: 6,
     maxPositionsPerSymbol: 1,
-    profitLockThreshold: 0.40,
+    profitLockThreshold: 0.35,
     maxLossThreshold: -1.50,
     trailingStopPercent: 0.50,
     requireTrendConfirm: false,
     symbols: ['EURUSD', 'GBPUSD', 'USDJPY'],
+    aggression: 'balanced' as const,
     risk: {
       riskPercentPerTrade: 1.2,
       rewardRatio: 1.5,
@@ -162,7 +167,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Shield className="w-4 h-4" />,
     color: "text-blue-400",
     bgColor: "bg-blue-500/20 border-blue-500/50",
-    description: "Ultra-safe capital protection - 5-pip targets",
+    description: "Dynamic TP (0.5-15 pips) based on volatility - conservative",
     minConfidence: 99,
     maxSpreadMultiplier: 1.0,
     tradeIntervalMs: 120000,
@@ -173,6 +178,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     trailingStopPercent: 0.70,
     requireTrendConfirm: false,
     symbols: ['EURUSD'],
+    aggression: 'conservative' as const,
     risk: {
       riskPercentPerTrade: 0.5,
       rewardRatio: 1.5,
@@ -182,6 +188,47 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
       minRiskRewardRatio: 1.0,
     },
   },
+};
+
+const VOLATILITY_TP_TIERS = [
+  { name: 'ULTRA_HIGH', atrPipsMin: 15, tpPips: [0.5, 1.0] },
+  { name: 'VERY_HIGH', atrPipsMin: 10, tpPips: [1.0, 1.5, 2.0] },
+  { name: 'HIGH', atrPipsMin: 7, tpPips: [2.0, 2.5, 3.0, 3.5] },
+  { name: 'MODERATE', atrPipsMin: 4, tpPips: [4.0, 4.5, 5.0, 5.5, 6.0] },
+  { name: 'LOW', atrPipsMin: 2, tpPips: [6.0, 7.0, 8.0, 9.0] },
+  { name: 'ULTRA_LOW', atrPipsMin: 0, tpPips: [9.0, 10.0, 12.0, 15.0] },
+];
+
+const selectDynamicTpPips = (
+  atrPips: number, 
+  volatility: 'HIGH' | 'MEDIUM' | 'LOW',
+  modeAggression: 'aggressive' | 'balanced' | 'conservative'
+): { tpPips: number; tier: string } => {
+  const tier = VOLATILITY_TP_TIERS.find(t => atrPips >= t.atrPipsMin) || VOLATILITY_TP_TIERS[VOLATILITY_TP_TIERS.length - 1];
+  
+  let tpIndex: number;
+  switch (modeAggression) {
+    case 'aggressive':
+      tpIndex = 0;
+      break;
+    case 'balanced':
+      tpIndex = Math.floor(tier.tpPips.length / 2);
+      break;
+    case 'conservative':
+      tpIndex = tier.tpPips.length - 1;
+      break;
+  }
+  
+  if (volatility === 'HIGH') {
+    tpIndex = Math.max(0, tpIndex - 1);
+  } else if (volatility === 'LOW') {
+    tpIndex = Math.min(tier.tpPips.length - 1, tpIndex + 1);
+  }
+  
+  return {
+    tpPips: tier.tpPips[tpIndex],
+    tier: tier.name,
+  };
 };
 
 const SYMBOL_SPECS: Record<string, { pipSize: number; precision: number; minSpread: number; tickValue: number; contractSize: number }> = {
@@ -235,16 +282,16 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 200,
-    staleTime: 0,
+    refetchInterval: 3000,
+    staleTime: 2000,
   });
 
   const { data: positions } = useQuery({
     queryKey: ['positions', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : [],
     enabled: !!metaApiAccountId,
-    refetchInterval: 200,
-    staleTime: 0,
+    refetchInterval: 2000,
+    staleTime: 1500,
   });
 
   const { data: dailyLossData } = useQuery({
@@ -424,12 +471,17 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     
     let slDistance: number;
     let tpDistance: number;
+    let dynamicTpInfo: { tpPips: number; tier: string } | null = null;
     
     if (config.risk.useATRStops && riskData) {
-      slDistance = riskData.stopLossDistance;
-      tpDistance = riskData.takeProfitDistance;
+      const atrPips = riskData.atr / spec.pipSize;
       
-      console.log(`[Risk Mgmt] ${symbol} ATR-based: SL=${(slDistance / spec.pipSize).toFixed(1)}pips, TP=${(tpDistance / spec.pipSize).toFixed(1)}pips, Volatility=${riskData.volatility}`);
+      dynamicTpInfo = selectDynamicTpPips(atrPips, riskData.volatility, config.aggression);
+      
+      tpDistance = dynamicTpInfo.tpPips * spec.pipSize;
+      slDistance = tpDistance / config.risk.rewardRatio;
+      
+      console.log(`[Dynamic TP] ${symbol} | Volatility: ${riskData.volatility} | ATR: ${atrPips.toFixed(1)} pips | Tier: ${dynamicTpInfo.tier} | TP: ${dynamicTpInfo.tpPips} pips | Mode: ${config.aggression}`);
     } else {
       tpDistance = config.takeProfitPips * spec.pipSize;
       slDistance = tpDistance / config.risk.rewardRatio;
@@ -438,7 +490,10 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     const minSlDistance = 2 * spec.pipSize;
     const maxSlDistance = 50 * spec.pipSize;
     slDistance = Math.max(minSlDistance, Math.min(maxSlDistance, slDistance));
-    tpDistance = slDistance * config.risk.rewardRatio;
+    
+    const minTpDistance = 0.5 * spec.pipSize;
+    const maxTpDistance = 15 * spec.pipSize;
+    tpDistance = Math.max(minTpDistance, Math.min(maxTpDistance, tpDistance));
 
     if (type === 'BUY') {
       return {
@@ -446,6 +501,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         stopLoss: parseFloat((price - slDistance).toFixed(spec.precision)),
         slPips: slDistance / spec.pipSize,
         tpPips: tpDistance / spec.pipSize,
+        tier: dynamicTpInfo?.tier || 'STATIC',
       };
     } else {
       return {
@@ -453,6 +509,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         stopLoss: parseFloat((price + slDistance).toFixed(spec.precision)),
         slPips: slDistance / spec.pipSize,
         tpPips: tpDistance / spec.pipSize,
+        tier: dynamicTpInfo?.tier || 'STATIC',
       };
     }
   }, [getSymbolSpec, config]);

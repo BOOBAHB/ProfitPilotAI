@@ -32,9 +32,9 @@ export default function Dashboard() {
       ? mt5Api.getLiveAccountInfo(connectedAccount.metaApiAccountId) 
       : null,
     enabled: !!connectedAccount?.metaApiAccountId,
-    refetchInterval: 250,
+    refetchInterval: 3000, // Reduced from 250ms for API rate limiting
     refetchIntervalInBackground: true,
-    staleTime: 0,
+    staleTime: 2000,
   });
 
   // Set connected account when accounts are loaded

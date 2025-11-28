@@ -6,6 +6,7 @@ import { getMetaApiService, hasMetaApiToken } from "./services/metaapi";
 import { patternRecognitionService } from "./services/patternRecognition";
 import { insertMt5AccountSchema, insertTradeSchema } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
+import { metaApiCache } from "./services/metaapiCache";
 
 // Store active WebSocket connections
 const wsClients = new Set<WebSocket>();
@@ -137,8 +138,17 @@ export async function registerRoutes(
       }
 
       const { metaApiAccountId } = req.params;
-      const metaApi = getMetaApiService();
-      const accountInfo = await metaApi.getAccountInformation(metaApiAccountId);
+      const cacheKey = `accountInfo:${metaApiAccountId}`;
+      
+      const accountInfo = await metaApiCache.fetchWithCache(
+        cacheKey,
+        'accountInfo',
+        'accountInfo',
+        async () => {
+          const metaApi = getMetaApiService();
+          return metaApi.getAccountInformation(metaApiAccountId);
+        }
+      );
       res.json(accountInfo);
     } catch (error: any) {
       console.error("Get live account info error:", error);
@@ -154,8 +164,17 @@ export async function registerRoutes(
       }
 
       const { metaApiAccountId } = req.params;
-      const metaApi = getMetaApiService();
-      const positions = await metaApi.getOpenPositions(metaApiAccountId);
+      const cacheKey = `positions:${metaApiAccountId}`;
+      
+      const positions = await metaApiCache.fetchWithCache(
+        cacheKey,
+        'positions',
+        'positions',
+        async () => {
+          const metaApi = getMetaApiService();
+          return metaApi.getOpenPositions(metaApiAccountId);
+        }
+      );
       res.json(positions);
     } catch (error: any) {
       console.error("Get positions error:", error);
@@ -171,8 +190,17 @@ export async function registerRoutes(
       }
 
       const { metaApiAccountId, symbol } = req.params;
-      const metaApi = getMetaApiService();
-      const price = await metaApi.getSymbolPrice(metaApiAccountId, symbol);
+      const cacheKey = `price:${metaApiAccountId}:${symbol}`;
+      
+      const price = await metaApiCache.fetchWithCache(
+        cacheKey,
+        'prices',
+        'prices',
+        async () => {
+          const metaApi = getMetaApiService();
+          return metaApi.getSymbolPrice(metaApiAccountId, symbol);
+        }
+      );
       res.json(price);
     } catch (error: any) {
       console.error("Get price error:", error);
@@ -189,9 +217,17 @@ export async function registerRoutes(
 
       const { metaApiAccountId, symbol, timeframe } = req.params;
       const limit = parseInt(req.query.limit as string) || 100;
+      const cacheKey = `candles:${metaApiAccountId}:${symbol}:${timeframe}:${limit}`;
       
-      const metaApi = getMetaApiService();
-      const candles = await metaApi.getCandles(metaApiAccountId, symbol, timeframe, undefined, limit);
+      const candles = await metaApiCache.fetchWithCache(
+        cacheKey,
+        'candles',
+        'candles',
+        async () => {
+          const metaApi = getMetaApiService();
+          return metaApi.getCandles(metaApiAccountId, symbol, timeframe, undefined, limit);
+        }
+      );
       res.json(candles);
     } catch (error: any) {
       console.error("Get candles error:", error);
@@ -772,8 +808,8 @@ export async function registerRoutes(
       };
 
       // Start polling - ultra-fast updates for real-time trading
-      const priceInterval = setInterval(pollPrices, 500); // 500ms price updates for live data
-      const patternInterval = setInterval(analyzePatterns, 3000); // 3 second pattern analysis for scalping
+      const priceInterval = setInterval(pollPrices, 2000); // 2s price updates (reduced from 500ms for rate limiting)
+      const patternInterval = setInterval(analyzePatterns, 5000); // 5 second pattern analysis (reduced from 3s)
 
       // Initial fetch
       await pollPrices();
