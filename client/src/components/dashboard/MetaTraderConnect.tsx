@@ -140,7 +140,18 @@ export function MetaTraderConnect() {
 
   const handleDisconnect = () => {
     if (accounts && accounts.length > 0) {
-      disconnectMutation.mutate(accounts[0].id);
+      const confirmed = window.confirm('Are you sure you want to logout from your MT5 account? This will disconnect your trading account.');
+      if (confirmed) {
+        console.log('Disconnecting account:', accounts[0].id);
+        disconnectMutation.mutate(accounts[0].id);
+      }
+    } else {
+      console.log('No accounts to disconnect');
+      toast({
+        title: "No Account Found",
+        description: "No connected account to disconnect.",
+        variant: "destructive",
+      });
     }
   };
 
