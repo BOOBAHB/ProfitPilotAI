@@ -115,14 +115,14 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
     return (
       <Card className="glass-panel h-full" data-testid="positions-panel">
         <CardHeader className="pb-2 border-b border-border">
-          <CardTitle className="text-sm font-medium flex items-center gap-2 text-white">
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-foreground">
             <Activity className="h-4 w-4" />
             OPEN POSITIONS
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
-            <p className="text-white/60 text-sm">Connect your MT5 account to see positions</p>
+            <p className="text-muted-foreground text-sm">Connect your MT5 account to see positions</p>
           </div>
         </CardContent>
       </Card>
@@ -133,11 +133,11 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
     <Card className="glass-panel h-full flex flex-col" data-testid="positions-panel">
       <CardHeader className="pb-2 border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium flex items-center gap-2 text-white">
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-foreground">
             <Activity className="h-4 w-4" />
             OPEN POSITIONS
             {positions && positions.length > 0 && (
-              <Badge variant="outline" className="ml-2 text-[10px] border-white/20">{positions.length}</Badge>
+              <Badge variant="outline" className="ml-2 text-[10px] border-border">{positions.length}</Badge>
             )}
           </CardTitle>
           <div className="flex items-center gap-2">
@@ -147,11 +147,11 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
             <div className={`text-xs font-mono font-bold ${isProfit ? 'text-primary' : 'text-destructive'}`}>
               {isProfit ? '+' : ''}{totalProfit.toFixed(2)}
             </div>
-            <Badge variant="outline" className="text-[8px] px-1 py-0 h-4 border-white/20 text-white/70">
+            <Badge variant="outline" className="text-[8px] px-1 py-0 h-4 border-border text-muted-foreground">
               LIVE
             </Badge>
             <RefreshCw 
-              className={`h-3 w-3 text-white/50 cursor-pointer hover:text-white transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`}
+              className={`h-3 w-3 text-muted-foreground cursor-pointer hover:text-foreground transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`}
               onClick={handleManualRefresh}
             />
           </div>
@@ -161,7 +161,7 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
         {isLoading && !positions ? (
           <div className="flex items-center justify-center py-8">
             <div className="flex flex-col items-center gap-2">
-              <RefreshCw className="h-6 w-6 text-white/50 animate-spin" />
+              <RefreshCw className="h-6 w-6 text-muted-foreground animate-spin" />
               <span className="text-xs text-muted-foreground">Loading positions...</span>
             </div>
           </div>
@@ -175,7 +175,7 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
                 </div>
               </div>
             )}
-            <div className="divide-y divide-white/5">
+            <div className="divide-y divide-border">
               {positions.map((position) => {
                 const isBuy = position.type === 'POSITION_TYPE_BUY';
                 const isPositionProfit = position.profit >= 0;
@@ -187,7 +187,7 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
                 return (
                   <div 
                     key={position.id} 
-                    className={`p-3 hover:bg-white/5 transition-all group ${
+                    className={`p-3 hover:bg-muted transition-all group ${
                       isNew ? 'bg-primary/20 animate-pulse border-l-2 border-primary' : ''
                     }`}
                   >
@@ -198,7 +198,7 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
                         ) : (
                           <TrendingDown className="h-4 w-4 text-destructive" />
                         )}
-                        <span className="font-bold font-mono text-white">{position.symbol}</span>
+                        <span className="font-bold font-mono text-foreground">{position.symbol}</span>
                         <Badge className={`text-[10px] ${isBuy ? 'bg-primary/20 text-primary' : 'bg-destructive/20 text-destructive'}`}>
                           {isBuy ? 'BUY' : 'SELL'}
                         </Badge>
@@ -224,11 +224,11 @@ export function PositionsPanel({ metaApiAccountId }: { metaApiAccountId: string 
                     <div className="grid grid-cols-3 gap-2 text-xs">
                       <div>
                         <span className="text-muted-foreground">Open:</span>
-                        <span className="font-mono ml-1 text-white">{position.openPrice.toFixed(5)}</span>
+                        <span className="font-mono ml-1 text-foreground">{position.openPrice.toFixed(5)}</span>
                       </div>
                       <div>
                         <span className="text-muted-foreground">Current:</span>
-                        <span className="font-mono ml-1 text-white">{position.currentPrice.toFixed(5)}</span>
+                        <span className="font-mono ml-1 text-foreground">{position.currentPrice.toFixed(5)}</span>
                       </div>
                       <div className="text-right">
                         <span className={`font-mono font-bold ${isPositionProfit ? 'text-primary' : 'text-destructive'}`}>

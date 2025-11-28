@@ -68,13 +68,13 @@ export function TradePanel({ metaApiAccountId, mt5AccountId, selectedSymbol: pro
   return (
     <Card className="glass-panel h-full">
       <CardHeader className="pb-2 border-b border-border">
-        <CardTitle className="text-sm font-medium text-white flex justify-between items-center">
+        <CardTitle className="text-sm font-medium text-foreground flex justify-between items-center">
           <span>MANUAL EXECUTION • {selectedSymbol}</span>
           <div className="flex items-center gap-2">
             {isConnected && currentPrice ? (
               <span className="text-[10px] text-primary">● LIVE</span>
             ) : (
-              <span className="text-[10px] text-white/50">● DEMO</span>
+              <span className="text-[10px] text-muted-foreground">● DEMO</span>
             )}
           </div>
         </CardTitle>
@@ -86,13 +86,13 @@ export function TradePanel({ metaApiAccountId, mt5AccountId, selectedSymbol: pro
             <Input 
               value={lotSize} 
               onChange={(e) => setLotSize(e.target.value)}
-              className="bg-black/40 border-white/10 font-mono text-lg" 
+              className="bg-muted border-border font-mono text-lg" 
               data-testid="input-lot-size"
             />
           </div>
           <div className="space-y-2">
             <Label className="text-xs text-muted-foreground">Spread</Label>
-            <div className="flex items-center h-10 px-3 rounded-md bg-black/40 border border-white/10 text-muted-foreground font-mono text-sm">
+            <div className="flex items-center h-10 px-3 rounded-md bg-muted border border-border text-muted-foreground font-mono text-sm">
               {currentPrice ? ((askPrice - bidPrice) * 10000).toFixed(1) : '0.0'} pips
             </div>
           </div>
@@ -145,13 +145,13 @@ export function TradePanel({ metaApiAccountId, mt5AccountId, selectedSymbol: pro
             <span className="text-muted-foreground flex items-center gap-1">
               <Zap className="h-3 w-3" /> Execution
             </span>
-            <span className="font-mono text-white">INSTANT</span>
+            <span className="font-mono text-foreground">INSTANT</span>
           </div>
           <div className="flex justify-between items-center text-xs">
             <span className="text-muted-foreground flex items-center gap-1">
               <Shield className="h-3 w-3" /> Status
             </span>
-            <span className={`font-mono ${canTrade ? 'text-primary' : 'text-white/50'}`}>
+            <span className={`font-mono ${canTrade ? 'text-primary' : 'text-muted-foreground'}`}>
               {canTrade ? 'READY' : 'CONNECT MT5'}
             </span>
           </div>

@@ -75,14 +75,14 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
     return (
       <Card className="glass-panel" data-testid="account-panel">
         <CardHeader className="pb-2 border-b border-border">
-          <CardTitle className="text-sm font-medium flex items-center gap-2 text-white">
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-foreground">
             <Wallet className="h-4 w-4" />
             ACCOUNT STATUS
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-center py-4">
-            <p className="text-white/60 text-sm">Connect your MT5 account to see live balance</p>
+            <p className="text-muted-foreground text-sm">Connect your MT5 account to see live balance</p>
           </div>
         </CardContent>
       </Card>
@@ -99,16 +99,16 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
     <Card className="glass-panel" data-testid="account-panel">
       <CardHeader className="pb-2 border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium flex items-center gap-2 text-white">
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-foreground">
             <Wallet className="h-4 w-4" />
             LIVE ACCOUNT
           </CardTitle>
           <div className="flex items-center gap-2">
-            <Badge variant="outline" className="bg-white/5 text-white/70 border-white/20 text-[10px]">
+            <Badge variant="outline" className="bg-muted text-muted-foreground border-border text-[10px]">
               {accountInfo?.broker || 'FP Markets'}
             </Badge>
             <RefreshCw 
-              className={`h-3 w-3 text-white/50 cursor-pointer hover:text-white transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`} 
+              className={`h-3 w-3 text-muted-foreground cursor-pointer hover:text-foreground transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`} 
               onClick={handleManualRefresh}
             />
           </div>
@@ -118,7 +118,7 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
         {isLoading && !accountInfo ? (
           <div className="flex items-center justify-center py-8">
             <div className="flex flex-col items-center gap-2">
-              <RefreshCw className="h-6 w-6 text-white/50 animate-spin" />
+              <RefreshCw className="h-6 w-6 text-muted-foreground animate-spin" />
               <span className="text-xs text-muted-foreground">Loading account...</span>
             </div>
           </div>
@@ -131,7 +131,7 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
                 Balance
               </div>
               <div className="text-right">
-                <span className={`text-xl font-bold font-mono transition-all duration-300 ${isBalanceFlashing ? (isBalanceUp ? 'text-primary scale-110' : 'text-destructive scale-110') : 'text-white'}`} data-testid="account-balance">
+                <span className={`text-xl font-bold font-mono transition-all duration-300 ${isBalanceFlashing ? (isBalanceUp ? 'text-primary scale-110' : 'text-destructive scale-110') : 'text-foreground'}`} data-testid="account-balance">
                   ${accountInfo?.balance?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
                 </span>
                 <span className="text-xs text-muted-foreground ml-1">{accountInfo?.currency || 'USD'}</span>
@@ -170,7 +170,7 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
             </div>
 
             {/* Floating P/L */}
-            <div className="flex items-center justify-between p-2 rounded bg-black/30 border border-white/5">
+            <div className="flex items-center justify-between p-2 rounded bg-muted border border-border">
               <div className="flex items-center gap-2 text-muted-foreground text-sm">
                 {isProfit ? <TrendingUp className="h-4 w-4 text-primary" /> : <TrendingDown className="h-4 w-4 text-destructive" />}
                 Floating P/L
@@ -187,11 +187,11 @@ export function AccountPanel({ metaApiAccountId }: { metaApiAccountId: string | 
 
             {/* Margin Info */}
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="flex items-center justify-between p-2 rounded bg-black/20">
+              <div className="flex items-center justify-between p-2 rounded bg-muted">
                 <span className="text-muted-foreground">Margin</span>
-                <span className="font-mono text-white">${accountInfo?.margin?.toFixed(2) || '0.00'}</span>
+                <span className="font-mono text-foreground">${accountInfo?.margin?.toFixed(2) || '0.00'}</span>
               </div>
-              <div className="flex items-center justify-between p-2 rounded bg-black/20">
+              <div className="flex items-center justify-between p-2 rounded bg-muted">
                 <span className="text-muted-foreground">Free</span>
                 <span className="font-mono text-primary">${accountInfo?.freeMargin?.toFixed(2) || '0.00'}</span>
               </div>

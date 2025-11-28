@@ -9,9 +9,10 @@ import { AccountPanel } from "@/components/dashboard/AccountPanel";
 import { PositionsPanel } from "@/components/dashboard/PositionsPanel";
 import { AutoTrader } from "@/components/dashboard/AutoTrader";
 import { Button } from "@/components/ui/button";
-import { Bell, Settings, Wifi, WifiOff, BarChart3, ChevronDown, LineChart, Wallet, Bot, Activity } from "lucide-react";
+import { Settings, Wifi, WifiOff, BarChart3, LineChart, Wallet, Bot, Activity, Sun, Moon } from "lucide-react";
 import { mt5Api } from "@/lib/api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useTheme } from "@/hooks/useTheme";
 
 const TRADING_SYMBOLS = [
   { value: 'EURUSD', label: 'EUR/USD', category: 'Forex' },
@@ -37,6 +38,7 @@ export default function Dashboard() {
   } | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState('EURUSD');
   const [mobileTab, setMobileTab] = useState<MobileTab>('chart');
+  const { theme, toggleTheme } = useTheme();
 
   // Check for connected accounts
   const { data: accounts } = useQuery({
@@ -181,8 +183,14 @@ export default function Dashboard() {
             <MetaTraderConnect />
           </div>
           
-          <Button variant="ghost" size="icon" className="h-11 w-11 md:h-10 md:w-10 text-muted-foreground hover:text-white">
-            <Settings className="h-5 w-5" />
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            className="h-11 w-11 md:h-10 md:w-10 text-muted-foreground hover:text-foreground"
+            onClick={toggleTheme}
+            data-testid="theme-toggle"
+          >
+            {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
           </Button>
         </div>
       </header>

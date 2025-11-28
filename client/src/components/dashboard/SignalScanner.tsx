@@ -63,11 +63,11 @@ export function SignalScanner() {
     <Card className="glass-panel h-full flex flex-col" data-testid="signal-scanner">
       <CardHeader className="pb-3 border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium text-white flex items-center gap-2">
+          <CardTitle className="text-sm font-medium text-foreground flex items-center gap-2">
             <Radar className="h-4 w-4 animate-spin" style={{ animationDuration: '3s' }} />
             AI SIGNAL SCANNER
           </CardTitle>
-          <Badge variant="outline" className="bg-white/5 border-white/20 text-white/70 animate-pulse">
+          <Badge variant="outline" className="bg-muted border-border text-muted-foreground animate-pulse">
             {isConnected ? 'LIVE' : 'SCANNING...'}
           </Badge>
         </div>
@@ -76,10 +76,10 @@ export function SignalScanner() {
         <ScrollArea className="h-[300px]">
           <div className="divide-y divide-border">
             {displaySignals.map((signal) => (
-              <div key={signal.id} className="p-3 hover:bg-white/5 transition-colors group">
+              <div key={signal.id} className="p-3 hover:bg-muted transition-colors group">
                 <div className="flex items-center justify-between mb-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold font-mono text-white">{signal.pair}</span>
+                    <span className="font-bold font-mono text-foreground">{signal.pair}</span>
                     <Badge className={signal.type === 'BUY' ? "bg-primary/20 text-primary hover:bg-primary/30" : "bg-destructive/20 text-destructive hover:bg-destructive/30"}>
                       {signal.type}
                     </Badge>
@@ -89,13 +89,13 @@ export function SignalScanner() {
                 
                 <div className="flex items-center justify-between mt-2">
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Sparkles className="h-3 w-3 text-white/50" />
-                    <span className="text-white font-bold">{signal.confidence}</span> Win Prob.
+                    <Sparkles className="h-3 w-3 text-muted-foreground" />
+                    <span className="text-foreground font-bold">{signal.confidence}</span> Win Prob.
                   </div>
                   <Button 
                     size="sm" 
                     variant="secondary" 
-                    className="h-6 text-xs bg-white/5 hover:bg-white/10 border border-white/10"
+                    className="h-6 text-xs bg-muted hover:bg-muted/80 border border-border"
                     onClick={() => copySignal(signal)}
                     data-testid={`copy-signal-${signal.id}`}
                   >

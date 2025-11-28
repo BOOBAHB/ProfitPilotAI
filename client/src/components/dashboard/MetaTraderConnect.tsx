@@ -137,8 +137,8 @@ export function MetaTraderConnect() {
           variant="outline" 
           className={`h-9 ${
             isConfigured 
-              ? "border-white/30 text-white bg-white/5 hover:bg-white/10" 
-              : "border-white/20 text-white/70 bg-white/5 hover:bg-white/10"
+              ? "border-border text-foreground bg-muted hover:bg-muted/80" 
+              : "border-border text-muted-foreground bg-muted hover:bg-muted/80"
           }`}
           data-testid="mt5-connect-button"
         >
@@ -154,7 +154,7 @@ export function MetaTraderConnect() {
       </DialogTrigger>
       <DialogContent className="glass-panel border-border sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-white">
+          <DialogTitle className="flex items-center gap-2 text-foreground">
             <Server className="h-5 w-5" />
             MetaTrader 5 Connection
           </DialogTitle>
@@ -164,11 +164,11 @@ export function MetaTraderConnect() {
         </DialogHeader>
 
         {!isConfigured && (
-          <Alert className="border-white/20 bg-white/5">
-            <AlertTriangle className="h-4 w-4 text-white/70" />
-            <AlertDescription className="text-white/70">
-              MetaAPI token not configured. Add your <code className="bg-black/50 px-1 rounded">METAAPI_TOKEN</code> to secrets first.
-              Get your free token at <a href="https://metaapi.cloud" target="_blank" rel="noopener noreferrer" className="underline text-white">metaapi.cloud</a>
+          <Alert className="border-border bg-muted">
+            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+            <AlertDescription className="text-muted-foreground">
+              MetaAPI token not configured. Add your <code className="bg-card px-1 rounded">METAAPI_TOKEN</code> to secrets first.
+              Get your free token at <a href="https://metaapi.cloud" target="_blank" rel="noopener noreferrer" className="underline text-foreground">metaapi.cloud</a>
             </AlertDescription>
           </Alert>
         )}
@@ -186,7 +186,7 @@ export function MetaTraderConnect() {
                   className={`text-xs h-9 ${
                     selectedBroker === broker.name 
                       ? "bg-primary text-primary-foreground" 
-                      : "bg-black/50 border-white/10 hover:bg-white/10"
+                      : "bg-muted border-border hover:bg-muted/80"
                   }`}
                   onClick={() => handleBrokerSelect(broker.name)}
                   data-testid={`broker-${broker.name.toLowerCase().replace(' ', '-')}`}
@@ -211,7 +211,7 @@ export function MetaTraderConnect() {
                       className={`text-xs h-8 ${
                         formData.server === server 
                           ? "bg-accent text-accent-foreground" 
-                          : "bg-black/50 border-white/10 hover:bg-white/10"
+                          : "bg-muted border-border hover:bg-muted/80"
                       }`}
                       onClick={() => setFormData(prev => ({ ...prev, server }))}
                       data-testid={`server-${server}`}
@@ -226,7 +226,7 @@ export function MetaTraderConnect() {
                   placeholder="Enter your MT5 server name"
                   value={formData.server}
                   onChange={(e) => setFormData(prev => ({ ...prev, server: e.target.value }))}
-                  className="bg-black/50 border-white/10"
+                  className="bg-muted border-border"
                   data-testid="input-server"
                 />
               )}
@@ -243,7 +243,7 @@ export function MetaTraderConnect() {
                   placeholder="e.g., 12345678"
                   value={formData.login}
                   onChange={(e) => setFormData(prev => ({ ...prev, login: e.target.value }))}
-                  className="bg-black/50 border-white/10"
+                  className="bg-muted border-border"
                   data-testid="input-login"
                 />
               </div>
@@ -255,7 +255,7 @@ export function MetaTraderConnect() {
                   placeholder="Your trading password"
                   value={formData.password}
                   onChange={(e) => setFormData(prev => ({ ...prev, password: e.target.value }))}
-                  className="bg-black/50 border-white/10"
+                  className="bg-muted border-border"
                   data-testid="input-password"
                 />
               </div>

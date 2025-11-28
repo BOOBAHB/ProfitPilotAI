@@ -85,8 +85,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
   quantum: {
     name: "Pro Scalper",
     icon: <Zap className="w-4 h-4" />,
-    color: "text-white",
-    bgColor: "bg-white/10 border-white/30",
+    color: "text-foreground",
+    bgColor: "bg-muted border-border",
     description: "Trades ALL pairs + XAUUSD with Dynamic TP & Recovery",
     minConfidence: 97,
     maxSpreadMultiplier: 1.5,
@@ -151,8 +151,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
   pattern: {
     name: "Pattern Pro",
     icon: <Crosshair className="w-4 h-4" />,
-    color: "text-white/80",
-    bgColor: "bg-white/5 border-white/20",
+    color: "text-muted-foreground",
+    bgColor: "bg-muted border-border",
     description: "All pairs pattern recognition with Recovery Mode",
     minConfidence: 97,
     maxSpreadMultiplier: 1.5,
@@ -217,8 +217,8 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
   guardian: {
     name: "Capital Guard",
     icon: <Shield className="w-4 h-4" />,
-    color: "text-white/70",
-    bgColor: "bg-white/5 border-white/15",
+    color: "text-muted-foreground",
+    bgColor: "bg-muted border-border",
     description: "Conservative trading on majors + gold with Recovery",
     minConfidence: 98,
     maxSpreadMultiplier: 1.2,
@@ -1120,7 +1120,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     <Card className="glass-panel" data-testid="auto-trader">
       <CardHeader className="pb-2 border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium flex items-center gap-2 text-white">
+          <CardTitle className="text-sm font-medium flex items-center gap-2 text-foreground">
             <Brain className="h-4 w-4" />
             AI TRADING SYSTEM
           </CardTitle>
@@ -1131,7 +1131,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
                 <span className="ml-1">ACTIVE</span>
               </Badge>
             ) : (
-              <Badge variant="outline" className="text-white/50 border-white/20">
+              <Badge variant="outline" className="text-muted-foreground border-border">
                 STANDBY
               </Badge>
             )}
@@ -1140,7 +1140,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       </CardHeader>
       <CardContent className="pt-4 space-y-4">
         {!canEnable && (
-          <div className="flex items-center gap-2 p-2 rounded bg-white/5 border border-white/10 text-white/60 text-xs">
+          <div className="flex items-center gap-2 p-2 rounded bg-muted border border-border text-muted-foreground text-xs">
             <AlertTriangle className="h-4 w-4" />
             <span>Connect MT5 account to enable AI trading</span>
           </div>
@@ -1148,7 +1148,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
 
         <div className="space-y-2">
           <div className="flex items-center gap-2 mb-2">
-            <Crown className="h-3 w-3 text-white/50" />
+            <Crown className="h-3 w-3 text-muted-foreground" />
             <span className="text-[10px] text-muted-foreground uppercase">Select Trading Mode</span>
           </div>
           <div className="grid grid-cols-5 gap-1">
@@ -1163,7 +1163,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
                   className={`relative p-2 rounded-lg border transition-all duration-300 ${
                     activeMode === mode
                       ? `${modeConfig.bgColor} border-2`
-                      : 'bg-black/30 border-white/10 hover:border-white/20'
+                      : 'bg-muted border-border hover:border-muted-foreground'
                   } ${isEnabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
                   data-testid={`mode-${mode}`}
                 >
@@ -1189,7 +1189,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
             <div className="grid grid-cols-4 gap-2 mt-2 text-[9px]">
               <div>
                 <span className="text-muted-foreground">Risk:</span>
-                <span className="text-white ml-1">{config.risk.riskPercentPerTrade}%</span>
+                <span className="text-foreground ml-1">{config.risk.riskPercentPerTrade}%</span>
               </div>
               <div>
                 <span className="text-muted-foreground">R:R:</span>
@@ -1197,7 +1197,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
               </div>
               <div>
                 <span className="text-muted-foreground">Conf:</span>
-                <span className="text-white ml-1">{config.minConfidence}%</span>
+                <span className="text-foreground ml-1">{config.minConfidence}%</span>
               </div>
               <div>
                 <span className="text-muted-foreground">ATR:</span>
@@ -1213,22 +1213,22 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
               </div>
               <div>
                 <span className="text-muted-foreground">Min R:R:</span>
-                <span className="text-white ml-1">{config.risk.minRiskRewardRatio}</span>
+                <span className="text-foreground ml-1">{config.risk.minRiskRewardRatio}</span>
               </div>
               <div>
                 <span className="text-muted-foreground">Symbols:</span>
-                <span className="text-white ml-1">{config.symbols.length}</span>
+                <span className="text-foreground ml-1">{config.symbols.length}</span>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="p-2 rounded bg-black/30 border border-accent/20">
+        <div className="p-2 rounded bg-muted border border-accent/20">
           <div className="flex items-center gap-2 mb-1">
             <Eye className="h-3 w-3 text-accent" />
             <span className="text-[10px] text-muted-foreground">AI STATUS</span>
           </div>
-          <p className="text-xs text-white font-mono">{aiStatus}</p>
+          <p className="text-xs text-foreground font-mono">{aiStatus}</p>
           {aiDecision && (
             <p className={`text-[10px] font-mono mt-1 ${aiDecision.includes('EXECUTED') || aiDecision.includes('ENTERING') ? 'text-primary' : aiDecision.includes('SKIP') ? 'text-yellow-500' : 'text-muted-foreground'}`}>
               {aiDecision}
@@ -1258,7 +1258,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
               </div>
               <div>
                 <span className="text-muted-foreground">Max Trades:</span>
-                <span className="text-white ml-1 font-mono">{config.recovery.maxRecoveryTrades}</span>
+                <span className="text-foreground ml-1 font-mono">{config.recovery.maxRecoveryTrades}</span>
               </div>
             </div>
             <p className="text-[8px] text-muted-foreground mt-1">
@@ -1290,9 +1290,9 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         </div>
 
         <div className="grid grid-cols-4 gap-2 text-center mb-2">
-          <div className="p-2 rounded bg-black/30 border border-white/5">
+          <div className="p-2 rounded bg-muted border border-border">
             <p className="text-[10px] text-muted-foreground">Trades</p>
-            <p className="text-lg font-bold font-mono text-white">{tradesExecuted}</p>
+            <p className="text-lg font-bold font-mono text-foreground">{tradesExecuted}</p>
           </div>
           <div className="p-2 rounded bg-primary/10 border border-primary/20">
             <p className="text-[10px] text-muted-foreground">Won</p>
@@ -1335,7 +1335,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
         <div className="flex items-center justify-between p-3 rounded bg-primary/10 border border-primary/30">
           <div className="flex items-center gap-2">
             <DollarSign className="h-5 w-5 text-primary" />
-            <span className="text-sm text-white">Total Profits</span>
+            <span className="text-sm text-foreground">Total Profits</span>
           </div>
           <span className="text-xl font-bold font-mono text-primary">
             +${profitsTaken.toFixed(2)}
@@ -1349,21 +1349,21 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
               <span className="text-xs font-mono text-accent">{positions.length}</span>
             </div>
             {positions.map(pos => (
-              <div key={pos.id} className="flex items-center justify-between py-1 border-t border-white/5">
+              <div key={pos.id} className="flex items-center justify-between py-1 border-t border-border">
                 <div className="flex items-center gap-2">
                   {pos.type === 'POSITION_TYPE_BUY' ? (
                     <TrendingUp className="h-3 w-3 text-primary" />
                   ) : (
                     <TrendingDown className="h-3 w-3 text-destructive" />
                   )}
-                  <span className="text-xs text-white">{pos.symbol}</span>
+                  <span className="text-xs text-foreground">{pos.symbol}</span>
                 </div>
                 <span className={`text-xs font-mono ${(pos.profit || 0) >= 0 ? 'text-primary' : 'text-destructive'}`}>
                   {(pos.profit || 0) >= 0 ? '+' : ''}{(pos.profit || 0).toFixed(2)}
                 </span>
               </div>
             ))}
-            <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/10">
+            <div className="flex items-center justify-between mt-2 pt-2 border-t border-border">
               <span className="text-xs text-muted-foreground">Floating P/L</span>
               <span className={`text-sm font-bold font-mono ${currentProfit >= 0 ? 'text-primary' : 'text-destructive'}`}>
                 {currentProfit >= 0 ? '+' : ''}{currentProfit.toFixed(2)}
@@ -1372,7 +1372,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
           </div>
         )}
 
-        <div className="space-y-2 pt-2 border-t border-white/5">
+        <div className="space-y-2 pt-2 border-t border-border">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Target className="h-3 w-3" />
             <span>Active Pairs: {config.symbols.join(', ')}</span>
@@ -1396,7 +1396,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
                 ) : (
                   <TrendingDown className="h-4 w-4 text-destructive" />
                 )}
-                <span className="text-xs font-medium text-white">{patterns[0].pattern}</span>
+                <span className="text-xs font-medium text-foreground">{patterns[0].pattern}</span>
               </div>
               <Badge variant="outline" className="text-[10px] border-accent/30 text-accent">
                 {patterns[0].symbol}

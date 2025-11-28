@@ -67,7 +67,7 @@ export function PatternRecognition() {
     <Card className="glass-panel flex flex-col h-full" data-testid="pattern-recognition">
       <CardHeader className="pb-3 border-b border-border">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium text-white flex items-center gap-2">
+          <CardTitle className="text-sm font-medium text-foreground flex items-center gap-2">
             <Scan className="h-4 w-4" />
             PATTERN RECOGNITION AI
           </CardTitle>
@@ -81,10 +81,10 @@ export function PatternRecognition() {
       </CardHeader>
       <CardContent className="p-0 flex-1">
         <ScrollArea className="h-[300px]">
-          <div className="divide-y divide-white/5">
+          <div className="divide-y divide-border">
             {displayPatterns.map((pattern) => (
-              <div key={pattern.id} className="p-4 hover:bg-white/5 transition-all duration-300 group relative overflow-hidden">
-                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
+              <div key={pattern.id} className="p-4 hover:bg-muted transition-all duration-300 group relative overflow-hidden">
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-muted to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000" />
                 
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
@@ -95,7 +95,7 @@ export function PatternRecognition() {
                     ) : (
                       <AlertTriangle className="h-4 w-4 text-yellow-500" />
                     )}
-                    <span className="font-bold font-mono text-white">{pattern.name}</span>
+                    <span className="font-bold font-mono text-foreground">{pattern.name}</span>
                     <span className="text-xs text-muted-foreground">• {pattern.symbol}</span>
                   </div>
                   <span className="text-[10px] font-mono text-muted-foreground">{pattern.time}</span>
@@ -110,12 +110,12 @@ export function PatternRecognition() {
                     text-[10px] border-opacity-50
                     ${pattern.type === 'BULLISH' ? 'border-primary text-primary bg-primary/10' : 
                       pattern.type === 'BEARISH' ? 'border-destructive text-destructive bg-destructive/10' : 
-                      'border-white/30 text-white/70 bg-white/5'}
+                      'border-border text-muted-foreground bg-muted'}
                   `}>
                     CONFIDENCE: {pattern.confidence}
                   </Badge>
                   
-                  <div className="flex items-center gap-1 text-[10px] font-bold tracking-wider text-white/70">
+                  <div className="flex items-center gap-1 text-[10px] font-bold tracking-wider text-muted-foreground">
                     {pattern.action.includes("EXECUTING") && <span className="animate-pulse">⚡</span>}
                     {pattern.action}
                   </div>

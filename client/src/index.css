@@ -59,35 +59,75 @@
   --radius: 0.5rem;
 }
 
-/* Professional Black & White Trading Theme */
+/* Light Theme (Default) - Professional White */
 :root {
-  /* Pure Black Background */
+  --background: 0 0% 98%;
+  --foreground: 0 0% 8%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 8%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 8%;
+
+  --primary: 142 76% 36%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 0 0% 94%;
+  --secondary-foreground: 0 0% 15%;
+
+  --muted: 0 0% 94%;
+  --muted-foreground: 0 0% 45%;
+
+  --accent: 0 0% 94%;
+  --accent-foreground: 0 0% 8%;
+
+  --destructive: 0 72% 51%;
+  --destructive-foreground: 0 0% 100%;
+
+  --border: 0 0% 88%;
+  --input: 0 0% 88%;
+  --ring: 0 0% 40%;
+
+  --chart-1: 142 76% 36%;
+  --chart-2: 0 0% 50%;
+  --chart-3: 210 100% 45%;
+  --chart-4: 45 93% 48%;
+  --chart-5: 0 72% 51%;
+
+  --sidebar: 0 0% 96%;
+  --sidebar-foreground: 0 0% 8%;
+  --sidebar-primary: 142 76% 36%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 0 0% 92%;
+  --sidebar-accent-foreground: 0 0% 8%;
+  --sidebar-border: 0 0% 88%;
+  --sidebar-ring: 0 0% 40%;
+}
+
+/* Dark Theme - Professional Black */
+.dark {
   --background: 0 0% 3%;
   --foreground: 0 0% 98%;
 
-  /* Clean Card Panels */
-  --card: 0 0% 6%; 
+  --card: 0 0% 6%;
   --card-foreground: 0 0% 98%;
 
   --popover: 0 0% 5%;
   --popover-foreground: 0 0% 98%;
 
-  /* Profit Green - Success */
   --primary: 142 76% 46%;
   --primary-foreground: 0 0% 100%;
 
-  /* Sophisticated Gray Secondary */
   --secondary: 0 0% 12%;
   --secondary-foreground: 0 0% 98%;
 
   --muted: 0 0% 10%;
   --muted-foreground: 0 0% 55%;
 
-  /* Clean White Accent */
   --accent: 0 0% 95%;
   --accent-foreground: 0 0% 5%;
 
-  /* Loss Red */
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 100%;
 
@@ -95,11 +135,11 @@
   --input: 0 0% 14%;
   --ring: 0 0% 60%;
 
-  --chart-1: 142 76% 46%; /* Profit Green */
-  --chart-2: 0 0% 70%;     /* Silver */
-  --chart-3: 210 100% 50%; /* Info Blue */
-  --chart-4: 45 93% 58%;   /* Warning Gold */
-  --chart-5: 0 72% 51%;    /* Loss Red */
+  --chart-1: 142 76% 46%;
+  --chart-2: 0 0% 70%;
+  --chart-3: 210 100% 50%;
+  --chart-4: 45 93% 58%;
+  --chart-5: 0 72% 51%;
 
   --sidebar: 0 0% 4%;
   --sidebar-foreground: 0 0% 98%;
@@ -130,7 +170,7 @@
 
 @layer utilities {
   .glass-panel {
-    @apply bg-[#0a0a0a] border border-[#1a1a1a] rounded-lg;
+    @apply bg-card border border-border rounded-lg shadow-sm;
   }
   
   .text-profit {

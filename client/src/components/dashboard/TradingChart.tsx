@@ -198,12 +198,12 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
         {/* Left: Symbol & Status */}
         <div className="flex items-center gap-2">
           {hasGlobalSymbol ? (
-            <span className="text-sm md:text-base font-mono font-semibold text-white">{displayLabel}</span>
+            <span className="text-sm md:text-base font-mono font-semibold text-foreground">{displayLabel}</span>
           ) : (
             <Button 
               variant="ghost" 
               onClick={cycleSymbol}
-              className="text-sm md:text-base font-mono font-semibold text-white h-9 px-2 hover:bg-white/5"
+              className="text-sm md:text-base font-mono font-semibold text-foreground h-9 px-2 hover:bg-muted"
               data-testid="symbol-selector"
             >
               {displayLabel}
@@ -212,19 +212,19 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
           {hasRealData ? (
             <span className="w-2 h-2 rounded-full bg-primary animate-pulse" title="Live" />
           ) : (
-            <span className="w-2 h-2 rounded-full bg-white/30" title="Demo" />
+            <span className="w-2 h-2 rounded-full bg-muted-foreground/30" title="Demo" />
           )}
         </div>
 
         {/* Right: Timeframes & Indicators */}
         <div className="flex items-center gap-1">
           <Tabs value={timeframe} onValueChange={setTimeframe} className="w-auto">
-            <TabsList className="bg-white/5 h-8 p-0.5">
+            <TabsList className="bg-muted h-8 p-0.5">
               {TIMEFRAMES.map(tf => (
                 <TabsTrigger 
                   key={tf.value} 
                   value={tf.value} 
-                  className="text-[10px] px-2 h-7 min-w-[32px] data-[state=active]:bg-white data-[state=active]:text-black"
+                  className="text-[10px] px-2 h-7 min-w-[32px] data-[state=active]:bg-background data-[state=active]:text-foreground"
                 >
                   {tf.label}
                 </TabsTrigger>
@@ -235,7 +235,7 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
             <Button
               size="sm"
               variant="ghost"
-              className={`h-8 text-[10px] px-2 ${activeIndicator === 'rsi' ? 'bg-white/10 text-white' : 'text-white/50'}`}
+              className={`h-8 text-[10px] px-2 ${activeIndicator === 'rsi' ? 'bg-muted text-foreground' : 'text-muted-foreground'}`}
               onClick={() => setActiveIndicator(activeIndicator === 'rsi' ? null : 'rsi')}
             >
               RSI
@@ -243,7 +243,7 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
             <Button
               size="sm"
               variant="ghost"
-              className={`h-8 text-[10px] px-2 ${activeIndicator === 'macd' ? 'bg-white/10 text-white' : 'text-white/50'}`}
+              className={`h-8 text-[10px] px-2 ${activeIndicator === 'macd' ? 'bg-muted text-foreground' : 'text-muted-foreground'}`}
               onClick={() => setActiveIndicator(activeIndicator === 'macd' ? null : 'macd')}
             >
               MACD
@@ -253,9 +253,9 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
       </div>
 
       {/* Row 2: Price Bar */}
-      <div className="flex items-center justify-between px-3 md:px-4 py-1.5 bg-white/[0.02] border-b border-border/50 shrink-0">
+      <div className="flex items-center justify-between px-3 md:px-4 py-1.5 bg-muted/30 border-b border-border/50 shrink-0">
         <div className="flex items-center gap-3">
-          <span className="text-base md:text-lg font-bold font-mono text-white" data-testid="current-price">
+          <span className="text-base md:text-lg font-bold font-mono text-foreground" data-testid="current-price">
             {lastPoint?.close.toFixed(symbol === 'USDJPY' ? 3 : symbol === 'XAUUSD' ? 2 : 5)}
           </span>
           <span className={`flex items-center gap-1 text-xs font-medium ${isPositive ? 'text-primary' : 'text-destructive'}`}>
@@ -264,7 +264,7 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
           </span>
         </div>
         {currentRSI && (
-          <span className={`text-[10px] font-medium ${isOverbought ? 'text-destructive' : isOversold ? 'text-primary' : 'text-white/50'}`}>
+          <span className={`text-[10px] font-medium ${isOverbought ? 'text-destructive' : isOversold ? 'text-primary' : 'text-muted-foreground'}`}>
             RSI {currentRSI.toFixed(0)} {isOverbought ? '• OB' : isOversold ? '• OS' : ''}
           </span>
         )}
