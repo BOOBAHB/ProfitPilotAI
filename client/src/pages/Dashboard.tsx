@@ -8,7 +8,11 @@ import { PatternRecognition } from "@/components/dashboard/PatternRecognition";
 import { AccountPanel } from "@/components/dashboard/AccountPanel";
 import { PositionsPanel } from "@/components/dashboard/PositionsPanel";
 import { Button } from "@/components/ui/button";
-import { Settings, Wifi, WifiOff, BarChart3, LineChart, Wallet, Bot, Activity, Sun, Moon } from "lucide-react";
+import { 
+  Zap, Wifi, WifiOff, TrendingUp, TrendingDown, 
+  LineChart, Wallet, Bot, Activity, Sun, Moon,
+  ChevronDown, Shield, Target, Brain, Sparkles
+} from "lucide-react";
 import { mt5Api } from "@/lib/api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTheme } from "@/hooks/useTheme";
@@ -28,7 +32,7 @@ const TRADING_SYMBOLS = [
   { value: 'SPX500', label: 'S&P 500', category: 'Indices' },
 ];
 
-type MobileTab = 'chart' | 'account' | 'positions' | 'signals';
+type MobileTab = 'chart' | 'account' | 'positions' | 'ai';
 
 export default function Dashboard() {
   const [connectedAccount, setConnectedAccount] = useState<{
@@ -39,27 +43,24 @@ export default function Dashboard() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('chart');
   const { theme, toggleTheme } = useTheme();
 
-  // Check for connected accounts - reduced frequency to avoid rate limits
   const { data: accounts } = useQuery({
     queryKey: ['mt5-accounts'],
     queryFn: () => mt5Api.getAccounts('default-user'),
-    refetchInterval: 15000, // 15s (was 5s)
+    refetchInterval: 15000,
     staleTime: 10000,
   });
 
-  // Get live account info for balance - reduced frequency to avoid rate limits
   const { data: accountInfo } = useQuery({
     queryKey: ['live-account-info', connectedAccount?.metaApiAccountId],
     queryFn: () => connectedAccount?.metaApiAccountId 
       ? mt5Api.getLiveAccountInfo(connectedAccount.metaApiAccountId) 
       : null,
     enabled: !!connectedAccount?.metaApiAccountId,
-    refetchInterval: 20000, // 20s (was 3s) to reduce API calls
-    refetchIntervalInBackground: false, // Don't fetch when tab is hidden
-    staleTime: 15000, // Consider data fresh for 15s
+    refetchInterval: 20000,
+    refetchIntervalInBackground: false,
+    staleTime: 15000,
   });
 
-  // Set connected account when accounts are loaded
   useEffect(() => {
     if (accounts && accounts.length > 0) {
       const connected = accounts.find((a: any) => a.isConnected && a.metaApiAccountId);
@@ -74,81 +75,106 @@ export default function Dashboard() {
 
   const isConnected = !!connectedAccount?.metaApiAccountId;
   const currentSymbolData = TRADING_SYMBOLS.find(s => s.value === selectedSymbol);
+  const balance = accountInfo?.balance || 0;
+  const equity = accountInfo?.equity || 0;
+  const dailyPL = equity - balance;
+  const dailyPLPercent = balance > 0 ? (dailyPL / balance) * 100 : 0;
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col overflow-hidden">
-      {/* Top Navigation - Mobile Optimized with Safe Area */}
-      <header className="h-14 md:h-16 border-b border-border bg-card flex items-center justify-between px-3 md:px-6 z-50 shrink-0" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-        <div className="flex items-center gap-2 md:gap-4">
-          <div className="flex items-center gap-2">
-            <div className="h-10 w-10 md:h-9 md:w-9 rounded bg-white flex items-center justify-center">
-              <BarChart3 className="h-5 w-5 md:h-5 md:w-5 text-black" />
+      {/* Premium Header Bar */}
+      <header className="h-16 md:h-18 border-b border-border/50 bg-card/80 backdrop-blur-xl flex items-center justify-between px-4 md:px-6 z-50 shrink-0 safe-top">
+        {/* Logo & Brand */}
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center shadow-lg glow-primary">
+              <Zap className="h-5 w-5 text-white" />
             </div>
-            <div className="hidden sm:block">
-              <h1 className="text-base md:text-lg font-semibold tracking-tight text-white flex items-center gap-1">
-                QUANTUM<span className="text-primary font-bold">AI</span>
-              </h1>
-              <p className="text-[8px] md:text-[9px] text-muted-foreground tracking-wider font-medium">PROFESSIONAL TRADING</p>
+            <div className="absolute -top-1 -right-1 h-3 w-3 rounded-full bg-primary animate-pulse" />
+          </div>
+          <div className="hidden sm:block">
+            <h1 className="text-lg font-bold tracking-tight flex items-center gap-1">
+              <span className="text-gradient">QUANTUM</span>
+              <span className="text-foreground">AI</span>
+            </h1>
+            <p className="text-[10px] text-muted-foreground tracking-widest font-medium uppercase">Professional Trading</p>
+          </div>
+        </div>
+
+        {/* Center: Live Stats Bar */}
+        <div className="hidden lg:flex items-center gap-6 px-6 py-2 rounded-2xl bg-secondary/50 border border-border/50">
+          {/* Balance */}
+          <div className="text-center">
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Balance</p>
+            <p className="text-sm font-bold mono-nums">
+              {isConnected ? `$${balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '---'}
+            </p>
+          </div>
+          
+          <div className="w-px h-8 bg-border/50" />
+          
+          {/* Equity */}
+          <div className="text-center">
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Equity</p>
+            <p className="text-sm font-bold mono-nums">
+              {isConnected ? `$${equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '---'}
+            </p>
+          </div>
+          
+          <div className="w-px h-8 bg-border/50" />
+          
+          {/* Daily P/L */}
+          <div className="text-center">
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Daily P/L</p>
+            <div className="flex items-center gap-1">
+              {dailyPL >= 0 ? (
+                <TrendingUp className="h-3.5 w-3.5 text-primary" />
+              ) : (
+                <TrendingDown className="h-3.5 w-3.5 text-destructive" />
+              )}
+              <p className={`text-sm font-bold mono-nums ${dailyPL >= 0 ? 'text-primary' : 'text-destructive'}`}>
+                {isConnected ? `${dailyPL >= 0 ? '+' : ''}$${dailyPL.toFixed(2)} (${dailyPLPercent.toFixed(1)}%)` : '---'}
+              </p>
             </div>
           </div>
         </div>
 
-        {/* Symbol Switcher - Prominent on Mobile with 44px touch target */}
-        <div className="flex-1 flex justify-center px-2 md:px-4">
+        {/* Symbol Switcher */}
+        <div className="flex lg:hidden flex-1 justify-center px-2">
           <Select value={selectedSymbol} onValueChange={setSelectedSymbol}>
             <SelectTrigger 
-              className="w-[140px] md:w-[180px] h-11 md:h-10 bg-white/5 border-white/20 text-white font-mono text-sm md:text-base"
+              className="w-[130px] h-10 bg-secondary/50 border-border/50 font-mono text-sm"
               data-testid="symbol-switcher"
             >
               <SelectValue>
                 <div className="flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-primary" />
+                  <Activity className="h-3.5 w-3.5 text-primary" />
                   <span>{currentSymbolData?.label || selectedSymbol}</span>
                 </div>
               </SelectValue>
             </SelectTrigger>
-            <SelectContent className="bg-[#0a0a0a] border-[#1a1a1a]">
-              <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-medium">FOREX</div>
+            <SelectContent className="bg-card border-border">
+              <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider">FOREX</div>
               {TRADING_SYMBOLS.filter(s => s.category === 'Forex').map(symbol => (
-                <SelectItem 
-                  key={symbol.value} 
-                  value={symbol.value}
-                  className="font-mono"
-                  data-testid={`symbol-${symbol.value}`}
-                >
+                <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`symbol-${symbol.value}`}>
                   {symbol.label}
                 </SelectItem>
               ))}
-              <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-medium mt-1">METALS</div>
+              <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">METALS</div>
               {TRADING_SYMBOLS.filter(s => s.category === 'Metals').map(symbol => (
-                <SelectItem 
-                  key={symbol.value} 
-                  value={symbol.value}
-                  className="font-mono"
-                  data-testid={`symbol-${symbol.value}`}
-                >
+                <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`symbol-${symbol.value}`}>
                   {symbol.label}
                 </SelectItem>
               ))}
-              <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-medium mt-1">CRYPTO</div>
+              <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">CRYPTO</div>
               {TRADING_SYMBOLS.filter(s => s.category === 'Crypto').map(symbol => (
-                <SelectItem 
-                  key={symbol.value} 
-                  value={symbol.value}
-                  className="font-mono"
-                  data-testid={`symbol-${symbol.value}`}
-                >
+                <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`symbol-${symbol.value}`}>
                   {symbol.label}
                 </SelectItem>
               ))}
-              <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-medium mt-1">INDICES</div>
+              <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">INDICES</div>
               {TRADING_SYMBOLS.filter(s => s.category === 'Indices').map(symbol => (
-                <SelectItem 
-                  key={symbol.value} 
-                  value={symbol.value}
-                  className="font-mono"
-                  data-testid={`symbol-${symbol.value}`}
-                >
+                <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`symbol-${symbol.value}`}>
                   {symbol.label}
                 </SelectItem>
               ))}
@@ -156,28 +182,23 @@ export default function Dashboard() {
           </Select>
         </div>
 
-        <div className="flex items-center gap-1 md:gap-3">
-          {/* Connection Status - Compact on Mobile */}
-          <div className={`hidden sm:flex items-center gap-2 px-2 md:px-3 py-1 md:py-1.5 rounded-full text-[10px] md:text-xs font-medium ${
-            isConnected 
-              ? 'bg-primary/20 text-primary border border-primary/30' 
-              : 'bg-white/10 text-white/50 border border-white/20'
-          }`}>
-            {isConnected ? (
-              <>
-                <Wifi className="h-3 w-3" />
-                <span className="hidden md:inline">LIVE</span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3 w-3" />
-                <span className="hidden md:inline">OFFLINE</span>
-              </>
-            )}
-          </div>
-
-          {/* Mobile: Just show status dot */}
-          <div className={`sm:hidden w-2 h-2 rounded-full ${isConnected ? 'bg-primary' : 'bg-white/30'}`} />
+        {/* Right Controls */}
+        <div className="flex items-center gap-2 md:gap-3">
+          {/* Connection Status */}
+          {isConnected ? (
+            <div className="badge-live">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
+              </span>
+              <span className="hidden sm:inline">LIVE</span>
+            </div>
+          ) : (
+            <div className="badge-offline">
+              <WifiOff className="h-3 w-3" />
+              <span className="hidden sm:inline">OFFLINE</span>
+            </div>
+          )}
 
           <div className="hidden md:block">
             <MetaTraderConnect />
@@ -186,7 +207,7 @@ export default function Dashboard() {
           <Button 
             variant="ghost" 
             size="icon" 
-            className="h-11 w-11 md:h-10 md:w-10 text-muted-foreground hover:text-foreground"
+            className="h-10 w-10 rounded-xl hover:bg-secondary"
             onClick={toggleTheme}
             data-testid="theme-toggle"
           >
@@ -195,21 +216,108 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* Desktop Layout */}
-      <main className="hidden md:flex flex-1 p-4 md:p-6 gap-4 overflow-hidden">
-        {/* Left Column - Account & Patterns */}
-        <div className="w-[280px] flex flex-col gap-4 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
-          <AccountPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} mt5AccountId={connectedAccount?.mt5AccountId || null} />
+      {/* Desktop Layout - Three Column Command Center */}
+      <main className="hidden md:flex flex-1 p-4 lg:p-6 gap-4 lg:gap-6 overflow-hidden">
+        {/* Left Column - Intelligence Hub */}
+        <div className="w-[300px] lg:w-[320px] flex flex-col gap-4 h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin pr-1">
+          {/* Quick Stats Cards */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="stat-card">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <Shield className="h-4 w-4 text-primary" />
+                </div>
+              </div>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Risk Level</p>
+              <p className="text-lg font-bold text-primary">LOW</p>
+            </div>
+            <div className="stat-card">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="h-8 w-8 rounded-lg bg-chart-2/10 flex items-center justify-center">
+                  <Target className="h-4 w-4 text-chart-2" />
+                </div>
+              </div>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Win Rate</p>
+              <p className="text-lg font-bold">72.5%</p>
+            </div>
+          </div>
+
+          {/* Account Panel */}
+          <AccountPanel 
+            metaApiAccountId={connectedAccount?.metaApiAccountId || null} 
+            mt5AccountId={connectedAccount?.mt5AccountId || null} 
+          />
+          
+          {/* Pattern Recognition */}
           <PatternRecognition />
+          
+          {/* Signal Scanner */}
           <SignalScanner />
         </div>
 
-        {/* Middle Column - Main Chart & Trade Panel */}
-        <div className="flex-1 flex flex-col gap-4 h-[calc(100vh-7rem)]">
-          <div className="flex-1 min-h-0">
+        {/* Center Column - Main Trading View */}
+        <div className="flex-1 flex flex-col gap-4 h-[calc(100vh-6rem)] min-w-0">
+          {/* Symbol Bar for Desktop */}
+          <div className="hidden lg:flex items-center justify-between px-4 py-3 bg-card/50 rounded-xl border border-border/50">
+            <div className="flex items-center gap-4">
+              <Select value={selectedSymbol} onValueChange={setSelectedSymbol}>
+                <SelectTrigger className="w-[160px] h-9 bg-secondary/50 border-0 font-mono" data-testid="symbol-switcher-desktop">
+                  <SelectValue>
+                    <div className="flex items-center gap-2">
+                      <Activity className="h-4 w-4 text-primary" />
+                      <span className="font-bold">{currentSymbolData?.label || selectedSymbol}</span>
+                    </div>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="bg-card border-border">
+                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider">FOREX</div>
+                  {TRADING_SYMBOLS.filter(s => s.category === 'Forex').map(symbol => (
+                    <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
+                      {symbol.label}
+                    </SelectItem>
+                  ))}
+                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">METALS</div>
+                  {TRADING_SYMBOLS.filter(s => s.category === 'Metals').map(symbol => (
+                    <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
+                      {symbol.label}
+                    </SelectItem>
+                  ))}
+                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">CRYPTO</div>
+                  {TRADING_SYMBOLS.filter(s => s.category === 'Crypto').map(symbol => (
+                    <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
+                      {symbol.label}
+                    </SelectItem>
+                  ))}
+                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">INDICES</div>
+                  {TRADING_SYMBOLS.filter(s => s.category === 'Indices').map(symbol => (
+                    <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
+                      {symbol.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-muted-foreground">Spread:</span>
+                <span className="font-mono font-medium">1.2</span>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/20">
+                <Brain className="h-4 w-4 text-primary" />
+                <span className="text-xs font-medium text-primary">AI Active</span>
+              </div>
+            </div>
+          </div>
+          
+          {/* Chart */}
+          <div className="flex-1 min-h-0 rounded-xl overflow-hidden border border-border/50">
             <TradingChart metaApiAccountId={connectedAccount?.metaApiAccountId} selectedSymbol={selectedSymbol} />
           </div>
-          <div className="h-56 shrink-0">
+          
+          {/* Trade Panel */}
+          <div className="h-52 lg:h-56 shrink-0">
             <TradePanel 
               metaApiAccountId={connectedAccount?.metaApiAccountId || null}
               mt5AccountId={connectedAccount?.mt5AccountId || null}
@@ -218,8 +326,8 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Right Column - AI Trader & Positions (Combined) */}
-        <div className="w-[320px] flex flex-col gap-4 h-[calc(100vh-7rem)] overflow-y-auto pb-10 scrollbar-hide">
+        {/* Right Column - AI Trader & Positions */}
+        <div className="w-[340px] lg:w-[360px] flex flex-col gap-4 h-[calc(100vh-6rem)] overflow-y-auto scrollbar-thin pl-1">
           <PositionsPanel 
             metaApiAccountId={connectedAccount?.metaApiAccountId || null}
             mt5AccountId={connectedAccount?.mt5AccountId || null}
@@ -228,13 +336,35 @@ export default function Dashboard() {
         </div>
       </main>
 
-      {/* Mobile Layout with Tabs */}
+      {/* Mobile Layout */}
       <main className="md:hidden flex-1 flex flex-col overflow-hidden">
-        {/* Mobile Content Area */}
-        <div className="flex-1 overflow-y-auto p-3 pb-20">
+        {/* Mobile Stats Bar */}
+        {isConnected && (
+          <div className="flex items-center justify-around px-4 py-3 bg-card/50 border-b border-border/30">
+            <div className="text-center">
+              <p className="text-[9px] text-muted-foreground uppercase">Balance</p>
+              <p className="text-sm font-bold mono-nums">${balance.toFixed(2)}</p>
+            </div>
+            <div className="w-px h-8 bg-border/30" />
+            <div className="text-center">
+              <p className="text-[9px] text-muted-foreground uppercase">Equity</p>
+              <p className="text-sm font-bold mono-nums">${equity.toFixed(2)}</p>
+            </div>
+            <div className="w-px h-8 bg-border/30" />
+            <div className="text-center">
+              <p className="text-[9px] text-muted-foreground uppercase">P/L</p>
+              <p className={`text-sm font-bold mono-nums ${dailyPL >= 0 ? 'text-primary' : 'text-destructive'}`}>
+                {dailyPL >= 0 ? '+' : ''}${dailyPL.toFixed(2)}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Mobile Content */}
+        <div className="flex-1 overflow-y-auto p-3 pb-24 scrollbar-hide">
           {mobileTab === 'chart' && (
-            <div className="space-y-3">
-              <div className="h-[300px]">
+            <div className="space-y-4">
+              <div className="h-[280px] rounded-xl overflow-hidden border border-border/50">
                 <TradingChart metaApiAccountId={connectedAccount?.metaApiAccountId} selectedSymbol={selectedSymbol} />
               </div>
               <TradePanel 
@@ -247,75 +377,86 @@ export default function Dashboard() {
           )}
           
           {mobileTab === 'account' && (
-            <div className="space-y-3">
+            <div className="space-y-4">
               <MetaTraderConnect />
-              <AccountPanel metaApiAccountId={connectedAccount?.metaApiAccountId || null} mt5AccountId={connectedAccount?.mt5AccountId || null} />
-            </div>
-          )}
-          
-          {mobileTab === 'positions' && (
-            <div className="space-y-3">
-              <PositionsPanel 
-                metaApiAccountId={connectedAccount?.metaApiAccountId || null}
-                mt5AccountId={connectedAccount?.mt5AccountId || null}
-                balance={accountInfo?.balance || 0}
+              <AccountPanel 
+                metaApiAccountId={connectedAccount?.metaApiAccountId || null} 
+                mt5AccountId={connectedAccount?.mt5AccountId || null} 
               />
             </div>
           )}
           
-          {mobileTab === 'signals' && (
-            <div className="space-y-3">
+          {mobileTab === 'positions' && (
+            <PositionsPanel 
+              metaApiAccountId={connectedAccount?.metaApiAccountId || null}
+              mt5AccountId={connectedAccount?.mt5AccountId || null}
+              balance={accountInfo?.balance || 0}
+            />
+          )}
+          
+          {mobileTab === 'ai' && (
+            <div className="space-y-4">
               <SignalScanner />
               <PatternRecognition />
             </div>
           )}
         </div>
 
-        {/* Mobile Bottom Navigation with Safe Area */}
-        <nav className="fixed bottom-0 left-0 right-0 bg-[#0a0a0a] border-t border-[#1a1a1a] flex items-center justify-around px-2 z-50" style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
-          <button
-            onClick={() => setMobileTab('chart')}
-            className={`flex flex-col items-center justify-center gap-1 min-h-[56px] min-w-[72px] px-3 rounded-lg transition-colors ${
-              mobileTab === 'chart' ? 'text-primary bg-primary/10' : 'text-white/50'
-            }`}
-            data-testid="mobile-tab-chart"
-          >
-            <LineChart className="h-6 w-6" />
-            <span className="text-[11px] font-medium">Chart</span>
-          </button>
-          
-          <button
-            onClick={() => setMobileTab('account')}
-            className={`flex flex-col items-center justify-center gap-1 min-h-[56px] min-w-[72px] px-3 rounded-lg transition-colors ${
-              mobileTab === 'account' ? 'text-primary bg-primary/10' : 'text-white/50'
-            }`}
-            data-testid="mobile-tab-account"
-          >
-            <Wallet className="h-6 w-6" />
-            <span className="text-[11px] font-medium">Account</span>
-          </button>
-          
-          <button
-            onClick={() => setMobileTab('positions')}
-            className={`flex flex-col items-center justify-center gap-1 min-h-[56px] min-w-[72px] px-3 rounded-lg transition-colors ${
-              mobileTab === 'positions' ? 'text-primary bg-primary/10' : 'text-white/50'
-            }`}
-            data-testid="mobile-tab-positions"
-          >
-            <Activity className="h-6 w-6" />
-            <span className="text-[11px] font-medium">Positions</span>
-          </button>
-          
-          <button
-            onClick={() => setMobileTab('signals')}
-            className={`flex flex-col items-center justify-center gap-1 min-h-[56px] min-w-[72px] px-3 rounded-lg transition-colors ${
-              mobileTab === 'signals' ? 'text-primary bg-primary/10' : 'text-white/50'
-            }`}
-            data-testid="mobile-tab-signals"
-          >
-            <Bot className="h-6 w-6" />
-            <span className="text-[11px] font-medium">Signals</span>
-          </button>
+        {/* Mobile Bottom Navigation */}
+        <nav className="fixed bottom-0 left-0 right-0 bg-card/95 backdrop-blur-xl border-t border-border/50 z-50 safe-bottom">
+          <div className="flex items-center justify-around px-2 py-2">
+            <button
+              onClick={() => setMobileTab('chart')}
+              className={`flex flex-col items-center justify-center gap-1 min-h-[52px] min-w-[64px] px-3 rounded-xl transition-all ${
+                mobileTab === 'chart' 
+                  ? 'text-primary bg-primary/10' 
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+              data-testid="mobile-tab-chart"
+            >
+              <LineChart className="h-5 w-5" />
+              <span className="text-[10px] font-medium">Chart</span>
+            </button>
+            
+            <button
+              onClick={() => setMobileTab('account')}
+              className={`flex flex-col items-center justify-center gap-1 min-h-[52px] min-w-[64px] px-3 rounded-xl transition-all ${
+                mobileTab === 'account' 
+                  ? 'text-primary bg-primary/10' 
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+              data-testid="mobile-tab-account"
+            >
+              <Wallet className="h-5 w-5" />
+              <span className="text-[10px] font-medium">Account</span>
+            </button>
+            
+            <button
+              onClick={() => setMobileTab('positions')}
+              className={`flex flex-col items-center justify-center gap-1 min-h-[52px] min-w-[64px] px-3 rounded-xl transition-all ${
+                mobileTab === 'positions' 
+                  ? 'text-primary bg-primary/10' 
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+              data-testid="mobile-tab-positions"
+            >
+              <Activity className="h-5 w-5" />
+              <span className="text-[10px] font-medium">Trades</span>
+            </button>
+            
+            <button
+              onClick={() => setMobileTab('ai')}
+              className={`flex flex-col items-center justify-center gap-1 min-h-[52px] min-w-[64px] px-3 rounded-xl transition-all ${
+                mobileTab === 'ai' 
+                  ? 'text-primary bg-primary/10' 
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+              data-testid="mobile-tab-ai"
+            >
+              <Sparkles className="h-5 w-5" />
+              <span className="text-[10px] font-medium">AI</span>
+            </button>
+          </div>
         </nav>
       </main>
     </div>

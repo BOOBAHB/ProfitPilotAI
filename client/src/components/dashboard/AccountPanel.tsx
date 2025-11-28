@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Wallet, TrendingUp, TrendingDown, DollarSign, Shield, BarChart3, RefreshCw, Zap, Send, Clock, CheckCircle, XCircle, ArrowRight, AlertCircle } from "lucide-react";
+import { Wallet, TrendingUp, TrendingDown, DollarSign, Shield, BarChart3, RefreshCw, Zap, Send, Clock, CheckCircle, XCircle, ArrowRight, AlertCircle, Sparkles } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { mt5Api, withdrawalApi } from "@/lib/api";
 import { useEffect, useState, useCallback, useRef } from "react";
@@ -118,7 +118,6 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
     setTimeout(() => setIsManualRefreshing(false), 500);
   }, [refetch]);
 
-  // Track balance changes with visual feedback
   useEffect(() => {
     if (accountInfo?.balance !== undefined && prevBalance !== 0) {
       const change = accountInfo.balance - prevBalance;
@@ -133,7 +132,6 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
     }
   }, [accountInfo?.balance]);
 
-  // Track equity changes with visual feedback
   useEffect(() => {
     if (accountInfo?.equity !== undefined && prevEquity !== 0) {
       const change = accountInfo.equity - prevEquity;
@@ -150,19 +148,21 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
 
   if (!metaApiAccountId) {
     return (
-      <Card className="glass-panel" data-testid="account-panel">
-        <CardHeader className="pb-2 border-b border-border">
-          <CardTitle className="text-sm font-medium flex items-center gap-2 text-foreground">
-            <Wallet className="h-4 w-4" />
-            ACCOUNT STATUS
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-center py-4">
-            <p className="text-muted-foreground text-sm">Connect your MT5 account to see live balance</p>
+      <div className="glass-panel p-5" data-testid="account-panel">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
+            <Wallet className="h-5 w-5 text-primary" />
           </div>
-        </CardContent>
-      </Card>
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">Account Status</h3>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Not Connected</p>
+          </div>
+        </div>
+        <div className="text-center py-6 px-4 rounded-xl bg-secondary/50 border border-dashed border-border">
+          <Sparkles className="h-8 w-8 text-muted-foreground mx-auto mb-3 opacity-50" />
+          <p className="text-sm text-muted-foreground">Connect your MT5 account to see live balance</p>
+        </div>
+      </div>
     );
   }
 
@@ -181,134 +181,182 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
   };
 
   return (
-    <Card className="glass-panel" data-testid="account-panel">
-      <CardHeader className="pb-2 border-b border-border">
+    <div className="glass-panel overflow-hidden" data-testid="account-panel">
+      {/* Header */}
+      <div className="px-5 py-4 border-b border-border/50 bg-gradient-to-r from-card to-transparent">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium flex items-center gap-2 text-foreground">
-            <Wallet className="h-4 w-4" />
-            LIVE ACCOUNT
-            {(isStale || isRateLimited) && (
-              <Badge variant="outline" className="bg-yellow-500/10 text-yellow-500 border-yellow-500/30 text-[9px] px-1.5 py-0 gap-1">
-                <AlertCircle className="h-2.5 w-2.5" />
-                {isRateLimited ? 'Rate Limited' : 'Delayed'} {getStaleTimeAgo()}
-              </Badge>
-            )}
-          </CardTitle>
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className="bg-muted text-muted-foreground border-border text-[10px]">
-              {accountInfo?.broker || 'FP Markets'}
-            </Badge>
-            <RefreshCw 
-              className={`h-3 w-3 text-muted-foreground cursor-pointer hover:text-foreground transition-colors ${isManualRefreshing ? 'animate-spin' : ''}`} 
-              onClick={handleManualRefresh}
-            />
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
+              <Wallet className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-foreground">Live Account</h3>
+                {(isStale || isRateLimited) && (
+                  <Badge variant="outline" className="bg-yellow-500/10 text-yellow-500 border-yellow-500/30 text-[9px] px-1.5 py-0 gap-1">
+                    <AlertCircle className="h-2.5 w-2.5" />
+                    {isRateLimited ? 'Rate Limited' : 'Delayed'} {getStaleTimeAgo()}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{accountInfo?.broker || 'FP Markets'}</p>
+            </div>
           </div>
+          <button
+            onClick={handleManualRefresh}
+            className="h-8 w-8 rounded-lg bg-secondary/50 hover:bg-secondary flex items-center justify-center transition-colors"
+          >
+            <RefreshCw className={`h-4 w-4 text-muted-foreground ${isManualRefreshing ? 'animate-spin' : ''}`} />
+          </button>
         </div>
-      </CardHeader>
-      <CardContent className="pt-4">
+      </div>
+
+      {/* Content */}
+      <div className="p-5">
         {isLoading && !accountInfo ? (
           <div className="flex items-center justify-center py-8">
-            <div className="flex flex-col items-center gap-2">
-              <RefreshCw className="h-6 w-6 text-muted-foreground animate-spin" />
+            <div className="flex flex-col items-center gap-3">
+              <div className="h-12 w-12 rounded-xl bg-secondary/50 flex items-center justify-center">
+                <RefreshCw className="h-6 w-6 text-primary animate-spin" />
+              </div>
               <span className="text-xs text-muted-foreground">Loading account...</span>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Balance */}
-            <div className={`flex items-center justify-between p-2 rounded transition-all duration-300 ${isBalanceFlashing ? (isBalanceUp ? 'bg-primary/20 border border-primary/40' : 'bg-destructive/20 border border-destructive/40') : ''}`}>
-              <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                <DollarSign className={`h-4 w-4 ${isBalanceFlashing ? (isBalanceUp ? 'text-primary' : 'text-destructive') : ''}`} />
-                Balance
-              </div>
-              <div className="text-right">
-                <span className={`text-xl font-bold font-mono transition-all duration-300 ${isBalanceFlashing ? (isBalanceUp ? 'text-primary scale-110' : 'text-destructive scale-110') : 'text-foreground'}`} data-testid="account-balance">
-                  ${accountInfo?.balance?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
-                </span>
-                <span className="text-xs text-muted-foreground ml-1">{accountInfo?.currency || 'USD'}</span>
-                {isBalanceFlashing && balanceChange !== 0 && (
-                  <div className={`text-xs font-mono mt-1 ${isBalanceUp ? 'text-primary' : 'text-destructive'}`}>
-                    {isBalanceUp ? '+' : ''}{balanceChange.toFixed(2)}
+            {/* Balance Card */}
+            <div className={`relative p-4 rounded-xl transition-all duration-300 ${
+              isBalanceFlashing 
+                ? (isBalanceUp ? 'bg-primary/10 border border-primary/30 glow-profit' : 'bg-destructive/10 border border-destructive/30 glow-loss') 
+                : 'bg-secondary/50 border border-transparent'
+            }`}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${
+                    isBalanceFlashing 
+                      ? (isBalanceUp ? 'bg-primary/20' : 'bg-destructive/20') 
+                      : 'bg-secondary'
+                  }`}>
+                    <DollarSign className={`h-4 w-4 ${isBalanceFlashing ? (isBalanceUp ? 'text-primary' : 'text-destructive') : 'text-muted-foreground'}`} />
                   </div>
-                )}
+                  <span className="text-sm text-muted-foreground">Balance</span>
+                </div>
+                <div className="text-right">
+                  <span className={`text-xl font-bold mono-nums transition-all duration-300 ${
+                    isBalanceFlashing ? (isBalanceUp ? 'text-primary' : 'text-destructive') : 'text-foreground'
+                  }`} data-testid="account-balance">
+                    ${accountInfo?.balance?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
+                  </span>
+                  {isBalanceFlashing && balanceChange !== 0 && (
+                    <div className={`text-xs mono-nums mt-0.5 ${isBalanceUp ? 'text-primary' : 'text-destructive'}`}>
+                      {isBalanceUp ? '+' : ''}{balanceChange.toFixed(2)}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
-            {/* Equity */}
-            <div className={`flex items-center justify-between p-2 rounded transition-all duration-300 ${isEquityFlashing ? (isEquityUp ? 'bg-primary/10 border border-primary/30' : 'bg-destructive/10 border border-destructive/30') : ''}`}>
-              <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                <BarChart3 className={`h-4 w-4 ${isEquityFlashing ? (isEquityUp ? 'text-primary' : 'text-destructive') : ''}`} />
-                Equity
-                {isEquityFlashing && <Zap className={`h-3 w-3 ${isEquityUp ? 'text-primary' : 'text-destructive'} animate-pulse`} />}
-              </div>
-              <div className="text-right flex flex-col items-end">
-                <div className="flex items-center gap-2">
-                  <span className={`text-lg font-bold font-mono transition-all duration-300 ${isEquityFlashing ? (isEquityUp ? 'text-primary scale-105' : 'text-destructive scale-105') : (isEquityUp ? 'text-primary' : 'text-destructive')}`} data-testid="account-equity">
-                    ${accountInfo?.equity?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
-                  </span>
-                  {equityChange !== 0 && (
-                    <span className={`text-xs ${isEquityUp ? 'text-primary' : 'text-destructive'}`}>
-                      {isEquityUp ? '↑' : '↓'}
+            {/* Equity Card */}
+            <div className={`relative p-4 rounded-xl transition-all duration-300 ${
+              isEquityFlashing 
+                ? (isEquityUp ? 'bg-primary/10 border border-primary/30' : 'bg-destructive/10 border border-destructive/30') 
+                : 'bg-secondary/50 border border-transparent'
+            }`}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${
+                    isEquityFlashing 
+                      ? (isEquityUp ? 'bg-primary/20' : 'bg-destructive/20') 
+                      : 'bg-secondary'
+                  }`}>
+                    <BarChart3 className={`h-4 w-4 ${isEquityFlashing ? (isEquityUp ? 'text-primary' : 'text-destructive') : 'text-muted-foreground'}`} />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">Equity</span>
+                    {isEquityFlashing && <Zap className={`h-3 w-3 ${isEquityUp ? 'text-primary' : 'text-destructive'} animate-pulse`} />}
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="flex items-center gap-2">
+                    <span className={`text-lg font-bold mono-nums transition-all duration-300 ${
+                      isEquityFlashing 
+                        ? (isEquityUp ? 'text-primary' : 'text-destructive') 
+                        : (profit >= 0 ? 'text-primary' : 'text-destructive')
+                    }`} data-testid="account-equity">
+                      ${accountInfo?.equity?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}
+                    </span>
+                    {equityChange !== 0 && (
+                      <span className={`text-xs ${isEquityUp ? 'text-primary' : 'text-destructive'}`}>
+                        {isEquityUp ? '↑' : '↓'}
+                      </span>
+                    )}
+                  </div>
+                  {isEquityFlashing && equityChange !== 0 && (
+                    <span className={`text-[10px] mono-nums ${isEquityUp ? 'text-primary' : 'text-destructive'}`}>
+                      {isEquityUp ? '+' : ''}{equityChange.toFixed(2)}
                     </span>
                   )}
                 </div>
-                {isEquityFlashing && equityChange !== 0 && (
-                  <span className={`text-[10px] font-mono ${isEquityUp ? 'text-primary' : 'text-destructive'}`}>
-                    {isEquityUp ? '+' : ''}{equityChange.toFixed(2)}
-                  </span>
-                )}
               </div>
             </div>
 
             {/* Floating P/L */}
-            <div className="flex items-center justify-between p-2 rounded bg-muted border border-border">
-              <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                {isProfit ? <TrendingUp className="h-4 w-4 text-primary" /> : <TrendingDown className="h-4 w-4 text-destructive" />}
-                Floating P/L
-              </div>
-              <div className="text-right">
-                <span className={`text-lg font-bold font-mono ${isProfit ? 'text-primary' : 'text-destructive'}`} data-testid="account-profit">
-                  {isProfit ? '+' : ''}{profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-                <span className={`text-xs ml-1 ${isProfit ? 'text-primary' : 'text-destructive'}`}>
-                  ({isProfit ? '+' : ''}{profitPercent.toFixed(2)}%)
-                </span>
+            <div className={`p-4 rounded-xl ${isProfit ? 'bg-primary/5 border border-primary/20' : 'bg-destructive/5 border border-destructive/20'}`}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className={`h-9 w-9 rounded-lg flex items-center justify-center ${isProfit ? 'bg-primary/10' : 'bg-destructive/10'}`}>
+                    {isProfit ? <TrendingUp className="h-4 w-4 text-primary" /> : <TrendingDown className="h-4 w-4 text-destructive" />}
+                  </div>
+                  <span className="text-sm text-muted-foreground">Floating P/L</span>
+                </div>
+                <div className="text-right">
+                  <span className={`text-lg font-bold mono-nums ${isProfit ? 'text-primary' : 'text-destructive'}`} data-testid="account-profit">
+                    {isProfit ? '+' : ''}{profit.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </span>
+                  <span className={`text-xs ml-1.5 ${isProfit ? 'text-primary' : 'text-destructive'}`}>
+                    ({isProfit ? '+' : ''}{profitPercent.toFixed(2)}%)
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* Margin Info */}
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="flex items-center justify-between p-2 rounded bg-muted">
-                <span className="text-muted-foreground">Margin</span>
-                <span className="font-mono text-foreground">${accountInfo?.margin?.toFixed(2) || '0.00'}</span>
+            {/* Margin Info Grid */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3 rounded-xl bg-secondary/30 border border-border/50">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Margin Used</p>
+                <p className="text-sm font-bold mono-nums">${accountInfo?.margin?.toFixed(2) || '0.00'}</p>
               </div>
-              <div className="flex items-center justify-between p-2 rounded bg-muted">
-                <span className="text-muted-foreground">Free</span>
-                <span className="font-mono text-primary">${accountInfo?.freeMargin?.toFixed(2) || '0.00'}</span>
+              <div className="p-3 rounded-xl bg-secondary/30 border border-border/50">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Free Margin</p>
+                <p className="text-sm font-bold mono-nums text-primary">${accountInfo?.freeMargin?.toFixed(2) || '0.00'}</p>
               </div>
             </div>
 
             {/* Leverage */}
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-1 text-muted-foreground">
-                <Shield className="h-3 w-3" />
-                Leverage
+            <div className="flex items-center justify-between p-3 rounded-xl bg-secondary/30 border border-border/50">
+              <div className="flex items-center gap-2">
+                <Shield className="h-4 w-4 text-muted-foreground" />
+                <span className="text-sm text-muted-foreground">Leverage</span>
               </div>
-              <Badge variant="outline" className="text-[10px]">1:{accountInfo?.leverage || 500}</Badge>
+              <Badge className="bg-primary/10 text-primary border-primary/20 text-xs">1:{accountInfo?.leverage || 500}</Badge>
             </div>
 
             {/* E-Transfer Withdrawal Section */}
-            <div className="border-t border-border pt-4 mt-4">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Send className="h-4 w-4 text-primary" />
-                  <span className="text-sm font-medium text-foreground">E-Transfer Withdrawal</span>
+            <div className="border-t border-border/50 pt-5 mt-5">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-chart-2/20 to-chart-2/5 flex items-center justify-center">
+                    <Send className="h-4 w-4 text-chart-2" />
+                  </div>
+                  <div>
+                    <span className="text-sm font-medium text-foreground">E-Transfer</span>
+                    <p className="text-[10px] text-muted-foreground">Request Withdrawal</p>
+                  </div>
                 </div>
                 {!showWithdrawalForm && (
                   <Button
                     size="sm"
-                    variant="outline"
-                    className="text-xs h-7"
+                    className="h-8 px-4 bg-chart-2 hover:bg-chart-2/90 text-white text-xs"
                     onClick={() => setShowWithdrawalForm(true)}
                     disabled={!mt5AccountId}
                     data-testid="button-request-withdrawal"
@@ -319,8 +367,8 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
               </div>
 
               {showWithdrawalForm && (
-                <div className="space-y-3 p-3 rounded border border-border bg-muted/50 mb-3">
-                  <div className="space-y-1.5">
+                <div className="space-y-3 p-4 rounded-xl border border-border bg-secondary/30 mb-4">
+                  <div className="space-y-2">
                     <Label htmlFor="withdrawal-amount" className="text-xs text-muted-foreground">Amount ($)</Label>
                     <Input
                       id="withdrawal-amount"
@@ -330,11 +378,11 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
                       placeholder="0.00"
                       value={withdrawalForm.amount}
                       onChange={(e) => setWithdrawalForm(prev => ({ ...prev, amount: e.target.value }))}
-                      className="h-8 text-sm"
+                      className="h-9 bg-background/50 border-border/50"
                       data-testid="input-withdrawal-amount"
                     />
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <Label htmlFor="recipient-name" className="text-xs text-muted-foreground">Recipient Name</Label>
                     <Input
                       id="recipient-name"
@@ -342,11 +390,11 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
                       placeholder="John Doe"
                       value={withdrawalForm.recipientName}
                       onChange={(e) => setWithdrawalForm(prev => ({ ...prev, recipientName: e.target.value }))}
-                      className="h-8 text-sm"
+                      className="h-9 bg-background/50 border-border/50"
                       data-testid="input-recipient-name"
                     />
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <Label htmlFor="recipient-email" className="text-xs text-muted-foreground">E-Transfer Email</Label>
                     <Input
                       id="recipient-email"
@@ -354,11 +402,11 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
                       placeholder="email@example.com"
                       value={withdrawalForm.recipientEmail}
                       onChange={(e) => setWithdrawalForm(prev => ({ ...prev, recipientEmail: e.target.value }))}
-                      className="h-8 text-sm"
+                      className="h-9 bg-background/50 border-border/50"
                       data-testid="input-recipient-email"
                     />
                   </div>
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
                     <Label htmlFor="withdrawal-notes" className="text-xs text-muted-foreground">Notes (optional)</Label>
                     <Input
                       id="withdrawal-notes"
@@ -366,7 +414,7 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
                       placeholder="Any special instructions..."
                       value={withdrawalForm.notes}
                       onChange={(e) => setWithdrawalForm(prev => ({ ...prev, notes: e.target.value }))}
-                      className="h-8 text-sm"
+                      className="h-9 bg-background/50 border-border/50"
                       data-testid="input-withdrawal-notes"
                     />
                   </div>
@@ -374,7 +422,7 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
                     <Button
                       size="sm"
                       variant="outline"
-                      className="flex-1 text-xs h-8"
+                      className="flex-1 h-9"
                       onClick={() => setShowWithdrawalForm(false)}
                       data-testid="button-cancel-withdrawal"
                     >
@@ -382,7 +430,7 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
                     </Button>
                     <Button
                       size="sm"
-                      className="flex-1 text-xs h-8"
+                      className="flex-1 h-9 bg-chart-2 hover:bg-chart-2/90 text-white"
                       onClick={handleWithdrawalSubmit}
                       disabled={withdrawalMutation.isPending}
                       data-testid="button-submit-withdrawal"
@@ -396,24 +444,31 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
               {/* Withdrawal History */}
               {withdrawals && withdrawals.length > 0 && (
                 <div className="space-y-2">
-                  <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Recent Requests</p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Recent Requests</p>
                   {withdrawals.slice(0, 3).map((w) => (
-                    <div key={w.id} className="flex items-center justify-between p-2 rounded border border-border bg-muted/30 text-xs" data-testid={`withdrawal-request-${w.id}`}>
-                      <div className="flex items-center gap-2">
-                        {w.status === 'pending' && <Clock className="h-3 w-3 text-yellow-500" />}
-                        {w.status === 'processing' && <ArrowRight className="h-3 w-3 text-blue-500 animate-pulse" />}
-                        {w.status === 'completed' && <CheckCircle className="h-3 w-3 text-primary" />}
-                        {w.status === 'rejected' && <XCircle className="h-3 w-3 text-destructive" />}
-                        <span className="font-mono text-foreground">${parseFloat(w.amount).toFixed(2)}</span>
+                    <div key={w.id} className="flex items-center justify-between p-3 rounded-xl bg-secondary/30 border border-border/50" data-testid={`withdrawal-request-${w.id}`}>
+                      <div className="flex items-center gap-3">
+                        <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${
+                          w.status === 'completed' ? 'bg-primary/10' :
+                          w.status === 'rejected' ? 'bg-destructive/10' :
+                          w.status === 'processing' ? 'bg-chart-2/10' :
+                          'bg-yellow-500/10'
+                        }`}>
+                          {w.status === 'pending' && <Clock className="h-4 w-4 text-yellow-500" />}
+                          {w.status === 'processing' && <ArrowRight className="h-4 w-4 text-chart-2 animate-pulse" />}
+                          {w.status === 'completed' && <CheckCircle className="h-4 w-4 text-primary" />}
+                          {w.status === 'rejected' && <XCircle className="h-4 w-4 text-destructive" />}
+                        </div>
+                        <span className="font-bold mono-nums">${parseFloat(w.amount).toFixed(2)}</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <Badge 
                           variant="outline" 
                           className={`text-[9px] ${
-                            w.status === 'completed' ? 'border-primary/50 text-primary' :
-                            w.status === 'rejected' ? 'border-destructive/50 text-destructive' :
-                            w.status === 'processing' ? 'border-blue-500/50 text-blue-500' :
-                            'border-yellow-500/50 text-yellow-500'
+                            w.status === 'completed' ? 'border-primary/50 text-primary bg-primary/10' :
+                            w.status === 'rejected' ? 'border-destructive/50 text-destructive bg-destructive/10' :
+                            w.status === 'processing' ? 'border-chart-2/50 text-chart-2 bg-chart-2/10' :
+                            'border-yellow-500/50 text-yellow-500 bg-yellow-500/10'
                           }`}
                         >
                           {w.status.toUpperCase()}
@@ -429,7 +484,7 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
             </div>
           </div>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

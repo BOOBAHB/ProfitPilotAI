@@ -732,219 +732,280 @@ export function PositionsPanel({ metaApiAccountId, mt5AccountId, balance = 0 }: 
 
   if (!metaApiAccountId) {
     return (
-      <Card className="glass-panel h-full" data-testid="positions-panel">
-        <CardHeader className="pb-2 border-b border-border">
-          <CardTitle className="text-sm font-medium flex items-center gap-2 text-foreground">
-            <Activity className="h-4 w-4" />
-            AI TRADER & POSITIONS
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="text-center py-8">
-            <p className="text-muted-foreground text-sm">Connect your MT5 account to start trading</p>
+      <div className="glass-panel h-full" data-testid="positions-panel">
+        <div className="px-5 py-4 border-b border-border/50 bg-gradient-to-r from-card to-transparent">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-chart-2/20 to-chart-2/5 flex items-center justify-center">
+              <Bot className="h-5 w-5 text-chart-2" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">AI Trading Center</h3>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Not Connected</p>
+            </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+        <div className="p-5">
+          <div className="text-center py-8 px-4 rounded-xl bg-secondary/50 border border-dashed border-border">
+            <Brain className="h-10 w-10 text-muted-foreground mx-auto mb-3 opacity-50" />
+            <p className="text-sm text-muted-foreground">Connect your MT5 account to start AI trading</p>
+          </div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <Card className="glass-panel h-full flex flex-col" data-testid="positions-panel">
-      <CardHeader className="pb-2 border-b border-border">
+    <div className="glass-panel h-full flex flex-col overflow-hidden" data-testid="positions-panel">
+      {/* AI Trader Header */}
+      <div className="px-5 py-4 border-b border-border/50 bg-gradient-to-r from-card to-transparent">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm font-medium flex items-center gap-2 text-foreground">
-            <Bot className="h-4 w-4" />
-            AI TRADER
-          </CardTitle>
-          <div className="flex items-center gap-2">
-            <Switch
-              checked={isEnabled}
-              onCheckedChange={setIsEnabled}
-              disabled={!canEnable}
-              data-testid="auto-trade-toggle"
-            />
-            {isEnabled && <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />}
+          <div className="flex items-center gap-3">
+            <div className={`h-10 w-10 rounded-xl flex items-center justify-center transition-all ${
+              isEnabled ? 'bg-gradient-to-br from-primary/30 to-primary/10 glow-primary' : 'bg-gradient-to-br from-chart-2/20 to-chart-2/5'
+            }`}>
+              <Brain className={`h-5 w-5 ${isEnabled ? 'text-primary' : 'text-chart-2'}`} />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                AI Trader
+                {isEnabled && (
+                  <span className="relative flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary" />
+                  </span>
+                )}
+              </h3>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{config.name}</p>
+            </div>
           </div>
+          <Switch
+            checked={isEnabled}
+            onCheckedChange={setIsEnabled}
+            disabled={!canEnable}
+            className="data-[state=checked]:bg-primary"
+            data-testid="auto-trade-toggle"
+          />
         </div>
-      </CardHeader>
+      </div>
 
-      <CardContent className="p-3 flex-1 flex flex-col gap-3 overflow-hidden">
-        <div className="flex gap-1">
+      <div className="p-4 flex-1 flex flex-col gap-4 overflow-hidden">
+        {/* Mode Selector */}
+        <div className="grid grid-cols-5 gap-1.5">
           {(Object.keys(TRADING_MODES) as TradingMode[]).map(mode => {
             const modeConfig = TRADING_MODES[mode];
+            const isActive = activeMode === mode;
             return (
               <button
                 key={mode}
                 onClick={() => setActiveMode(mode)}
-                className={`flex-1 p-1.5 rounded text-[10px] font-medium transition-all ${
-                  activeMode === mode ? `${modeConfig.bgColor} ${modeConfig.color} border` : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+                className={`p-2.5 rounded-xl text-[10px] font-medium transition-all flex flex-col items-center gap-1 ${
+                  isActive 
+                    ? 'bg-primary/15 text-primary border border-primary/30 shadow-sm' 
+                    : 'bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground border border-transparent'
                 }`}
                 data-testid={`mode-${mode}`}
               >
-                <div className="flex items-center justify-center gap-1">
+                <div className={`h-7 w-7 rounded-lg flex items-center justify-center ${isActive ? 'bg-primary/20' : 'bg-secondary'}`}>
                   {modeConfig.icon}
-                  <span className="hidden sm:inline">{modeConfig.name.split(' ')[0]}</span>
                 </div>
+                <span className="truncate w-full text-center">{modeConfig.name.split(' ')[0]}</span>
               </button>
             );
           })}
         </div>
 
-        <div className={`p-2 rounded ${config.bgColor} border`}>
-          <div className="flex items-center justify-between mb-1">
-            <div className="flex items-center gap-1.5">
-              <Eye className="h-3 w-3 text-muted-foreground" />
-              <span className="text-[10px] text-muted-foreground">STATUS</span>
+        {/* AI Status Card */}
+        <div className={`p-4 rounded-xl border transition-all ${
+          isEnabled ? 'bg-primary/5 border-primary/20' : 'bg-secondary/50 border-border/50'
+        }`}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center gap-2">
+              <Eye className="h-4 w-4 text-muted-foreground" />
+              <span className="text-[10px] text-muted-foreground uppercase tracking-wider">AI Status</span>
             </div>
             {currentRecovery.isActive && (
-              <Badge variant="outline" className="text-[8px] text-orange-500 border-orange-500/50">
+              <Badge className="bg-orange-500/10 text-orange-500 border-orange-500/30 text-[9px]">
                 RECOVERY {currentRecovery.currentMultiplier.toFixed(1)}x
               </Badge>
             )}
           </div>
-          <p className="text-xs text-foreground font-mono truncate">{aiStatus}</p>
+          <p className="text-sm text-foreground font-mono truncate">{aiStatus}</p>
           {aiDecision && (
-            <p className={`text-[10px] font-mono truncate ${aiDecision.includes('EXECUTED') || aiDecision.includes('ENTERING') ? 'text-primary' : aiDecision.includes('SKIP') ? 'text-yellow-500' : 'text-muted-foreground'}`}>
+            <p className={`text-[10px] font-mono truncate mt-1 ${
+              aiDecision.includes('EXECUTED') || aiDecision.includes('ENTERING') 
+                ? 'text-primary' 
+                : aiDecision.includes('SKIP') 
+                  ? 'text-yellow-500' 
+                  : 'text-muted-foreground'
+            }`}>
               {aiDecision}
             </p>
           )}
         </div>
 
-        <div className="grid grid-cols-4 gap-1.5 text-center">
-          <div className="p-1.5 rounded bg-muted border border-border">
-            <p className="text-[9px] text-muted-foreground">Trades</p>
-            <p className="text-sm font-bold font-mono text-foreground">{tradesExecuted}</p>
+        {/* Stats Grid */}
+        <div className="grid grid-cols-4 gap-2">
+          <div className="p-3 rounded-xl bg-secondary/50 border border-border/50 text-center">
+            <p className="text-[9px] text-muted-foreground uppercase tracking-wider">Trades</p>
+            <p className="text-lg font-bold mono-nums">{tradesExecuted}</p>
           </div>
-          <div className="p-1.5 rounded bg-primary/10 border border-primary/20">
-            <p className="text-[9px] text-muted-foreground">Won</p>
-            <p className="text-sm font-bold font-mono text-primary">{tradesWon}</p>
+          <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 text-center">
+            <p className="text-[9px] text-muted-foreground uppercase tracking-wider">Won</p>
+            <p className="text-lg font-bold mono-nums text-primary">{tradesWon}</p>
           </div>
-          <div className="p-1.5 rounded bg-destructive/10 border border-destructive/20">
-            <p className="text-[9px] text-muted-foreground">Lost</p>
-            <p className="text-sm font-bold font-mono text-destructive">{tradesLost}</p>
+          <div className="p-3 rounded-xl bg-destructive/5 border border-destructive/20 text-center">
+            <p className="text-[9px] text-muted-foreground uppercase tracking-wider">Lost</p>
+            <p className="text-lg font-bold mono-nums text-destructive">{tradesLost}</p>
           </div>
-          <div className="p-1.5 rounded bg-primary/10 border border-primary/20">
-            <p className="text-[9px] text-muted-foreground">Profit</p>
-            <p className="text-sm font-bold font-mono text-primary">+${profitsTaken.toFixed(2)}</p>
+          <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 text-center">
+            <p className="text-[9px] text-muted-foreground uppercase tracking-wider">Profit</p>
+            <p className="text-lg font-bold mono-nums text-primary">+${profitsTaken.toFixed(0)}</p>
           </div>
         </div>
 
-        <div className="flex items-center justify-between px-2 py-1.5 rounded bg-muted/50 border border-border">
-          <span className="text-xs text-muted-foreground">Day P&L</span>
+        {/* Daily P&L Bar */}
+        <div className="flex items-center justify-between p-3 rounded-xl bg-secondary/30 border border-border/50">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-mono text-primary">+${(dailyPnLData?.totalProfit || 0).toFixed(2)}</span>
-            <span className="text-xs font-mono text-destructive">-${(dailyLossData?.currentLoss || 0).toFixed(2)}</span>
-            <span className={`text-xs font-bold font-mono ${(dailyPnLData?.netPnL || 0) >= 0 ? 'text-primary' : 'text-destructive'}`}>
-              Net: {(dailyPnLData?.netPnL || 0) >= 0 ? '+' : ''}${(dailyPnLData?.netPnL || 0).toFixed(2)}
+            <DollarSign className="h-4 w-4 text-muted-foreground" />
+            <span className="text-xs text-muted-foreground">Daily P&L</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs mono-nums text-primary">+${(dailyPnLData?.totalProfit || 0).toFixed(2)}</span>
+            <span className="text-xs mono-nums text-destructive">-${(dailyLossData?.currentLoss || 0).toFixed(2)}</span>
+            <span className={`text-sm font-bold mono-nums ${(dailyPnLData?.netPnL || 0) >= 0 ? 'text-primary' : 'text-destructive'}`}>
+              {(dailyPnLData?.netPnL || 0) >= 0 ? '+' : ''}${(dailyPnLData?.netPnL || 0).toFixed(2)}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-border pt-2">
-          <div className="flex items-center gap-2">
-            <Activity className="h-3.5 w-3.5 text-foreground" />
-            <span className="text-xs font-medium text-foreground">POSITIONS</span>
-            {positions && positions.length > 0 && (
-              <Badge variant="outline" className="text-[10px] border-border">{positions.length}</Badge>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            {isFetching && !isManualRefreshing && (
-              <div className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
-            )}
-            <span className={`text-xs font-mono font-bold ${isProfit ? 'text-primary' : 'text-destructive'}`}>
-              {isProfit ? '+' : ''}{totalProfit.toFixed(2)}
-            </span>
-            <RefreshCw 
-              className={`h-3 w-3 text-muted-foreground cursor-pointer hover:text-foreground ${isManualRefreshing ? 'animate-spin' : ''}`}
-              onClick={handleManualRefresh}
-            />
-          </div>
-        </div>
-
-        <ScrollArea className="flex-1 min-h-0">
-          {isLoading && !positions ? (
-            <div className="flex items-center justify-center py-6">
-              <RefreshCw className="h-5 w-5 text-muted-foreground animate-spin" />
-            </div>
-          ) : positions && positions.length > 0 ? (
-            <div className="space-y-1">
-              {pendingTrade && (
-                <div className="p-2 bg-primary/10 border border-primary/30 rounded animate-pulse">
-                  <div className="flex items-center gap-2">
-                    <Loader2 className="h-3 w-3 text-primary animate-spin" />
-                    <span className="text-[10px] text-primary">Opening {pendingTrade}...</span>
-                  </div>
-                </div>
+        {/* Positions Section */}
+        <div className="border-t border-border/50 pt-4 flex-1 flex flex-col min-h-0">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-foreground" />
+              <span className="text-sm font-semibold text-foreground">Open Positions</span>
+              {positions && positions.length > 0 && (
+                <Badge className="bg-secondary text-foreground text-[10px]">{positions.length}</Badge>
               )}
-              {positions.map((position) => {
-                const isBuy = position.type === 'POSITION_TYPE_BUY';
-                const isPositionProfit = position.profit >= 0;
-                const pips = isBuy 
-                  ? (position.currentPrice - position.openPrice) * 10000
-                  : (position.openPrice - position.currentPrice) * 10000;
-                const isNew = newPositionIds.has(position.id);
+            </div>
+            <div className="flex items-center gap-3">
+              {isFetching && !isManualRefreshing && (
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-primary" />
+                </span>
+              )}
+              <span className={`text-sm font-bold mono-nums ${isProfit ? 'text-primary' : 'text-destructive'}`}>
+                {isProfit ? '+' : ''}{totalProfit.toFixed(2)}
+              </span>
+              <button
+                onClick={handleManualRefresh}
+                className="h-7 w-7 rounded-lg bg-secondary/50 hover:bg-secondary flex items-center justify-center transition-colors"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 text-muted-foreground ${isManualRefreshing ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+          </div>
 
-                return (
-                  <div 
-                    key={position.id} 
-                    className={`p-2 rounded border hover:bg-muted/50 transition-all group ${
-                      isNew ? 'bg-primary/20 border-primary animate-pulse' : 'border-border'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
-                        {isBuy ? (
-                          <TrendingUp className="h-3.5 w-3.5 text-primary" />
-                        ) : (
-                          <TrendingDown className="h-3.5 w-3.5 text-destructive" />
-                        )}
-                        <span className="text-xs font-bold font-mono text-foreground">{position.symbol}</span>
-                        <Badge className={`text-[8px] px-1 py-0 ${isBuy ? 'bg-primary/20 text-primary' : 'bg-destructive/20 text-destructive'}`}>
-                          {isBuy ? 'B' : 'S'}
-                        </Badge>
-                        <span className="text-[10px] text-muted-foreground">{position.volume}L</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className={`text-xs font-mono font-bold ${isPositionProfit ? 'text-primary' : 'text-destructive'}`}>
-                          {isPositionProfit ? '+' : ''}{position.profit.toFixed(2)}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 text-destructive hover:text-destructive hover:bg-destructive/10"
-                          onClick={() => closeMutation.mutate(position.id)}
-                          disabled={closeMutation.isPending}
-                          data-testid={`close-position-${position.id}`}
-                        >
-                          <X className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between mt-1 text-[10px] text-muted-foreground">
-                      <span>@ {position.openPrice.toFixed(5)}</span>
-                      <span className={isPositionProfit ? 'text-primary' : 'text-destructive'}>
-                        {pips.toFixed(1)}p
-                      </span>
+          <ScrollArea className="flex-1 min-h-0">
+            {isLoading && !positions ? (
+              <div className="flex items-center justify-center py-8">
+                <div className="h-10 w-10 rounded-xl bg-secondary/50 flex items-center justify-center">
+                  <RefreshCw className="h-5 w-5 text-primary animate-spin" />
+                </div>
+              </div>
+            ) : positions && positions.length > 0 ? (
+              <div className="space-y-2">
+                {pendingTrade && (
+                  <div className="p-3 bg-primary/10 border border-primary/30 rounded-xl animate-pulse">
+                    <div className="flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 text-primary animate-spin" />
+                      <span className="text-xs text-primary font-medium">Opening {pendingTrade}...</span>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          ) : pendingTrade ? (
-            <div className="flex flex-col items-center justify-center py-6">
-              <Loader2 className="h-5 w-5 text-primary animate-spin mb-2" />
-              <p className="text-xs text-primary">Opening {pendingTrade}...</p>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-6 text-muted-foreground">
-              <Activity className="h-6 w-6 mb-2 opacity-50" />
-              <p className="text-xs">No open positions</p>
-              <p className="text-[10px]">AI will trade when patterns detected</p>
-            </div>
-          )}
-        </ScrollArea>
-      </CardContent>
-    </Card>
+                )}
+                {positions.map((position) => {
+                  const isBuy = position.type === 'POSITION_TYPE_BUY';
+                  const isPositionProfit = position.profit >= 0;
+                  const pips = isBuy 
+                    ? (position.currentPrice - position.openPrice) * 10000
+                    : (position.openPrice - position.currentPrice) * 10000;
+                  const isNew = newPositionIds.has(position.id);
+
+                  return (
+                    <div 
+                      key={position.id} 
+                      className={`p-3 rounded-xl border transition-all group card-hover ${
+                        isNew 
+                          ? 'bg-primary/10 border-primary/30 glow-profit' 
+                          : isPositionProfit 
+                            ? 'bg-primary/5 border-primary/10 hover:border-primary/30' 
+                            : 'bg-destructive/5 border-destructive/10 hover:border-destructive/30'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${isBuy ? 'bg-primary/10' : 'bg-destructive/10'}`}>
+                            {isBuy ? (
+                              <TrendingUp className="h-4 w-4 text-primary" />
+                            ) : (
+                              <TrendingDown className="h-4 w-4 text-destructive" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm font-bold mono-nums">{position.symbol}</span>
+                              <Badge className={`text-[9px] px-1.5 py-0 ${isBuy ? 'bg-primary/20 text-primary' : 'bg-destructive/20 text-destructive'}`}>
+                                {isBuy ? 'BUY' : 'SELL'}
+                              </Badge>
+                            </div>
+                            <span className="text-[10px] text-muted-foreground">{position.volume} Lots @ {position.openPrice.toFixed(5)}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="text-right">
+                            <span className={`text-sm font-bold mono-nums ${isPositionProfit ? 'text-primary' : 'text-destructive'}`}>
+                              {isPositionProfit ? '+' : ''}{position.profit.toFixed(2)}
+                            </span>
+                            <p className={`text-[10px] mono-nums ${isPositionProfit ? 'text-primary/70' : 'text-destructive/70'}`}>
+                              {pips.toFixed(1)} pips
+                            </p>
+                          </div>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 text-destructive hover:text-destructive hover:bg-destructive/10 rounded-lg"
+                            onClick={() => closeMutation.mutate(position.id)}
+                            disabled={closeMutation.isPending}
+                            data-testid={`close-position-${position.id}`}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : pendingTrade ? (
+              <div className="flex flex-col items-center justify-center py-8">
+                <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center mb-3">
+                  <Loader2 className="h-6 w-6 text-primary animate-spin" />
+                </div>
+                <p className="text-sm text-primary font-medium">Opening {pendingTrade}...</p>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-8 text-center">
+                <div className="h-14 w-14 rounded-2xl bg-secondary/50 flex items-center justify-center mb-4">
+                  <Activity className="h-7 w-7 text-muted-foreground opacity-50" />
+                </div>
+                <p className="text-sm text-muted-foreground">No open positions</p>
+                <p className="text-[11px] text-muted-foreground/70 mt-1">AI will trade when patterns are detected</p>
+              </div>
+            )}
+          </ScrollArea>
+        </div>
+      </div>
+    </div>
   );
 }
