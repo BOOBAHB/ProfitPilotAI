@@ -1117,7 +1117,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
 
   const getTotalPositionCount = useCallback((symbol: string): number => {
     const pendingCount = pendingTradesRef.current.has(symbol) ? 1 : 0;
-    const positionCount = positions?.filter(p => p.symbol === symbol).length || 0;
+    const positionCount = Array.isArray(positions) ? positions.filter(p => p.symbol === symbol).length : 0;
     return pendingCount + positionCount;
   }, [positions]);
 
@@ -1134,7 +1134,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
 
   const countSymbolPositions = useCallback((symbol: string): number => {
     const pendingCount = pendingTradesRef.current.has(symbol) ? 1 : 0;
-    const positionCount = positions?.filter(p => p.symbol === symbol).length || 0;
+    const positionCount = Array.isArray(positions) ? positions.filter(p => p.symbol === symbol).length : 0;
     return pendingCount + positionCount;
   }, [positions]);
 
@@ -1570,7 +1570,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
   }, []);
 
   useEffect(() => {
-    if (!isEnabled || !metaApiAccountId || !positions) return;
+    if (!isEnabled || !metaApiAccountId || !positions || !Array.isArray(positions)) return;
 
     positions.forEach(position => {
       if (closingPositionsRef.current.has(position.id)) return;
