@@ -12,6 +12,7 @@ import { CryptoMarket } from "@/components/dashboard/CryptoMarket";
 import { FloatingPositions } from "@/components/dashboard/FloatingPositions";
 import { FloatingTrade } from "@/components/dashboard/FloatingTrade";
 import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
+import { KrakenExchange } from "@/components/dashboard/KrakenExchange";
 import { Button } from "@/components/ui/button";
 import { 
   Zap, Wifi, WifiOff, TrendingUp, TrendingDown, 
@@ -521,6 +522,9 @@ export default function Dashboard() {
             mt5AccountId={connectedAccount?.mt5AccountId || null} 
           />
           
+          {/* Kraken Exchange Router */}
+          <KrakenExchange />
+          
           {/* Pattern Recognition */}
           <PatternRecognition />
           
@@ -672,6 +676,7 @@ export default function Dashboard() {
                 metaApiAccountId={connectedAccount?.metaApiAccountId || null} 
                 mt5AccountId={connectedAccount?.mt5AccountId || null} 
               />
+              <KrakenExchange />
             </div>
           )}
           
