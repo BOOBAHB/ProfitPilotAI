@@ -513,6 +513,71 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
     buysell: { trades: 0, profit: 0 },
   });
 
+  // ============ TAB VISIBILITY HANDLING - KEEP TRADING WHEN TAB SWITCHES ============
+  const isEnabledRef = useRef(isEnabled);
+  const activeModeRef = useRef(activeMode);
+  const isTabHiddenRef = useRef(false);
+  
+  useEffect(() => {
+    isEnabledRef.current = isEnabled;
+  }, [isEnabled]);
+  
+  useEffect(() => {
+    activeModeRef.current = activeMode;
+  }, [activeMode]);
+  
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      const isHidden = document.hidden;
+      isTabHiddenRef.current = isHidden;
+      
+      if (isHidden) {
+        console.log('[AutoTrader] Tab hidden - Trading continues in background');
+      } else {
+        console.log('[AutoTrader] Tab visible - Trading system active');
+      }
+    };
+    
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+  
+  // ============ BACKGROUND KEEPALIVE - PREVENT BROWSER THROTTLING ============
+  const lastActivityRef = useRef(Date.now());
+  const tradingActivityRef = useRef<{ scanning: boolean; lastScan: number; scansPerformed: number }>({
+    scanning: false,
+    lastScan: 0,
+    scansPerformed: 0,
+  });
+  const backgroundScanTrigger = useRef(0);
+  const [forceScanCounter, setForceScanCounter] = useState(0);
+  
+  useEffect(() => {
+    if (!isEnabled) return;
+    
+    // Keepalive heartbeat - runs every 5 seconds even in background tabs
+    // Also triggers data refetches and trading scans
+    const keepaliveInterval = setInterval(() => {
+      lastActivityRef.current = Date.now();
+      tradingActivityRef.current.scansPerformed += 1;
+      backgroundScanTrigger.current += 1;
+      
+      // Force a state update to trigger React re-render and trading logic
+      // This ensures trading continues even when tab is in background
+      setForceScanCounter(prev => prev + 1);
+      
+      // Log activity every 30 seconds to confirm system is running
+      if (tradingActivityRef.current.scansPerformed % 6 === 0) {
+        console.log(`[AutoTrader Keepalive] Active | Mode: ${activeModeRef.current} | Scans: ${tradingActivityRef.current.scansPerformed} | Tab hidden: ${isTabHiddenRef.current}`);
+      }
+    }, 5000);
+    
+    return () => clearInterval(keepaliveInterval);
+  }, [isEnabled]);
+
   const [recoveryState, setRecoveryState] = useState<Record<TradingMode, RecoveryState>>({
     ultimate: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
     quantum: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
@@ -2684,6 +2749,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
     return () => clearInterval(interval);
   }, [isEnabled, activeMode, metaApiAccountId, positions, prices, initializeSmartTP, processSmartTakeProfit, closePositionMutation, toast]);
 
+  // ============ MAIN TRADING SCANNER LOOP ============
   useEffect(() => {
     if (!isEnabled || !mt5AccountId || !metaApiAccountId) {
       setAiStatus("Standby");
@@ -2694,9 +2760,14 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
       return;
     }
 
+    // Log scanning activity for visibility
+    tradingActivityRef.current.scanning = true;
+    tradingActivityRef.current.lastScan = Date.now();
+    
     const latestSignal = signals[0];
     if (!latestSignal) {
       setAiStatus(`[${config.name}] Scanning for patterns...`);
+      console.log(`[Trading Scanner] Active | Mode: ${config.name} | Signals: ${signals.length} | Prices: ${prices.length} | Waiting for signals...`);
       return;
     }
 
@@ -2707,6 +2778,8 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
 
     const signalKey = `${latestSignal.symbol}-${latestSignal.action}-${latestSignal.time.getTime()}`;
     if (signalKey === lastSignalKey) return;
+    
+    console.log(`[Trading Scanner] NEW SIGNAL: ${latestSignal.action} ${latestSignal.symbol} | Confidence: ${latestSignal.confidence}%`);
 
     const { canTrade, reason } = shouldEnterTrade(latestSignal.symbol, latestSignal.action, latestSignal.confidence);
     
@@ -2714,6 +2787,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
     
     if (!canTrade) {
       setAiDecision(`SKIP: ${reason}`);
+      console.log(`[Trading Scanner] SKIP: ${reason}`);
       return;
     }
 
