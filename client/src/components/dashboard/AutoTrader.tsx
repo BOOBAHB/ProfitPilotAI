@@ -2957,7 +2957,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
       </CardHeader>
       
       {!isMinimized && (
-      <CardContent className="pt-4 space-y-4">
+      <CardContent className="pt-4 space-y-4 overflow-y-auto max-h-[calc(100vh-280px)] scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
         {!canEnable && (
           <div className="flex items-center gap-2 p-2 rounded bg-muted border border-border text-muted-foreground text-xs">
             <AlertTriangle className="h-4 w-4" />

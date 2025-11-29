@@ -1590,7 +1590,7 @@ export function CryptoAutoTrader({ krakenAccountId, balance, isMinimized: extern
       </CardHeader>
       
       {!isMinimized && (
-      <CardContent className="p-4 space-y-4">
+      <CardContent className="p-4 space-y-4 overflow-y-auto max-h-[calc(100vh-280px)] scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent">
         {!krakenAccountId ? (
           <div className="text-center py-6">
             <Lock className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
