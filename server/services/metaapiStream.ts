@@ -102,10 +102,12 @@ export class MetaApiStreamService {
           this.startSynchronization();
         });
 
-        // Log ALL incoming events for debugging
-        this.socket.onAny((eventName: string, ...args: any[]) => {
-          console.log(`[MetaAPI Stream] Event: ${eventName}`, JSON.stringify(args).substring(0, 200));
-        });
+        // Log ALL incoming events for debugging (only if method exists)
+        if (typeof this.socket.onAny === 'function') {
+          this.socket.onAny((eventName: string, ...args: any[]) => {
+            console.log(`[MetaAPI Stream] Event: ${eventName}`, JSON.stringify(args).substring(0, 200));
+          });
+        }
 
         // Handle all MetaAPI responses
         this.socket.on('response', (data: any) => {
