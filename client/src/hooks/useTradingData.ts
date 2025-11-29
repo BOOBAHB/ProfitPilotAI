@@ -6,6 +6,7 @@ export interface PriceData {
   bid: number;
   ask: number;
   time: string;
+  source?: 'metaapi' | 'binance';
 }
 
 export interface PatternData {
@@ -73,6 +74,7 @@ export function useTradingData() {
       
       switch (message.type) {
         case 'PRICE_UPDATE':
+        case 'CRYPTO_PRICE_UPDATE':
           setPrices(prev => {
             const newPrices = new Map(prev);
             newPrices.set(message.symbol, {
@@ -80,6 +82,7 @@ export function useTradingData() {
               bid: message.bid,
               ask: message.ask,
               time: message.time,
+              source: message.source || 'metaapi',
             });
             return newPrices;
           });

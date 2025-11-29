@@ -8,6 +8,7 @@ import { insertMt5AccountSchema, insertTradeSchema } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
 import { metaApiCache } from "./services/metaapiCache";
 import { MetaApiStreamService, type TickData } from "./services/metaapiStream";
+import { getBinanceStream, isCryptoSymbol, BinanceStreamService } from "./services/binanceStream";
 
 // Store active WebSocket connections
 const wsClients = new Set<WebSocket>();
@@ -19,6 +20,7 @@ let simulatedDataInterval: NodeJS.Timeout | null = null;
 let simulatedPatternInterval: NodeJS.Timeout | null = null;
 let marketDataStreamCleanup: (() => void) | null = null;
 let metaApiStreamService: MetaApiStreamService | null = null;
+let binanceStreamService: BinanceStreamService | null = null;
 let useWebSocketStreaming = true; // ENABLED - Now using Socket.IO v2 client for MetaAPI compatibility
 
 export async function registerRoutes(
@@ -1464,6 +1466,64 @@ export async function registerRoutes(
     console.log('Started simulated data stream for demo mode');
   }
 
+  // Start Binance 24/7 crypto streaming (works even when forex markets closed)
+  async function startBinanceStreaming() {
+    try {
+      console.log('[Binance] Starting 24/7 crypto price streaming...');
+      binanceStreamService = getBinanceStream();
+      
+      // Set up price callback to broadcast to all clients
+      binanceStreamService.onPrice((price) => {
+        broadcast({
+          type: "CRYPTO_PRICE_UPDATE",
+          symbol: price.symbol,
+          bid: price.bid,
+          ask: price.ask,
+          price: price.price,
+          time: price.time,
+          source: 'binance',
+          realtime: true
+        });
+        
+        // Also broadcast as regular PRICE_UPDATE for compatibility
+        broadcast({
+          type: "PRICE_UPDATE",
+          symbol: price.symbol,
+          bid: price.bid,
+          ask: price.ask,
+          time: price.time,
+          source: 'binance',
+          realtime: true
+        });
+      });
+
+      await binanceStreamService.connect();
+      console.log('[Binance] ✓ 24/7 crypto streaming active!');
+      return true;
+    } catch (error) {
+      console.error('[Binance] Failed to start streaming:', error);
+      return false;
+    }
+  }
+
+  // API endpoint to get Binance stream status
+  app.get("/api/binance/status", (req, res) => {
+    if (binanceStreamService) {
+      res.json(binanceStreamService.getStatus());
+    } else {
+      res.json({ connected: false, symbols: [], lastUpdate: null });
+    }
+  });
+
+  // API endpoint to get all current Binance prices
+  app.get("/api/binance/prices", (req, res) => {
+    if (binanceStreamService) {
+      res.json(binanceStreamService.getAllPrices());
+    } else {
+      res.json([]);
+    }
+  });
+
   // Check for any existing connected accounts and start real streaming
   async function checkExistingConnections() {
     try {
@@ -1482,6 +1542,9 @@ export async function registerRoutes(
       startSimulatedDataStream();
     }
   }
+
+  // Start Binance streaming first (always available 24/7)
+  startBinanceStreaming();
 
   // Check for existing connections on startup
   checkExistingConnections();
