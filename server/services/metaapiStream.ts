@@ -174,6 +174,44 @@ export class MetaApiStreamService {
           }
         });
 
+        // Handle onQuote events (MetaAPI SDK format)
+        this.socket.on('onQuote', (quote: any) => {
+          if (quote) {
+            const canonicalSymbol = CRYPTO_SYMBOL_MAP[quote.symbol] || quote.symbol;
+            console.log(`[MetaAPI Stream] 🔷 OnQuote: ${canonicalSymbol} bid=${quote.bid} ask=${quote.ask}`);
+            this.callbacks.onPrice({
+              symbol: canonicalSymbol,
+              bid: quote.bid,
+              ask: quote.ask,
+              time: quote.time || new Date().toISOString(),
+              brokerTime: quote.brokerTime || ''
+            });
+          }
+        });
+
+        // Handle stream events (MetaAPI batch updates)
+        this.socket.on('stream', (data: any) => {
+          console.log('[MetaAPI Stream] 🌊 Stream event received');
+          if (data && data.quotes) {
+            data.quotes.forEach((quote: any) => {
+              const canonicalSymbol = CRYPTO_SYMBOL_MAP[quote.symbol] || quote.symbol;
+              console.log(`[MetaAPI Stream] 🌊 Stream Quote: ${canonicalSymbol} bid=${quote.bid} ask=${quote.ask}`);
+              this.callbacks.onPrice({
+                symbol: canonicalSymbol,
+                bid: quote.bid,
+                ask: quote.ask,
+                time: quote.time || new Date().toISOString(),
+                brokerTime: quote.brokerTime || ''
+              });
+            });
+          }
+        });
+
+        // Handle candle/bar events (for candlestick data)
+        this.socket.on('candle', (candle: any) => {
+          console.log(`[MetaAPI Stream] 🕯️ Candle received: ${candle?.symbol}`);
+        });
+
         // Timeout for initial connection
         setTimeout(() => {
           if (!this.isConnected) {
@@ -416,6 +454,10 @@ export class MetaApiStreamService {
       type: 'subscribeToMarketData',
       accountId: this.accountId,
       symbol: symbol,
+      subscriptions: [
+        { type: 'quotes' },
+        { type: 'candles', timeframe: '1m' }
+      ],
       requestId: `sub-${symbol}-${Date.now()}`
     });
 
