@@ -69,6 +69,8 @@ export function CryptoWorkspace({ viewMode = 'desktop', windowVisibility }: Cryp
   });
   
   const [topZIndex, setTopZIndex] = useState(110);
+  
+  const [aiTraderMinimized, setAiTraderMinimized] = useState(false);
 
   const focusWindow = (id: string) => {
     setTopZIndex(prev => prev + 1);
@@ -292,10 +294,12 @@ export function CryptoWorkspace({ viewMode = 'desktop', windowVisibility }: Cryp
 
         {/* Right Sidebar - AI Trader */}
         {showAiTrader && (
-          <div className="w-[360px] xl:w-[400px] flex flex-col gap-2 overflow-hidden">
+          <div className={`w-[360px] xl:w-[400px] flex flex-col gap-2 overflow-hidden transition-all duration-300 ${aiTraderMinimized ? 'w-auto' : ''}`}>
             <CryptoAutoTrader 
               krakenAccountId={account?.krakenAccountId || null}
               balance={totalUSD}
+              isMinimized={aiTraderMinimized}
+              onMinimizeChange={setAiTraderMinimized}
             />
           </div>
         )}

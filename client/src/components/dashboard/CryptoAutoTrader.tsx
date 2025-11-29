@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
-import { Bitcoin, Bot, TrendingUp, TrendingDown, AlertTriangle, Zap, Target, Shield, Activity, Brain, Eye, Flame, Gauge, Sparkles, Lock, Settings, Layers, Crosshair, Crown, Radar, BarChart3 } from "lucide-react";
+import { Bitcoin, Bot, TrendingUp, TrendingDown, AlertTriangle, Zap, Target, Shield, Activity, Brain, Eye, Flame, Gauge, Sparkles, Lock, Settings, Layers, Crosshair, Crown, Radar, BarChart3, Minimize2, Maximize2 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { krakenApi } from "@/lib/api";
@@ -88,6 +88,8 @@ interface AdvancedRecoveryState {
 interface CryptoAutoTraderProps {
   krakenAccountId: string | null;
   balance: number;
+  isMinimized?: boolean;
+  onMinimizeChange?: (minimized: boolean) => void;
 }
 
 interface CryptoTrade {
@@ -428,9 +430,21 @@ const VOLATILITY_TP_TIERS = [
   { name: 'ULTRA_LOW', atrPercMin: 0, tpPercent: [3.0, 4.0, 5.0] },
 ];
 
-export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderProps) {
+export function CryptoAutoTrader({ krakenAccountId, balance, isMinimized: externalMinimized, onMinimizeChange }: CryptoAutoTraderProps) {
   const { aiEnabled: isEnabled, setAiEnabled: setIsEnabled } = useCryptoMarket();
   const [activeMode, setActiveMode] = useState<CryptoTradingMode>('ultimate');
+  const [internalMinimized, setInternalMinimized] = useState(false);
+  
+  const isMinimized = externalMinimized !== undefined ? externalMinimized : internalMinimized;
+  const toggleMinimize = () => {
+    const newState = !isMinimized;
+    if (onMinimizeChange) {
+      onMinimizeChange(newState);
+    } else {
+      setInternalMinimized(newState);
+    }
+  };
+  
   const [tradesExecuted, setTradesExecuted] = useState(0);
   const [tradesWon, setTradesWon] = useState(0);
   const [tradesLost, setTradesLost] = useState(0);
@@ -1497,6 +1511,19 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
             <Button
               variant="ghost"
               size="icon"
+              className="h-8 w-8"
+              onClick={toggleMinimize}
+              data-testid="button-minimize-crypto-ai-trader"
+            >
+              {isMinimized ? (
+                <Maximize2 className="h-4 w-4 text-muted-foreground" />
+              ) : (
+                <Minimize2 className="h-4 w-4 text-muted-foreground" />
+              )}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
               className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl"
               onClick={() => setShowSettings(!showSettings)}
               data-testid="crypto-settings-btn"
@@ -1512,7 +1539,57 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
             />
           </div>
         </div>
+        
+        {/* Minimized Quick View */}
+        {isMinimized && (
+          <div className="mt-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <div className={`p-1.5 rounded ${modeConfig.bgColor}`}>
+                  {modeConfig.icon}
+                </div>
+                <div className="min-w-0">
+                  <p className={`text-xs font-semibold ${modeConfig.color} truncate`}>{modeConfig.name}</p>
+                  <p className="text-[10px] text-muted-foreground truncate">{aiStatus}</p>
+                </div>
+              </div>
+              <Badge className={`text-[10px] ${isEnabled ? 'bg-green-500/20 text-green-400' : 'bg-muted text-muted-foreground'}`}>
+                {isEnabled ? 'ACTIVE' : 'PAUSED'}
+              </Badge>
+            </div>
+            
+            <div className="grid grid-cols-4 gap-1 text-center">
+              <div className="p-1.5 rounded bg-muted/50 border border-border">
+                <p className="text-[9px] text-muted-foreground">Trades</p>
+                <p className="text-sm font-bold font-mono text-foreground">{tradesExecuted}</p>
+              </div>
+              <div className="p-1.5 rounded bg-orange-500/10 border border-orange-500/20">
+                <p className="text-[9px] text-muted-foreground">Win%</p>
+                <p className="text-sm font-bold font-mono text-orange-400">{winRate}%</p>
+              </div>
+              <div className={`p-1.5 rounded border ${profitsTaken >= 0 ? 'bg-green-500/10 border-green-500/20' : 'bg-destructive/10 border-destructive/20'}`}>
+                <p className="text-[9px] text-muted-foreground">Profit</p>
+                <p className={`text-sm font-bold font-mono ${profitsTaken >= 0 ? 'text-green-400' : 'text-destructive'}`}>
+                  ${profitsTaken.toFixed(0)}
+                </p>
+              </div>
+              <div className="p-1.5 rounded bg-amber-500/10 border border-amber-500/20">
+                <p className="text-[9px] text-muted-foreground">Balance</p>
+                <p className="text-sm font-bold font-mono text-amber-400">${balance.toFixed(0)}</p>
+              </div>
+            </div>
+            
+            {currentRecovery.isActive && (
+              <div className="flex items-center gap-2 p-1.5 rounded bg-yellow-500/10 border border-yellow-500/30 text-[10px]">
+                <Target className="h-3 w-3 text-yellow-500 animate-pulse" />
+                <span className="text-yellow-400">Recovery: ${currentRecovery.totalLossToRecover.toFixed(2)} @ {currentRecovery.currentMultiplier.toFixed(1)}x</span>
+              </div>
+            )}
+          </div>
+        )}
       </CardHeader>
+      
+      {!isMinimized && (
       <CardContent className="p-4 space-y-4">
         {!krakenAccountId ? (
           <div className="text-center py-6">
@@ -1671,6 +1748,7 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
           </>
         )}
       </CardContent>
+      )}
     </Card>
   );
 }

@@ -112,6 +112,8 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
   });
   
   const [topZIndex, setTopZIndex] = useState(110);
+  
+  const [aiTraderMinimized, setAiTraderMinimized] = useState(false);
 
   const focusWindow = (id: string) => {
     setTopZIndex(prev => prev + 1);
@@ -313,19 +315,21 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
             <div className="w-[360px] xl:w-[400px] flex flex-col gap-2 overflow-hidden">
               {/* AI Trader - Takes Priority */}
               {showAiTrader && (
-                <div className="flex-1 min-h-0 overflow-hidden">
+                <div className={`${aiTraderMinimized ? 'shrink-0' : 'flex-1'} min-h-0 overflow-hidden transition-all duration-300`}>
                   <AutoTrader 
                     metaApiAccountId={account?.metaApiAccountId || null}
                     mt5AccountId={account?.mt5AccountId || null}
                     balance={balance}
                     onTradeMarkersChange={setTradeMarkers}
+                    isMinimized={aiTraderMinimized}
+                    onMinimizeChange={setAiTraderMinimized}
                   />
                 </div>
               )}
               
-              {/* Active Positions */}
+              {/* Active Positions - Expands when AI Trader is minimized */}
               {showTrades && (
-                <div className={`${showAiTrader ? 'h-[200px]' : 'flex-1'} shrink-0 overflow-hidden`}>
+                <div className={`${showAiTrader && !aiTraderMinimized ? 'h-[200px]' : 'flex-1'} shrink-0 overflow-hidden transition-all duration-300`}>
                   <TradesPanel 
                     metaApiAccountId={account?.metaApiAccountId || null}
                     mt5AccountId={account?.mt5AccountId || null}
