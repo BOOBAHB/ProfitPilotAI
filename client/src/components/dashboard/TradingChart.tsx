@@ -42,10 +42,22 @@ interface ChartDataPoint {
 }
 
 const SYMBOLS = [
-  { value: 'EURUSD', label: 'EUR/USD' },
-  { value: 'GBPUSD', label: 'GBP/USD' },
-  { value: 'USDJPY', label: 'USD/JPY' },
-  { value: 'XAUUSD', label: 'XAU/USD' },
+  // Forex
+  { value: 'EURUSD', label: 'EUR/USD', category: 'forex' },
+  { value: 'GBPUSD', label: 'GBP/USD', category: 'forex' },
+  { value: 'USDJPY', label: 'USD/JPY', category: 'forex' },
+  { value: 'XAUUSD', label: 'XAU/USD', category: 'metal' },
+  // Major Crypto
+  { value: 'BTCUSD', label: 'BTC/USD', category: 'crypto' },
+  { value: 'ETHUSD', label: 'ETH/USD', category: 'crypto' },
+  { value: 'SOLUSD', label: 'SOL/USD', category: 'crypto' },
+  { value: 'XRPUSD', label: 'XRP/USD', category: 'crypto' },
+  { value: 'ADAUSD', label: 'ADA/USD', category: 'crypto' },
+  { value: 'DOGEUSD', label: 'DOGE/USD', category: 'crypto' },
+  { value: 'DOTUSD', label: 'DOT/USD', category: 'crypto' },
+  { value: 'AVAXUSD', label: 'AVAX/USD', category: 'crypto' },
+  { value: 'LINKUSD', label: 'LINK/USD', category: 'crypto' },
+  { value: 'MATICUSD', label: 'MATIC/USD', category: 'crypto' },
 ];
 
 const TIMEFRAMES = [

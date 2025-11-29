@@ -8,6 +8,7 @@ import { PatternRecognition } from "@/components/dashboard/PatternRecognition";
 import { AccountPanel } from "@/components/dashboard/AccountPanel";
 import { TradesPanel } from "@/components/dashboard/TradesPanel";
 import { AutoTrader } from "@/components/dashboard/AutoTrader";
+import { CryptoMarket } from "@/components/dashboard/CryptoMarket";
 import { FloatingPositions } from "@/components/dashboard/FloatingPositions";
 import { FloatingTrade } from "@/components/dashboard/FloatingTrade";
 import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
@@ -32,6 +33,16 @@ const TRADING_SYMBOLS = [
   { value: 'XAGUSD', label: 'XAG/USD', category: 'Metals' },
   { value: 'BTCUSD', label: 'BTC/USD', category: 'Crypto' },
   { value: 'ETHUSD', label: 'ETH/USD', category: 'Crypto' },
+  { value: 'SOLUSD', label: 'SOL/USD', category: 'Crypto' },
+  { value: 'XRPUSD', label: 'XRP/USD', category: 'Crypto' },
+  { value: 'ADAUSD', label: 'ADA/USD', category: 'Crypto' },
+  { value: 'DOGEUSD', label: 'DOGE/USD', category: 'Crypto' },
+  { value: 'DOTUSD', label: 'DOT/USD', category: 'Crypto' },
+  { value: 'AVAXUSD', label: 'AVAX/USD', category: 'Crypto' },
+  { value: 'MATICUSD', label: 'MATIC/USD', category: 'Crypto' },
+  { value: 'LINKUSD', label: 'LINK/USD', category: 'Crypto' },
+  { value: 'BNBUSD', label: 'BNB/USD', category: 'Crypto' },
+  { value: 'LTCUSD', label: 'LTC/USD', category: 'Crypto' },
   { value: 'US30', label: 'US30', category: 'Indices' },
   { value: 'US100', label: 'NASDAQ', category: 'Indices' },
   { value: 'SPX500', label: 'S&P 500', category: 'Indices' },
@@ -602,6 +613,11 @@ export default function Dashboard() {
             metaApiAccountId={connectedAccount?.metaApiAccountId || null}
             mt5AccountId={connectedAccount?.mt5AccountId || null}
           />
+          
+          <CryptoMarket 
+            metaApiAccountId={connectedAccount?.metaApiAccountId}
+            onSelectSymbol={(symbol) => setSelectedSymbol(symbol)}
+          />
         </div>
       </main>
 
@@ -673,6 +689,10 @@ export default function Dashboard() {
                 mt5AccountId={connectedAccount?.mt5AccountId || null}
                 balance={accountInfo?.balance || 0}
                 onTradeMarkersChange={setTradeMarkers}
+              />
+              <CryptoMarket 
+                metaApiAccountId={connectedAccount?.metaApiAccountId}
+                onSelectSymbol={(symbol) => setSelectedSymbol(symbol)}
               />
               <SignalScanner />
               <PatternRecognition />

@@ -271,13 +271,42 @@ export class MetaApiStreamService {
     }
   }
 
+  private failedSubscriptions: Set<string> = new Set();
+  private subscriptionRetryCount: Map<string, number> = new Map();
+  private maxSubscriptionRetries = 2;
+
   private subscribeToAllSymbols() {
-    const symbols = [
+    // Priority: Forex first (guaranteed available), then major crypto
+    const forexSymbols = [
       'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD',
       'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'
     ];
+    
+    // Major crypto only - most likely to be available on MT5 brokers
+    const cryptoSymbols = [
+      'BTCUSD', 'ETHUSD', 'LTCUSD', 'XRPUSD',
+      'BCHUSD', 'ADAUSD', 'DOTUSD', 'SOLUSD'
+    ];
 
-    symbols.forEach(symbol => this.subscribeToSymbol(symbol));
+    // Subscribe to forex immediately (priority)
+    forexSymbols.forEach(symbol => this.subscribeToSymbol(symbol));
+    
+    // Stagger crypto subscriptions to avoid rate limits
+    let delay = 1000;
+    cryptoSymbols.forEach(symbol => {
+      setTimeout(() => this.subscribeToSymbol(symbol), delay);
+      delay += 500;
+    });
+  }
+
+  private handleSubscriptionFailure(symbol: string) {
+    const retries = this.subscriptionRetryCount.get(symbol) || 0;
+    if (retries >= this.maxSubscriptionRetries) {
+      this.failedSubscriptions.add(symbol);
+      console.log(`[MetaAPI Stream] Symbol ${symbol} not available on this broker`);
+    } else {
+      this.subscriptionRetryCount.set(symbol, retries + 1);
+    }
   }
 
   subscribeToSymbol(symbol: string) {

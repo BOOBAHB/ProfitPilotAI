@@ -97,6 +97,16 @@ Each detected pattern includes confidence score, type classification, and recomm
 - London Session (08:00-17:00 UTC) - Good for European pairs
 - New York Session (13:00-22:00 UTC) - Good for USD pairs
 - Asian Session - Lower volatility, JPY pairs only
+- Crypto markets trade 24/7 with no session restrictions
+
+**Cryptocurrency Trading Integration**: Full crypto market coverage via MT5 broker:
+- **Major Crypto**: BTCUSD, ETHUSD, LTCUSD, XRPUSD, BCHUSD
+- **DeFi Tokens**: ADAUSD, DOTUSD, SOLUSD, AVAXUSD, MATICUSD, LINKUSD, UNIUSD, AAVEUSD
+- **Meme Coins**: DOGEUSD, SHIBUSD, PEPEUSD, FLOKIUSD
+- **Layer 1 Chains**: BNBUSD, ATOMUSD, NEOUSD, EOSUSD, ALGOUSD, NEARUSD, APTOUSD, ARBUSD, OPUSD
+- **CryptoMarket Panel**: Dedicated dashboard component with category filtering (Major, DeFi, L1, Meme), live prices, and click-to-chart selection
+- **Staggered Subscriptions**: Crypto symbols subscribe with delays to avoid API rate limits
+- **24/7 Trading**: Crypto pairs bypass forex session filters for round-the-clock trading
 
 **Multi-Timeframe Analysis**: Infrastructure for confirming M1 signals on M5 and M15 timeframes (timeframe trend analysis with EMA alignment and ADX).
 

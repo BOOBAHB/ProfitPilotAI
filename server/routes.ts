@@ -1012,7 +1012,10 @@ export async function registerRoutes(
         console.log('[Real-Time] Using WebSocket streaming for zero latency');
         // Still run pattern analysis on interval
         const metaApi = getMetaApiService();
-        const symbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'];
+        // Forex priority, then major crypto only to avoid rate limits
+        const forexSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'];
+        const cryptoSymbols = ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD'];
+        const symbols = [...forexSymbols, ...cryptoSymbols];
         
         const patternInterval = setInterval(async () => {
           for (const symbol of symbols) {
@@ -1045,12 +1048,10 @@ export async function registerRoutes(
 
     try {
       const metaApi = getMetaApiService();
-      // Priority symbols for fast polling
-      const symbols = [
-        'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD',
-        'XAUUSD',
-        'EURGBP', 'EURJPY', 'GBPJPY'
-      ];
+      // Priority symbols for fast polling - Forex first, then major crypto
+      const forexSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'];
+      const cryptoSymbols = ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD'];
+      const symbols = [...forexSymbols, ...cryptoSymbols];
 
       // Poll for prices every 15 seconds (was 5s) to reduce API calls
       const pollPrices = async () => {
