@@ -1063,7 +1063,7 @@ export async function registerRoutes(
         const metaApi = getMetaApiService();
         // Forex priority, then major crypto for pattern analysis
         const forexSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'];
-        const cryptoSymbols = ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'ADAUSD', 'DOTUSD', 'DOGEUSD', 'LINKUSD', 'AVAXUSD', 'MATICUSD'];
+        const cryptoSymbols = ['BTCUSD', 'ETHUSD', 'LTCUSD', 'SOLUSD', 'ADAUSD', 'DOTUSD', 'BCHUSD', 'EOSUSD', 'DOGUSD', 'XLMUSD'];
         const symbols = [...forexSymbols, ...cryptoSymbols];
         
         const patternInterval = setInterval(async () => {
