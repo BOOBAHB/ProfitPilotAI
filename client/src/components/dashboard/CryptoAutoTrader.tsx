@@ -1124,32 +1124,32 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
 
   return (
     <Card className="glass-card border-orange-500/20" data-testid="crypto-auto-trader">
-      <CardHeader className="py-3 px-4 border-b border-orange-500/20">
+      <CardHeader className="py-4 px-4 border-b border-orange-500/20">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <Bot className="h-4 w-4 text-orange-400" />
+          <CardTitle className="text-base flex items-center gap-2">
+            <Bot className="h-5 w-5 text-orange-400" />
             <span className="text-orange-400">Crypto AI Trader</span>
             {currentRecovery.isActive && (
-              <Badge variant="outline" className="bg-yellow-500/20 text-yellow-400 text-[10px] h-5">
+              <Badge variant="outline" className="bg-yellow-500/20 text-yellow-400 text-xs h-6">
                 RECOVERY {currentRecovery.currentMultiplier.toFixed(1)}x
               </Badge>
             )}
           </CardTitle>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <Button
               variant="ghost"
               size="icon"
-              className="h-10 w-10 min-h-[44px] min-w-[44px]"
+              className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl"
               onClick={() => setShowSettings(!showSettings)}
               data-testid="crypto-settings-btn"
             >
-              <Settings className="h-4 w-4" />
+              <Settings className="h-5 w-5" />
             </Button>
             <Switch
               checked={isEnabled}
               onCheckedChange={setIsEnabled}
               disabled={!krakenAccountId || balance <= 0}
-              className="scale-110"
+              className="scale-125"
               data-testid="crypto-ai-toggle"
             />
           </div>
@@ -1181,7 +1181,7 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
               </Badge>
             </div>
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(['ultimate', 'quantum', 'trend', 'buysell'] as CryptoTradingMode[]).map((m) => {
                 const cfg = CRYPTO_TRADING_MODES[m];
                 const isActive = activeMode === m;
@@ -1191,13 +1191,13 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
                     variant={isActive ? 'default' : 'outline'}
                     size="sm"
                     disabled={isEnabled}
-                    className={`h-12 min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] ${
+                    className={`h-14 min-h-[48px] flex flex-col items-center justify-center gap-1 text-xs ${
                       isActive ? cfg.bgColor : ''
                     } ${isEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                     onClick={() => !isEnabled && setActiveMode(m)}
                     data-testid={`crypto-mode-${m}`}
                   >
-                    <span className={cfg.color}>{cfg.icon}</span>
+                    <span className={`${cfg.color} scale-110`}>{cfg.icon}</span>
                     <span className="font-medium truncate w-full text-center">{cfg.name.split(' ')[0]}</span>
                   </Button>
                 );
@@ -1214,100 +1214,101 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
                     variant={isActive ? 'default' : 'outline'}
                     size="sm"
                     disabled={isEnabled}
-                    className={`h-10 min-h-[44px] flex items-center justify-center gap-1.5 text-[10px] ${
+                    className={`h-12 min-h-[48px] flex items-center justify-center gap-2 text-xs ${
                       isActive ? cfg.bgColor : ''
                     } ${isEnabled ? 'opacity-50 cursor-not-allowed' : ''}`}
                     onClick={() => !isEnabled && setActiveMode(m)}
                     data-testid={`crypto-mode-${m}`}
                   >
                     <span className={cfg.color}>{cfg.icon}</span>
-                    <span className="font-medium">{cfg.name}</span>
+                    <span className="font-medium hidden sm:inline">{cfg.name}</span>
+                    <span className="font-medium sm:hidden">{cfg.name.split(' ')[0]}</span>
                   </Button>
                 );
               })}
             </div>
 
             {showSettings && (
-              <div className="space-y-3 p-3 rounded-xl bg-secondary/30 border border-border/50">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">Risk Per Trade</span>
-                  <span className="font-mono text-orange-400">{modeConfig.risk.riskPercentPerTrade}%</span>
+              <div className="space-y-3 p-4 rounded-xl bg-secondary/30 border border-border/50">
+                <div className="flex items-center justify-between min-h-[44px]">
+                  <span className="text-sm text-muted-foreground">Risk Per Trade</span>
+                  <span className="text-base font-mono text-orange-400 font-semibold">{modeConfig.risk.riskPercentPerTrade}%</span>
                 </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">Min Confidence</span>
-                  <span className="font-mono text-orange-400">{modeConfig.minConfidence}%</span>
+                <div className="flex items-center justify-between min-h-[44px]">
+                  <span className="text-sm text-muted-foreground">Min Confidence</span>
+                  <span className="text-base font-mono text-orange-400 font-semibold">{modeConfig.minConfidence}%</span>
                 </div>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">Recovery Mode</span>
-                  <Badge variant="outline" className={modeConfig.recovery.enabled ? 'text-green-400' : 'text-muted-foreground'}>
+                <div className="flex items-center justify-between min-h-[44px]">
+                  <span className="text-sm text-muted-foreground">Recovery Mode</span>
+                  <Badge variant="outline" className={`text-sm h-7 ${modeConfig.recovery.enabled ? 'text-green-400 bg-green-500/10' : 'text-muted-foreground'}`}>
                     {modeConfig.recovery.enabled ? 'ON' : 'OFF'}
                   </Badge>
                 </div>
               </div>
             )}
 
-            <div className="grid grid-cols-3 gap-2">
-              <div className="text-center p-3 rounded-xl bg-secondary/30">
-                <p className="text-lg font-bold font-mono">{tradesExecuted}</p>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Trades</p>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="text-center p-4 rounded-xl bg-secondary/30">
+                <p className="text-xl font-bold font-mono">{tradesExecuted}</p>
+                <p className="text-xs text-muted-foreground uppercase tracking-wider mt-1">Trades</p>
               </div>
-              <div className="text-center p-3 rounded-xl bg-secondary/30">
-                <p className="text-lg font-bold font-mono">{winRate}%</p>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Win Rate</p>
+              <div className="text-center p-4 rounded-xl bg-secondary/30">
+                <p className="text-xl font-bold font-mono">{winRate}%</p>
+                <p className="text-xs text-muted-foreground uppercase tracking-wider mt-1">Win Rate</p>
               </div>
-              <div className={`text-center p-3 rounded-xl ${currentProfit >= 0 ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
-                <p className={`text-lg font-bold font-mono ${currentProfit >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+              <div className={`text-center p-4 rounded-xl ${currentProfit >= 0 ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
+                <p className={`text-xl font-bold font-mono ${currentProfit >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                   ${currentProfit.toFixed(2)}
                 </p>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider">P/L</p>
+                <p className="text-xs text-muted-foreground uppercase tracking-wider mt-1">P/L</p>
               </div>
             </div>
 
             {activeMode === 'ultimate' && ultimateAnalysis.validation && (
-              <div className="p-3 rounded-xl bg-gradient-to-r from-yellow-500/10 to-amber-500/10 border border-yellow-500/20">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-yellow-400 flex items-center gap-1">
-                    <Brain className="h-3 w-3" /> Ultimate AI Analysis
+              <div className="p-4 rounded-xl bg-gradient-to-r from-yellow-500/10 to-amber-500/10 border border-yellow-500/20">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-sm font-semibold text-yellow-400 flex items-center gap-2">
+                    <Brain className="h-4 w-4" /> Ultimate AI Analysis
                   </span>
-                  <Badge variant="outline" className={
+                  <Badge variant="outline" className={`text-sm h-7 ${
                     ultimateAnalysis.validation.grade === 'A+' || ultimateAnalysis.validation.grade === 'A' 
                       ? 'bg-green-500/20 text-green-400' 
                       : ultimateAnalysis.validation.grade === 'B' 
                         ? 'bg-yellow-500/20 text-yellow-400'
                         : 'bg-red-500/20 text-red-400'
-                  }>
+                  }`}>
                     Grade {ultimateAnalysis.validation.grade}
                   </Badge>
                 </div>
-                <div className="grid grid-cols-2 gap-1 text-[10px]">
-                  <div className="flex items-center gap-1">
-                    <span className={ultimateAnalysis.validation.layer1_MarketRegime.passed ? 'text-green-400' : 'text-red-400'}>●</span>
-                    <span className="text-muted-foreground">Wyckoff</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center gap-2 p-2 rounded-lg bg-secondary/20">
+                    <span className={`text-lg ${ultimateAnalysis.validation.layer1_MarketRegime.passed ? 'text-green-400' : 'text-red-400'}`}>●</span>
+                    <span className="text-sm text-muted-foreground">Wyckoff</span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className={ultimateAnalysis.validation.layer2_SMC.passed ? 'text-green-400' : 'text-red-400'}>●</span>
-                    <span className="text-muted-foreground">SMC</span>
+                  <div className="flex items-center gap-2 p-2 rounded-lg bg-secondary/20">
+                    <span className={`text-lg ${ultimateAnalysis.validation.layer2_SMC.passed ? 'text-green-400' : 'text-red-400'}`}>●</span>
+                    <span className="text-sm text-muted-foreground">SMC</span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className={ultimateAnalysis.validation.layer3_ICT.passed ? 'text-green-400' : 'text-red-400'}>●</span>
-                    <span className="text-muted-foreground">ICT</span>
+                  <div className="flex items-center gap-2 p-2 rounded-lg bg-secondary/20">
+                    <span className={`text-lg ${ultimateAnalysis.validation.layer3_ICT.passed ? 'text-green-400' : 'text-red-400'}`}>●</span>
+                    <span className="text-sm text-muted-foreground">ICT</span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <span className={ultimateAnalysis.validation.layer8_CryptoVolatility.passed ? 'text-green-400' : 'text-red-400'}>●</span>
-                    <span className="text-muted-foreground">Volatility</span>
+                  <div className="flex items-center gap-2 p-2 rounded-lg bg-secondary/20">
+                    <span className={`text-lg ${ultimateAnalysis.validation.layer8_CryptoVolatility.passed ? 'text-green-400' : 'text-red-400'}`}>●</span>
+                    <span className="text-sm text-muted-foreground">Volatility</span>
                   </div>
                 </div>
               </div>
             )}
 
             {aiDecision && (
-              <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/50">
-                <p className="text-xs text-center font-mono">{aiDecision}</p>
+              <div className="p-3 rounded-xl bg-secondary/30 border border-border/50">
+                <p className="text-sm text-center font-mono">{aiDecision}</p>
               </div>
             )}
 
-            <div className="text-center">
-              <p className="text-[10px] text-muted-foreground">{aiStatus}</p>
+            <div className="text-center py-2">
+              <p className="text-xs text-muted-foreground">{aiStatus}</p>
             </div>
           </>
         )}
