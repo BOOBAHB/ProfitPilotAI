@@ -16,7 +16,7 @@ import {
   Zap, Wifi, WifiOff, TrendingUp, TrendingDown, 
   LineChart, Wallet, Bot, Activity, Sun, Moon,
   ChevronDown, Shield, Target, Brain, Sparkles,
-  Monitor, Smartphone, Layers, LayoutGrid
+  Monitor, Smartphone, Layers, LayoutGrid, Clock
 } from "lucide-react";
 import { mt5Api } from "@/lib/api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -106,6 +106,131 @@ export default function Dashboard() {
   const equity = accountInfo?.equity ?? null;
   const dailyPL = (equity !== null && balance !== null) ? equity - balance : null;
   const dailyPLPercent = (balance !== null && balance > 0 && dailyPL !== null) ? (dailyPL / balance) * 100 : null;
+
+  // Market Status - Forex markets open Sunday 5PM ET to Friday 5PM ET
+  const [marketStatus, setMarketStatus] = useState<{
+    isOpen: boolean;
+    session: string;
+    nextEvent: string;
+    timeUntil: string;
+  }>({ isOpen: false, session: 'Closed', nextEvent: 'Market Opens', timeUntil: '' });
+
+  useEffect(() => {
+    const updateMarketStatus = () => {
+      const now = new Date();
+      const utcDay = now.getUTCDay();
+      const utcHour = now.getUTCHours();
+      const utcMinute = now.getUTCMinutes();
+      const utcTime = utcHour + utcMinute / 60;
+      
+      // Forex market hours (UTC):
+      // Opens: Sunday 22:00 UTC (5PM ET)
+      // Closes: Friday 22:00 UTC (5PM ET)
+      // Sessions (UTC):
+      // Sydney: 21:00-06:00 (overlaps with Tokyo)
+      // Tokyo: 00:00-09:00 (major Asian session)
+      // London: 07:00-16:00 (major European session)
+      // New York: 12:00-21:00 (major US session)
+      
+      let isOpen = false;
+      let session = 'Closed';
+      let nextEvent = 'Opens';
+      let timeUntil = '';
+      
+      const formatTime = (hours: number) => {
+        const h = Math.floor(hours);
+        const m = Math.floor((hours - h) * 60);
+        if (h === 0) return `${m}m`;
+        return m > 0 ? `${h}h ${m}m` : `${h}h`;
+      };
+      
+      // Determine if market is open and current session
+      const getSessionAndNext = (utcTime: number) => {
+        // Sessions with overlaps - show primary session
+        if (utcTime >= 0 && utcTime < 6) {
+          // Early morning: Tokyo/Sydney overlap
+          return { session: 'Tokyo', nextEvent: 'London', nextTime: 7 };
+        } else if (utcTime >= 6 && utcTime < 7) {
+          // Sydney closing, Tokyo still active
+          return { session: 'Tokyo', nextEvent: 'London', nextTime: 7 };
+        } else if (utcTime >= 7 && utcTime < 9) {
+          // Tokyo/London overlap
+          return { session: 'London', nextEvent: 'Tokyo Close', nextTime: 9 };
+        } else if (utcTime >= 9 && utcTime < 12) {
+          // London session
+          return { session: 'London', nextEvent: 'New York', nextTime: 12 };
+        } else if (utcTime >= 12 && utcTime < 16) {
+          // London/NY overlap - highest liquidity
+          return { session: 'London/NY', nextEvent: 'London Close', nextTime: 16 };
+        } else if (utcTime >= 16 && utcTime < 21) {
+          // NY session
+          return { session: 'New York', nextEvent: 'NY Close', nextTime: 21 };
+        } else if (utcTime >= 21 && utcTime < 24) {
+          // NY closing, Sydney opening
+          return { session: 'Sydney', nextEvent: 'Tokyo', nextTime: 24 };
+        }
+        return { session: 'Sydney', nextEvent: 'Tokyo', nextTime: 0 };
+      };
+      
+      // Check if market is open based on day and time
+      if (utcDay === 0) {
+        // Sunday - opens at 22:00 UTC
+        if (utcTime >= 22) {
+          isOpen = true;
+          session = 'Sydney';
+          nextEvent = 'Tokyo';
+          timeUntil = formatTime(24 - utcTime); // Time until Tokyo at 00:00
+        } else {
+          // Market closed - calculate time until open
+          timeUntil = formatTime(22 - utcTime);
+        }
+      } else if (utcDay === 6) {
+        // Saturday - market closed all day
+        // Time until Sunday 22:00 UTC (24h until midnight + 22h)
+        timeUntil = formatTime(24 - utcTime + 22);
+      } else if (utcDay === 5) {
+        // Friday - closes at 22:00 UTC
+        if (utcTime < 22) {
+          isOpen = true;
+          const { session: s, nextEvent: ne, nextTime } = getSessionAndNext(utcTime);
+          session = s;
+          // Show normal session transitions, but if close is coming soon (< 2h), show close time
+          if (22 - utcTime < 2) {
+            nextEvent = 'Closes';
+            timeUntil = formatTime(22 - utcTime);
+          } else {
+            nextEvent = ne;
+            let hoursUntil = nextTime - utcTime;
+            if (hoursUntil < 0 || nextTime > 22) {
+              // If next session is after market close, show close time
+              nextEvent = 'Closes';
+              hoursUntil = 22 - utcTime;
+            }
+            timeUntil = formatTime(hoursUntil);
+          }
+        } else {
+          // After Friday close - time until Sunday 22:00
+          timeUntil = formatTime(24 - utcTime + 24 + 22);
+        }
+      } else {
+        // Monday-Thursday - market open 24h
+        isOpen = true;
+        const { session: s, nextEvent: ne, nextTime } = getSessionAndNext(utcTime);
+        session = s;
+        nextEvent = ne;
+        // Calculate time until next session
+        let hoursUntil = nextTime - utcTime;
+        if (hoursUntil < 0) hoursUntil += 24;
+        timeUntil = formatTime(hoursUntil);
+      }
+      
+      setMarketStatus({ isOpen, session, nextEvent, timeUntil });
+    };
+    
+    updateMarketStatus();
+    const interval = setInterval(updateMarketStatus, 30000); // Update every 30 seconds
+    return () => clearInterval(interval);
+  }, []);
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col overflow-hidden">
@@ -217,6 +342,61 @@ export default function Dashboard() {
 
         {/* Right Controls */}
         <div className="flex items-center gap-2 md:gap-3">
+          {/* Market Status Indicator */}
+          <div 
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
+              marketStatus.isOpen 
+                ? 'bg-primary/10 border-primary/30 text-primary' 
+                : 'bg-orange-500/10 border-orange-500/30 text-orange-500'
+            }`}
+            data-testid="market-status-indicator"
+            title={marketStatus.isOpen 
+              ? `${marketStatus.session} Session | ${marketStatus.nextEvent} in ${marketStatus.timeUntil}`
+              : `Market Closed | Opens in ${marketStatus.timeUntil}`
+            }
+          >
+            <div className="relative flex-shrink-0">
+              <Clock className="h-3.5 w-3.5" />
+              {marketStatus.isOpen && (
+                <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-primary animate-pulse" />
+              )}
+            </div>
+            {marketStatus.isOpen ? (
+              <div className="hidden sm:flex items-center gap-2">
+                <div className="flex flex-col leading-none">
+                  <span className="font-bold text-[10px] tracking-wider">OPEN</span>
+                  <span className="text-[9px] opacity-80">{marketStatus.session}</span>
+                </div>
+                <div className="w-px h-6 bg-current opacity-20" />
+                <div className="flex flex-col leading-none text-right">
+                  <span className="text-[9px] opacity-70">{marketStatus.nextEvent}</span>
+                  <span className="font-mono text-[10px]">{marketStatus.timeUntil}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="hidden sm:flex items-center gap-2">
+                <div className="flex flex-col leading-none">
+                  <span className="font-bold text-[10px] tracking-wider">CLOSED</span>
+                  <span className="text-[9px] opacity-80">Weekend</span>
+                </div>
+                <div className="w-px h-6 bg-current opacity-20" />
+                <div className="flex flex-col leading-none text-right">
+                  <span className="text-[9px] opacity-70">Opens in</span>
+                  <span className="font-mono text-[10px]">{marketStatus.timeUntil}</span>
+                </div>
+              </div>
+            )}
+            {/* Mobile view - shows status and countdown */}
+            <div className="sm:hidden flex flex-col leading-none">
+              <span className="font-bold text-[10px]">
+                {marketStatus.isOpen ? 'OPEN' : 'CLOSED'}
+              </span>
+              <span className="font-mono text-[8px] opacity-80">
+                {marketStatus.timeUntil}
+              </span>
+            </div>
+          </div>
+
           {/* Connection Status */}
           {isConnected ? (
             <div className="badge-live">
