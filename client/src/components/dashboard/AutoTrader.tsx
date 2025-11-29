@@ -2,7 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Bot, TrendingUp, TrendingDown, AlertTriangle, Zap, Target, Shield, Activity, DollarSign, Brain, Eye, Flame, Crosshair, Gauge, Crown, Sparkles, Lock, Layers, BarChart3, Radar } from "lucide-react";
+import { Bot, TrendingUp, TrendingDown, AlertTriangle, Zap, Target, Shield, Activity, DollarSign, Brain, Eye, Flame, Crosshair, Gauge, Crown, Sparkles, Lock, Layers, BarChart3, Radar, Minimize2, Maximize2, ChevronDown, ChevronUp } from "lucide-react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { tradeApi, mt5Api, riskApi } from "@/lib/api";
@@ -97,6 +97,8 @@ interface AutoTraderProps {
   mt5AccountId: string | null;
   balance: number;
   onTradeMarkersChange?: (markers: TradeMarker[]) => void;
+  isMinimized?: boolean;
+  onMinimizeChange?: (minimized: boolean) => void;
 }
 
 interface TradeMemory {
@@ -507,9 +509,20 @@ interface RiskAnalysisData {
   takeProfitDistance: number;
 }
 
-export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMarkersChange }: AutoTraderProps) {
+export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMarkersChange, isMinimized: externalMinimized, onMinimizeChange }: AutoTraderProps) {
   const { aiEnabled: isEnabled, setAiEnabled: setIsEnabled } = useForexMarket();
   const [activeMode, setActiveMode] = useState<TradingMode>('ultimate');
+  const [internalMinimized, setInternalMinimized] = useState(false);
+  
+  const isMinimized = externalMinimized !== undefined ? externalMinimized : internalMinimized;
+  const toggleMinimize = () => {
+    const newState = !isMinimized;
+    if (onMinimizeChange) {
+      onMinimizeChange(newState);
+    } else {
+      setInternalMinimized(newState);
+    }
+  };
   const [tradesExecuted, setTradesExecuted] = useState(0);
   const [tradeMarkers, setTradeMarkers] = useState<TradeMarker[]>([]);
   const [tradesWon, setTradesWon] = useState(0);
@@ -2875,9 +2888,75 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
                 STANDBY
               </Badge>
             )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6"
+              onClick={toggleMinimize}
+              data-testid="button-minimize-ai-trader"
+            >
+              {isMinimized ? (
+                <Maximize2 className="h-3.5 w-3.5 text-muted-foreground" />
+              ) : (
+                <Minimize2 className="h-3.5 w-3.5 text-muted-foreground" />
+              )}
+            </Button>
           </div>
         </div>
+        
+        {/* Minimized Quick View */}
+        {isMinimized && (
+          <div className="mt-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <div className={`p-1.5 rounded ${config.bgColor}`}>
+                  {config.icon}
+                </div>
+                <div className="min-w-0">
+                  <p className={`text-xs font-semibold ${config.color} truncate`}>{config.name}</p>
+                  <p className="text-[10px] text-muted-foreground truncate">{aiStatus}</p>
+                </div>
+              </div>
+              <Switch
+                checked={isEnabled}
+                onCheckedChange={setIsEnabled}
+                disabled={!canEnable}
+                data-testid="auto-trade-toggle-mini"
+              />
+            </div>
+            
+            <div className="grid grid-cols-4 gap-1 text-center">
+              <div className="p-1.5 rounded bg-muted/50 border border-border">
+                <p className="text-[9px] text-muted-foreground">Trades</p>
+                <p className="text-sm font-bold font-mono text-foreground">{tradesExecuted}</p>
+              </div>
+              <div className="p-1.5 rounded bg-primary/10 border border-primary/20">
+                <p className="text-[9px] text-muted-foreground">Win%</p>
+                <p className="text-sm font-bold font-mono text-primary">{dailyPnLData?.winRate?.toFixed(0) || winRate}%</p>
+              </div>
+              <div className={`p-1.5 rounded border ${(dailyPnLData?.netPnL || 0) >= 0 ? 'bg-primary/10 border-primary/20' : 'bg-destructive/10 border-destructive/20'}`}>
+                <p className="text-[9px] text-muted-foreground">P&L</p>
+                <p className={`text-sm font-bold font-mono ${(dailyPnLData?.netPnL || 0) >= 0 ? 'text-primary' : 'text-destructive'}`}>
+                  {(dailyPnLData?.netPnL || 0) >= 0 ? '+' : ''}${(dailyPnLData?.netPnL || 0).toFixed(0)}
+                </p>
+              </div>
+              <div className="p-1.5 rounded bg-accent/10 border border-accent/20">
+                <p className="text-[9px] text-muted-foreground">Pos</p>
+                <p className="text-sm font-bold font-mono text-accent">{positions?.length || 0}</p>
+              </div>
+            </div>
+            
+            {currentRecovery.isActive && (
+              <div className="flex items-center gap-2 p-1.5 rounded bg-orange-500/10 border border-orange-500/30 text-[10px]">
+                <Target className="h-3 w-3 text-orange-500 animate-pulse" />
+                <span className="text-orange-400">Recovery: ${currentRecovery.totalLossToRecover.toFixed(2)} @ {currentRecovery.currentMultiplier.toFixed(1)}x</span>
+              </div>
+            )}
+          </div>
+        )}
       </CardHeader>
+      
+      {!isMinimized && (
       <CardContent className="pt-4 space-y-4">
         {!canEnable && (
           <div className="flex items-center gap-2 p-2 rounded bg-muted border border-border text-muted-foreground text-xs">
@@ -3302,6 +3381,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
           </div>
         )}
       </CardContent>
+      )}
     </Card>
   );
 }
