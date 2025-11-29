@@ -1432,8 +1432,10 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
     },
   });
 
+  // ============ STANDARD TRADING LOOP (Skip for buysell mode - uses grid loop) ============
   useEffect(() => {
-    if (!isEnabled || !krakenAccountId || balance <= 0) return;
+    // Skip this loop for buysell mode - it uses the dedicated grid trading loop above
+    if (!isEnabled || !krakenAccountId || balance <= 0 || activeMode === 'buysell') return;
 
     const interval = setInterval(() => {
       const modeConfig = CRYPTO_TRADING_MODES[activeMode];
