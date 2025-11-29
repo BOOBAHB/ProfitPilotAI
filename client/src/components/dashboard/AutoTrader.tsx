@@ -1642,7 +1642,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
     
     const entryPrice = level.type === 'BUY' ? price.ask : price.bid;
     
-    // SUPER SMART TP: Calculate ATR-based dynamic levels
+    // SMART TP: Calculate ATR-based TP dynamically (Smart TP monitoring handles actual exits)
     const priceHistory = priceHistoryRef.current.get(symbol) || [];
     let estimatedATR = spec.pipSize * 5; // Default 5 pips ATR
     
@@ -1652,21 +1652,11 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
       estimatedATR = ranges.reduce((a, b) => a + b, 0) / ranges.length * 5;
     }
     
-    const marketRegime = detectMarketRegime(symbol);
     const atrPips = estimatedATR / spec.pipSize;
     
-    // Volatility tier for Smart TP
-    let volatilityTier: 'LOW' | 'MEDIUM' | 'HIGH' | 'EXTREME' = 'MEDIUM';
-    if (atrPips < 3) volatilityTier = 'LOW';
-    else if (atrPips < 8) volatilityTier = 'MEDIUM';
-    else if (atrPips < 15) volatilityTier = 'HIGH';
-    else volatilityTier = 'EXTREME';
-    
-    // Calculate Smart TP levels
-    const smartLevels = calculateSmartTPLevels(symbol, estimatedATR, volatilityTier, marketRegime);
-    
-    // Use first Smart TP level for initial TP (Smart TP monitoring will handle exits)
-    const smartTpPips = smartLevels[0]?.percentage || config.takeProfitPips;
+    // ATR-based Smart TP levels: 0.8x, 1.2x, 1.8x ATR
+    // Use first level (0.8x ATR) for initial TP - Smart TP monitoring handles dynamic exits
+    const smartTpPips = Math.max(config.takeProfitPips, atrPips * 0.8);
     const tpDistance = spec.pipSize * smartTpPips;
     const slDistance = spec.pipSize * 30; // Wide SL - grid manages risk, Smart TP handles profits
     
@@ -1678,8 +1668,8 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
       ? parseFloat((entryPrice - slDistance).toFixed(spec.precision))
       : parseFloat((entryPrice + slDistance).toFixed(spec.precision));
     
-    console.log(`[SMART TP] ${symbol} ${level.type} | ATR: ${atrPips.toFixed(1)}p | Regime: ${marketRegime} | TP1: ${smartTpPips.toFixed(1)}p`);
-    console.log(`[BUY SELL METHOD] Executing grid ${level.type} ${symbol} @ ${entryPrice} | Vol: ${level.volume} | Smart TP: ${smartTpPips.toFixed(1)}p`);
+    console.log(`[SMART TP] ${symbol} ${level.type} | ATR: ${atrPips.toFixed(1)}p | TP1: ${smartTpPips.toFixed(1)}p (0.8x ATR)`);
+    console.log(`[BUY SELL METHOD] Executing grid ${level.type} ${symbol} @ ${entryPrice} | Vol: ${level.volume}`);
     
     try {
       await executeTradeMutation.mutateAsync({
@@ -1695,18 +1685,6 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
         totalGridTrades: prev.totalGridTrades + 1,
       }));
       
-      // Pre-register Smart TP tracking for when position appears
-      const tempKey = `smarttp-pending-${symbol}-${Date.now()}`;
-      const smartTPState = initializeSmartTP(
-        symbol,
-        'pending',
-        entryPrice,
-        level.type,
-        level.volume,
-        estimatedATR
-      );
-      smartTPRef.current.set(tempKey, smartTPState);
-      
       return {
         ...level,
         positionId: 'pending-grid',
@@ -1717,7 +1695,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
       console.error(`[BUY SELL METHOD] Grid trade failed:`, error);
       return null;
     }
-  }, [metaApiAccountId, mt5AccountId, prices, getSymbolSpec, config, executeTradeMutation, detectMarketRegime, calculateSmartTPLevels, initializeSmartTP]);
+  }, [metaApiAccountId, mt5AccountId, prices, getSymbolSpec, config, executeTradeMutation]);
 
   const closeGridPositions = useCallback(async (symbol: string, gridState: GridState) => {
     if (!metaApiAccountId) return;
