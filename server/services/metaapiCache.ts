@@ -43,15 +43,15 @@ class MetaApiCache {
   };
 
   private readonly TTL_CONFIG = {
-    accountInfo: 15000,
-    positions: 10000,
-    prices: 10000,
-    candles: 30000,
-    riskAnalysis: 60000,
-    dailyLoss: 30000,
+    accountInfo: 60000,    // 60s - account info changes slowly
+    positions: 45000,      // 45s - positions need reasonably fresh data
+    prices: 30000,         // 30s - prices via WebSocket
+    candles: 300000,       // 5 minutes - candles are historical
+    riskAnalysis: 120000,  // 2 minutes
+    dailyLoss: 120000,     // 2 minutes
   };
 
-  private readonly STALE_TTL = 300000;
+  private readonly STALE_TTL = 1800000; // 30 minutes - keep stale data longer
 
   private getOrCreateBucket(resourceType: string): TokenBucket {
     if (!this.buckets.has(resourceType)) {

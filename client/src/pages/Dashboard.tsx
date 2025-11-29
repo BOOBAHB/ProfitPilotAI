@@ -65,10 +65,24 @@ export default function Dashboard() {
       ? mt5Api.getLiveAccountInfo(connectedAccount.metaApiAccountId) 
       : null,
     enabled: !!connectedAccount?.metaApiAccountId,
-    refetchInterval: 5000, // 5s - WebSocket handles real-time
+    refetchInterval: 30000, // 30s - reduced to avoid rate limits
     refetchIntervalInBackground: false,
-    staleTime: 3000,
+    staleTime: 25000,
   });
+
+  // Centralized positions query - shared across all components
+  const { data: positionsData } = useQuery({
+    queryKey: ['positions', connectedAccount?.metaApiAccountId],
+    queryFn: async () => {
+      if (!connectedAccount?.metaApiAccountId) return { positions: [] };
+      return mt5Api.getPositions(connectedAccount.metaApiAccountId);
+    },
+    enabled: !!connectedAccount?.metaApiAccountId,
+    refetchInterval: 20000, // 20s
+    staleTime: 15000,
+  });
+
+  const positions = positionsData?.positions || [];
 
   useEffect(() => {
     if (accounts && accounts.length > 0) {

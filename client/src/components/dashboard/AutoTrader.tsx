@@ -528,30 +528,32 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 3000, // 3s - AI trader needs fast updates
-    staleTime: 2000,
+    refetchInterval: 30000, // 30s - reduced for rate limits
+    staleTime: 25000,
   });
 
-  const { data: positions } = useQuery({
+  const { data: positionsData } = useQuery({
     queryKey: ['positions', metaApiAccountId],
-    queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : [],
+    queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : { positions: [] },
     enabled: !!metaApiAccountId,
-    refetchInterval: 2000, // 2s - need to track positions for exits
-    staleTime: 1500,
+    refetchInterval: 20000, // 20s - reduced for rate limits
+    staleTime: 15000,
   });
+  
+  const positions = positionsData?.positions || [];
 
   const { data: dailyLossData } = useQuery({
     queryKey: ['daily-loss', mt5AccountId],
     queryFn: () => mt5AccountId ? riskApi.getDailyLoss(mt5AccountId) : null,
     enabled: !!mt5AccountId,
-    refetchInterval: 5000, // 5s - risk tracking
+    refetchInterval: 60000, // 60s - risk tracking
   });
 
   const { data: dailyPnLData } = useQuery({
     queryKey: ['daily-profit', mt5AccountId],
     queryFn: () => mt5AccountId ? riskApi.getDailyProfit(mt5AccountId) : null,
     enabled: !!mt5AccountId,
-    refetchInterval: 5000, // 5s - P&L tracking
+    refetchInterval: 60000, // 60s - P&L tracking
   });
 
   const executeTradeMutation = useMutation({
@@ -1433,7 +1435,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       // STRICT MODE: Never trade if AVOID recommendation - flaws are deal-breakers
       if (flawResult.recommendation === 'AVOID') {
         // Only allow if confidence is 100% and zero critical flaws
-        if (confidence >= 100 && flawResult.flaws.filter(f => f.severity === 'critical').length === 0) {
+        if (confidence >= 100 && flawResult.flaws.filter(f => f.severity === 'CRITICAL').length === 0) {
           console.log(`[ULTIMATE AI] ${symbol}: Perfect confidence override despite minor flaws`);
           return { 
             canTrade: true, 

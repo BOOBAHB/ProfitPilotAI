@@ -50,9 +50,9 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 5000, // 5s - WebSocket handles real-time
+    refetchInterval: 30000, // 30s - reduced to avoid rate limits
     refetchIntervalInBackground: false,
-    staleTime: 3000,
+    staleTime: 25000,
     retry: (failureCount, error) => {
       if (error?.message === 'RATE_LIMITED') return false;
       return failureCount < 2;

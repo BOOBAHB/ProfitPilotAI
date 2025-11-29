@@ -64,45 +64,22 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
   const symbol = selectedSymbol || SYMBOLS[symbolIndex].value;
   const currentPrice = getPrice(symbol);
 
-  // Fetch real candle data at optimized speed - 3s intervals to avoid rate limiting
+  // Fetch real candle data - 30s intervals to avoid rate limiting
   const { data: candleData } = useQuery({
     queryKey: ['candles', metaApiAccountId, symbol, timeframe],
     queryFn: () => metaApiAccountId 
       ? mt5Api.getCandles(metaApiAccountId, symbol, timeframe, 100) 
       : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 3000, // 3s - fast but sustainable
-    staleTime: 2000,
+    refetchInterval: 30000, // 30s - sustainable for rate limits
+    staleTime: 25000,
   });
 
-  // Calculate technical indicators
+  // Calculate technical indicators - NO DEMO DATA, only real MT5 data
   const chartData = useMemo<ChartDataPoint[]>(() => {
     if (!candleData || candleData.length === 0) {
-      // Generate demo data if no real data
-      const basePrice = symbol === 'XAUUSD' ? 2040 : symbol === 'USDJPY' ? 149.5 : 1.1;
-      const volatility = symbol === 'XAUUSD' ? 5 : symbol === 'USDJPY' ? 0.5 : 0.001;
-      
-      const demoData: ChartDataPoint[] = [];
-      let price = basePrice;
-      
-      for (let i = 0; i < 50; i++) {
-        const change = (Math.random() - 0.45) * volatility;
-        price += change;
-        const open = price - (Math.random() * volatility * 0.5);
-        const close = price;
-        const high = Math.max(open, close) + (Math.random() * volatility * 0.3);
-        const low = Math.min(open, close) - (Math.random() * volatility * 0.3);
-        
-        demoData.push({
-          time: new Date(Date.now() - (50 - i) * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          timestamp: Date.now() - (50 - i) * 60000,
-          price: (open + close) / 2,
-          open, high, low, close,
-          pattern: null
-        });
-      }
-      
-      return calculateIndicators(demoData);
+      // Return empty array - no demo data, only real MT5 data
+      return [];
     }
 
     const formattedData: ChartDataPoint[] = candleData.map((candle: any) => ({
@@ -216,9 +193,11 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
             </Button>
           )}
           {hasRealData ? (
-            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" title="Live" />
+            <span className="w-2 h-2 rounded-full bg-primary animate-pulse" title="Live MT5 Data" />
+          ) : metaApiAccountId ? (
+            <span className="w-2 h-2 rounded-full bg-yellow-500 animate-pulse" title="Loading..." />
           ) : (
-            <span className="w-2 h-2 rounded-full bg-muted-foreground/30" title="Demo" />
+            <span className="w-2 h-2 rounded-full bg-muted-foreground/30" title="Not Connected" />
           )}
         </div>
 
@@ -278,7 +257,16 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
       
       {/* Row 3: Chart Canvas */}
       <div className="flex-1 min-h-[200px]">
-        {isMounted ? (
+        {!isMounted ? (
+          <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+            Initializing chart...
+          </div>
+        ) : chartData.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-full text-muted-foreground gap-2">
+            <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+            <span className="text-sm">{metaApiAccountId ? 'Loading live data...' : 'Connect MT5 to view charts'}</span>
+          </div>
+        ) : (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
           <ComposedChart data={chartData} margin={{ top: 8, right: 40, left: 0, bottom: 0 }}>
               <defs>
@@ -388,8 +376,6 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
               />
             </ComposedChart>
           </ResponsiveContainer>
-        ) : (
-          <div className="flex items-center justify-center h-full text-muted-foreground text-sm">Loading chart...</div>
         )}
       </div>
 
@@ -490,7 +476,7 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
             </span>
           </div>
           <div className="text-white/30">
-            {hasRealData ? 'Live MT5' : 'Demo'}
+            {hasRealData ? 'Live MT5' : metaApiAccountId ? 'Connecting...' : 'Not Connected'}
           </div>
         </div>
     </Card>

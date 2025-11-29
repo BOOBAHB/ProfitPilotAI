@@ -50,8 +50,8 @@ export function FloatingPositions({
       return response;
     },
     enabled: !!metaApiAccountId && isOpen,
-    refetchInterval: 3000,
-    staleTime: 2000,
+    refetchInterval: 20000, // 20s - reduced for rate limits
+    staleTime: 15000,
   });
 
   const positions = Array.isArray(positionsData?.positions) ? positionsData.positions : [];
