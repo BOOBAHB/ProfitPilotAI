@@ -123,6 +123,21 @@ Each detected pattern includes confidence score, type classification, and recomm
 - **MetaAPI WebSocket**: Primary source for forex and MT5 crypto CFD prices. Provides execution-ready prices for actual trading. Uses Socket.IO v2 for real-time streaming with automatic subscription management.
 - **Kraken WebSocket**: Secondary 24/7 crypto price streaming (`server/services/binanceStream.ts`). Provides live crypto prices even when forex markets are closed (weekends/holidays). No authentication required for public ticker data.
 - **Source Tracking**: Each price update includes a `source` field ('metaapi' or 'kraken') allowing the frontend to distinguish price origins and display appropriate indicators.
+
+**Kraken Trading Integration**: Full Kraken exchange integration for spot cryptocurrency trading:
+- **Kraken REST API**: (`server/services/krakenTrading.ts`) Authenticated trading via HMAC-SHA512 signed requests. Supports market, limit, stop-loss, and take-profit orders.
+- **Supported Pairs**: BTCUSD, ETHUSD, SOLUSD, ADAUSD, DOTUSD, LINKUSD, AVAXUSD, DOGEUSD, SHIBUSD, LTCUSD, BCHUSD, XRPUSD, ATOMUSD, XLMUSD, EOSUSD, UNIUSD, AAVEUSD
+- **Symbol Mapping**: Automatic conversion between standard format (BTCUSD) and Kraken format (XXBTZUSD, XDG for DOGE)
+- **Account Management**: Store multiple Kraken accounts per user, track balances, view order/trade history
+- **Database Schema**: `krakenAccounts` and `krakenTrades` tables for persistent storage
+
+**Exchange Router Service**: (`server/services/exchangeRouter.ts`) Intelligent trade routing between MetaAPI and Kraken:
+- **Auto-Routing**: Automatically selects the best exchange based on symbol type and market hours
+- **Weekend Trading**: Routes crypto trades to Kraken when forex markets are closed (Friday 22:00 UTC - Sunday 22:00 UTC)
+- **Forex Protection**: Blocks forex trades when markets are closed with clear error messages
+- **Manual Override**: Users can set preferred exchange and disable auto-routing
+- **Market Session Detection**: Identifies current trading session (Asian, London, NY, Overlap) for optimal timing
+- **API Endpoints**: `/api/exchange/status`, `/api/exchange/route/:symbol`, `/api/exchange/preference`
 - **Crypto Pairs via Kraken**: BTC, ETH, SOL, ADA, DOT, LINK, AVAX, DOGE (XDG), SHIB, LTC, BCH, XRP, ATOM, XLM with USD pairs.
 
 **WebSocket Communication**: The `ws` library provides WebSocket server functionality. Broadcasts real-time updates to all connected clients for:

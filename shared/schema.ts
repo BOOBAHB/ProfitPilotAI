@@ -22,6 +22,19 @@ export const mt5Accounts = pgTable("mt5_accounts", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const krakenAccounts = pgTable("kraken_accounts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id),
+  nickname: text("nickname").notNull().default("Kraken Account"),
+  apiKey: text("api_key").notNull(), // Stored securely
+  apiSecret: text("api_secret").notNull(), // Encrypted
+  isEnabled: boolean("is_enabled").default(true),
+  isConnected: boolean("is_connected").default(false),
+  lastBalance: decimal("last_balance", { precision: 20, scale: 4 }),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const trades = pgTable("trades", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   mt5AccountId: varchar("mt5_account_id").notNull().references(() => mt5Accounts.id),
@@ -35,8 +48,24 @@ export const trades = pgTable("trades", {
   profit: decimal("profit", { precision: 20, scale: 2 }),
   status: text("status").notNull(), // OPEN, CLOSED, PENDING
   orderId: text("order_id"),
+  exchange: text("exchange").default("mt5"), // mt5 or kraken
   openedAt: timestamp("opened_at").defaultNow(),
   closedAt: timestamp("closed_at"),
+});
+
+export const krakenTrades = pgTable("kraken_trades", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  krakenAccountId: varchar("kraken_account_id").notNull().references(() => krakenAccounts.id),
+  txid: text("txid").notNull(), // Kraken transaction ID
+  symbol: text("symbol").notNull(),
+  type: text("type").notNull(), // buy or sell
+  orderType: text("order_type").notNull(), // market, limit, stop-loss, take-profit
+  volume: decimal("volume", { precision: 18, scale: 8 }).notNull(),
+  price: decimal("price", { precision: 20, scale: 5 }).notNull(),
+  cost: decimal("cost", { precision: 20, scale: 5 }).notNull(),
+  fee: decimal("fee", { precision: 20, scale: 5 }).notNull(),
+  status: text("status").notNull(), // open, closed, canceled
+  executedAt: timestamp("executed_at").defaultNow(),
 });
 
 export const detectedPatterns = pgTable("detected_patterns", {
@@ -109,6 +138,20 @@ export const insertMt5AccountSchema = createInsertSchema(mt5Accounts).omit({
   createdAt: true,
 });
 
+export const insertKrakenAccountSchema = createInsertSchema(krakenAccounts).omit({
+  id: true,
+  isEnabled: true,
+  isConnected: true,
+  lastBalance: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertKrakenTradeSchema = createInsertSchema(krakenTrades).omit({
+  id: true,
+  executedAt: true,
+});
+
 export const insertTradeSchema = createInsertSchema(trades).omit({
   id: true,
   openedAt: true,
@@ -168,3 +211,9 @@ export type DailyProfitTracking = typeof dailyProfitTracking.$inferSelect;
 
 export type InsertWithdrawalRequest = z.infer<typeof insertWithdrawalRequestSchema>;
 export type WithdrawalRequest = typeof withdrawalRequests.$inferSelect;
+
+export type InsertKrakenAccount = z.infer<typeof insertKrakenAccountSchema>;
+export type KrakenAccount = typeof krakenAccounts.$inferSelect;
+
+export type InsertKrakenTrade = z.infer<typeof insertKrakenTradeSchema>;
+export type KrakenTrade = typeof krakenTrades.$inferSelect;

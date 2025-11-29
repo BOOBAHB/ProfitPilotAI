@@ -8,7 +8,9 @@ import {
   type DailyLossTracking, type InsertDailyLossTracking,
   type DailyProfitTracking, type InsertDailyProfitTracking,
   type WithdrawalRequest, type InsertWithdrawalRequest,
-  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking, dailyProfitTracking, withdrawalRequests
+  type KrakenAccount, type InsertKrakenAccount,
+  type KrakenTrade, type InsertKrakenTrade,
+  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking, dailyProfitTracking, withdrawalRequests, krakenAccounts, krakenTrades
 } from "@shared/schema";
 import { eq, desc, and } from "drizzle-orm";
 
@@ -56,6 +58,20 @@ export interface IStorage {
   getWithdrawalRequests(mt5AccountId: string): Promise<WithdrawalRequest[]>;
   getWithdrawalRequest(id: string): Promise<WithdrawalRequest | undefined>;
   updateWithdrawalStatus(id: string, status: string, rejectionReason?: string): Promise<void>;
+
+  // Kraken Accounts
+  getKrakenAccount(id: string): Promise<KrakenAccount | undefined>;
+  getKrakenAccountsByUserId(userId: string): Promise<KrakenAccount[]>;
+  createKrakenAccount(account: InsertKrakenAccount): Promise<KrakenAccount>;
+  updateKrakenAccountConnection(id: string, isConnected: boolean, lastBalance?: number): Promise<void>;
+  updateKrakenAccountBalance(id: string, balance: number): Promise<void>;
+  deleteKrakenAccount(id: string): Promise<void>;
+
+  // Kraken Trades
+  getKrakenTrade(id: string): Promise<KrakenTrade | undefined>;
+  getKrakenTradesByAccountId(krakenAccountId: string): Promise<KrakenTrade[]>;
+  createKrakenTrade(trade: InsertKrakenTrade): Promise<KrakenTrade>;
+  updateKrakenTradeStatus(id: string, status: string): Promise<void>;
 }
 
 export class DbStorage implements IStorage {
@@ -319,6 +335,68 @@ export class DbStorage implements IStorage {
         processedAt: status === 'completed' || status === 'rejected' ? new Date() : undefined 
       })
       .where(eq(withdrawalRequests.id, id));
+  }
+
+  // Kraken Accounts
+  async getKrakenAccount(id: string): Promise<KrakenAccount | undefined> {
+    const result = await db.select().from(krakenAccounts).where(eq(krakenAccounts.id, id));
+    return result[0];
+  }
+
+  async getKrakenAccountsByUserId(userId: string): Promise<KrakenAccount[]> {
+    return await db.select().from(krakenAccounts).where(eq(krakenAccounts.userId, userId));
+  }
+
+  async createKrakenAccount(account: InsertKrakenAccount): Promise<KrakenAccount> {
+    const result = await db.insert(krakenAccounts).values(account).returning();
+    return result[0];
+  }
+
+  async updateKrakenAccountConnection(id: string, isConnected: boolean, lastBalance?: number): Promise<void> {
+    await db.update(krakenAccounts)
+      .set({ 
+        isConnected, 
+        ...(lastBalance !== undefined && { lastBalance: lastBalance.toFixed(4) }),
+        updatedAt: new Date()
+      })
+      .where(eq(krakenAccounts.id, id));
+  }
+
+  async updateKrakenAccountBalance(id: string, balance: number): Promise<void> {
+    await db.update(krakenAccounts)
+      .set({ 
+        lastBalance: balance.toFixed(4),
+        updatedAt: new Date()
+      })
+      .where(eq(krakenAccounts.id, id));
+  }
+
+  async deleteKrakenAccount(id: string): Promise<void> {
+    await db.delete(krakenTrades).where(eq(krakenTrades.krakenAccountId, id));
+    await db.delete(krakenAccounts).where(eq(krakenAccounts.id, id));
+  }
+
+  // Kraken Trades
+  async getKrakenTrade(id: string): Promise<KrakenTrade | undefined> {
+    const result = await db.select().from(krakenTrades).where(eq(krakenTrades.id, id));
+    return result[0];
+  }
+
+  async getKrakenTradesByAccountId(krakenAccountId: string): Promise<KrakenTrade[]> {
+    return await db.select().from(krakenTrades)
+      .where(eq(krakenTrades.krakenAccountId, krakenAccountId))
+      .orderBy(desc(krakenTrades.executedAt));
+  }
+
+  async createKrakenTrade(trade: InsertKrakenTrade): Promise<KrakenTrade> {
+    const result = await db.insert(krakenTrades).values(trade).returning();
+    return result[0];
+  }
+
+  async updateKrakenTradeStatus(id: string, status: string): Promise<void> {
+    await db.update(krakenTrades)
+      .set({ status })
+      .where(eq(krakenTrades.id, id));
   }
 }
 
