@@ -1506,7 +1506,7 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
             <Switch
               checked={isEnabled}
               onCheckedChange={setIsEnabled}
-              disabled={!krakenAccountId || balance <= 0}
+              disabled={!krakenAccountId}
               className="scale-125"
               data-testid="crypto-ai-toggle"
             />
