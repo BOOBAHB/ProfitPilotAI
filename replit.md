@@ -119,8 +119,15 @@ Each detected pattern includes confidence score, type classification, and recomm
 - **Configuration**: Grid spacing, max positions, and recovery multipliers are adjustable in AutoTrader settings
 - Marker types: `PENDING` (dashed, semi-transparent), `ENTRY` (solid, with price labels)
 
+**Dual Price Streaming Architecture**: The system uses two WebSocket streaming sources for comprehensive market coverage:
+- **MetaAPI WebSocket**: Primary source for forex and MT5 crypto CFD prices. Provides execution-ready prices for actual trading. Uses Socket.IO v2 for real-time streaming with automatic subscription management.
+- **Kraken WebSocket**: Secondary 24/7 crypto price streaming (`server/services/binanceStream.ts`). Provides live crypto prices even when forex markets are closed (weekends/holidays). No authentication required for public ticker data.
+- **Source Tracking**: Each price update includes a `source` field ('metaapi' or 'kraken') allowing the frontend to distinguish price origins and display appropriate indicators.
+- **Crypto Pairs via Kraken**: BTC, ETH, SOL, ADA, DOT, LINK, AVAX, DOGE (XDG), SHIB, LTC, BCH, XRP, ATOM, XLM with USD pairs.
+
 **WebSocket Communication**: The `ws` library provides WebSocket server functionality. Broadcasts real-time updates to all connected clients for:
-- Price updates (bid/ask)
+- Price updates (bid/ask) with source tracking
+- Crypto price updates from Kraken (CRYPTO_PRICE_UPDATE message type)
 - Pattern detection events
 - Trade signal generation
 - Trade execution confirmations

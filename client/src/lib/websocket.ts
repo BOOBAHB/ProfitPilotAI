@@ -1,5 +1,6 @@
 export type WebSocketMessage = 
-  | { type: 'PRICE_UPDATE'; symbol: string; bid: number; ask: number; time: string }
+  | { type: 'PRICE_UPDATE'; symbol: string; bid: number; ask: number; time: string; source?: 'metaapi' | 'binance' | 'coincap' | 'kraken' }
+  | { type: 'CRYPTO_PRICE_UPDATE'; symbol: string; bid: number; ask: number; price: number; time: string; source: 'binance' | 'coincap' | 'kraken' }
   | { type: 'PATTERN_DETECTED'; symbol: string; pattern: string; patternType: 'BULLISH' | 'BEARISH' | 'NEUTRAL'; confidence: number }
   | { type: 'TRADE_SIGNAL'; symbol: string; action: 'BUY' | 'SELL'; confidence: number; pattern: string }
   | { type: 'TRADE_EXECUTED'; trade: any }

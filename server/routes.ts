@@ -1466,10 +1466,10 @@ export async function registerRoutes(
     console.log('Started simulated data stream for demo mode');
   }
 
-  // Start Binance 24/7 crypto streaming (works even when forex markets closed)
-  async function startBinanceStreaming() {
+  // Start Kraken 24/7 crypto streaming (works even when forex markets closed)
+  async function startCryptoStreaming() {
     try {
-      console.log('[Binance] Starting 24/7 crypto price streaming...');
+      console.log('[Kraken] Starting 24/7 crypto price streaming...');
       binanceStreamService = getBinanceStream();
       
       // Set up price callback to broadcast to all clients
@@ -1481,7 +1481,7 @@ export async function registerRoutes(
           ask: price.ask,
           price: price.price,
           time: price.time,
-          source: 'binance',
+          source: 'kraken',
           realtime: true
         });
         
@@ -1492,16 +1492,16 @@ export async function registerRoutes(
           bid: price.bid,
           ask: price.ask,
           time: price.time,
-          source: 'binance',
+          source: 'kraken',
           realtime: true
         });
       });
 
       await binanceStreamService.connect();
-      console.log('[Binance] ✓ 24/7 crypto streaming active!');
+      console.log('[Kraken] ✓ 24/7 crypto streaming active!');
       return true;
     } catch (error) {
-      console.error('[Binance] Failed to start streaming:', error);
+      console.error('[Kraken] Failed to start streaming:', error);
       return false;
     }
   }
@@ -1543,8 +1543,8 @@ export async function registerRoutes(
     }
   }
 
-  // Start Binance streaming first (always available 24/7)
-  startBinanceStreaming();
+  // Start CoinCap crypto streaming first (always available 24/7)
+  startCryptoStreaming();
 
   // Check for existing connections on startup
   checkExistingConnections();

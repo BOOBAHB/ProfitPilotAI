@@ -1,55 +1,47 @@
 import WebSocket from 'ws';
 
-interface BinancePrice {
+interface CryptoPrice {
   symbol: string;
   bid: number;
   ask: number;
   price: number;
   time: string;
-  source: 'binance';
+  source: 'kraken';
 }
 
 interface PriceCallback {
-  (price: BinancePrice): void;
+  (price: CryptoPrice): void;
 }
 
-// Map Binance symbols to our standard format (BTCUSD, ETHUSD, etc.)
-const BINANCE_TO_STANDARD: Record<string, string> = {
-  'btcusdt': 'BTCUSD',
-  'ethusdt': 'ETHUSD',
-  'solusdt': 'SOLUSD',
-  'adausdt': 'ADAUSD',
-  'dotusdt': 'DOTUSD',
-  'linkusdt': 'LINKUSD',
-  'avaxusdt': 'AVAXUSD',
-  'maticusdt': 'MATICUSD',
-  'dogeusdt': 'DOGEUSD',
-  'shibusdt': 'SHIBUSD',
-  'ltcusdt': 'LTCUSD',
-  'bchusdt': 'BCHUSD',
-  'xrpusdt': 'XRPUSD',
-  'bnbusdt': 'BNBUSD',
-  'atomusdt': 'ATOMUSD',
-  'xlmusdt': 'XLMUSD',
-  'eosusdt': 'EOSUSD',
-  'neousdt': 'NEOUSD',
-  'algousdt': 'ALGOUSD',
-  'uniusdt': 'UNIUSD',
-  'aaveusdt': 'AAVEUSD',
-  'nearusdt': 'NEARUSD',
-  'aptusdt': 'APTUSD',
-  'arbusdt': 'ARBUSD',
-  'opusdt': 'OPUSD',
-  'pepeusdt': 'PEPEUSD',
-  'flokiusdt': 'FLOKIUSD'
+// Map Kraken pair names to our standard format (BTCUSD, ETHUSD, etc.)
+// Note: Kraken uses XBT for Bitcoin, XDG for Doge
+const KRAKEN_TO_STANDARD: Record<string, string> = {
+  'XBT/USD': 'BTCUSD',
+  'ETH/USD': 'ETHUSD',
+  'SOL/USD': 'SOLUSD',
+  'ADA/USD': 'ADAUSD',
+  'DOT/USD': 'DOTUSD',
+  'LINK/USD': 'LINKUSD',
+  'AVAX/USD': 'AVAXUSD',
+  'XDG/USD': 'DOGEUSD',  // Kraken uses XDG for Dogecoin
+  'SHIB/USD': 'SHIBUSD',
+  'LTC/USD': 'LTCUSD',
+  'BCH/USD': 'BCHUSD',
+  'XRP/USD': 'XRPUSD',
+  'ATOM/USD': 'ATOMUSD',
+  'XLM/USD': 'XLMUSD',
+  'EOS/USD': 'EOSUSD',
+  'UNI/USD': 'UNIUSD',
+  'AAVE/USD': 'AAVEUSD',
+  'MANA/USD': 'MANAUSD',
+  'SAND/USD': 'SANDUSD'
 };
 
-// Binance symbols to subscribe to (using USDT pairs for best liquidity)
-const BINANCE_SYMBOLS = [
-  'btcusdt', 'ethusdt', 'solusdt', 'adausdt', 'dotusdt',
-  'linkusdt', 'avaxusdt', 'maticusdt', 'dogeusdt', 'shibusdt',
-  'ltcusdt', 'bchusdt', 'xrpusdt', 'bnbusdt', 'atomusdt',
-  'xlmusdt', 'uniusdt', 'aaveusdt', 'nearusdt', 'aptusdt'
+// Kraken pairs to subscribe to (using correct Kraken symbol names)
+const KRAKEN_PAIRS = [
+  'XBT/USD', 'ETH/USD', 'SOL/USD', 'ADA/USD', 'DOT/USD',
+  'LINK/USD', 'AVAX/USD', 'XDG/USD', 'SHIB/USD',  // XDG = Dogecoin on Kraken
+  'LTC/USD', 'BCH/USD', 'XRP/USD', 'ATOM/USD', 'XLM/USD'
 ];
 
 export class BinanceStreamService {
@@ -61,45 +53,56 @@ export class BinanceStreamService {
   private priceCallbacks: PriceCallback[] = [];
   private pingInterval: NodeJS.Timeout | null = null;
   private reconnectTimeout: NodeJS.Timeout | null = null;
-  private lastPrices: Map<string, BinancePrice> = new Map();
+  private lastPrices: Map<string, CryptoPrice> = new Map();
 
   constructor() {
-    console.log('[Binance Stream] Service initialized');
+    console.log('[Kraken Stream] Service initialized');
   }
 
   onPrice(callback: PriceCallback) {
     this.priceCallbacks.push(callback);
   }
 
-  private notifyPriceUpdate(price: BinancePrice) {
+  private notifyPriceUpdate(price: CryptoPrice) {
     this.lastPrices.set(price.symbol, price);
     this.priceCallbacks.forEach(cb => cb(price));
   }
 
-  getLastPrice(symbol: string): BinancePrice | undefined {
+  getLastPrice(symbol: string): CryptoPrice | undefined {
     return this.lastPrices.get(symbol);
   }
 
-  getAllPrices(): BinancePrice[] {
+  getAllPrices(): CryptoPrice[] {
     return Array.from(this.lastPrices.values());
   }
 
   async connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       try {
-        // Build combined stream URL for all symbols
-        const streams = BINANCE_SYMBOLS.map(s => `${s}@ticker`).join('/');
-        const wsUrl = `wss://stream.binance.com:9443/stream?streams=${streams}`;
+        // Kraken WebSocket URL (public, no auth required)
+        const wsUrl = 'wss://ws.kraken.com';
 
-        console.log('[Binance Stream] Connecting to WebSocket...');
-        console.log(`[Binance Stream] Subscribing to ${BINANCE_SYMBOLS.length} crypto pairs`);
+        console.log('[Kraken Stream] Connecting to WebSocket...');
+        console.log(`[Kraken Stream] Will subscribe to ${KRAKEN_PAIRS.length} crypto pairs`);
 
         this.ws = new WebSocket(wsUrl);
 
         this.ws.on('open', () => {
-          console.log('[Binance Stream] ✓ Connected to Binance WebSocket!');
+          console.log('[Kraken Stream] ✓ Connected to Kraken WebSocket!');
           this.isConnected = true;
           this.reconnectAttempts = 0;
+
+          // Subscribe to ticker data for all pairs
+          const subscribeMsg = {
+            event: 'subscribe',
+            pair: KRAKEN_PAIRS,
+            subscription: {
+              name: 'ticker'
+            }
+          };
+          
+          this.ws!.send(JSON.stringify(subscribeMsg));
+          console.log('[Kraken Stream] Subscribed to ticker for', KRAKEN_PAIRS.length, 'pairs');
 
           // Set up ping interval to keep connection alive
           this.pingInterval = setInterval(() => {
@@ -115,27 +118,42 @@ export class BinanceStreamService {
           try {
             const message = JSON.parse(data.toString());
             
-            // Binance combined stream format: { stream: "btcusdt@ticker", data: {...} }
-            if (message.stream && message.data) {
-              const ticker = message.data;
-              const binanceSymbol = ticker.s?.toLowerCase();
-              const standardSymbol = BINANCE_TO_STANDARD[binanceSymbol];
+            // Skip system messages (events)
+            if (message.event) {
+              if (message.event === 'subscriptionStatus') {
+                console.log(`[Kraken Stream] Subscription: ${message.pair} - ${message.status}`);
+              }
+              return;
+            }
+            
+            // Ticker data format: [channelID, tickerData, channelName, pair]
+            if (Array.isArray(message) && message.length >= 4) {
+              const tickerData = message[1];
+              const pair = message[3];
+              const standardSymbol = KRAKEN_TO_STANDARD[pair];
 
-              if (standardSymbol && ticker.b && ticker.a) {
-                const price: BinancePrice = {
+              if (standardSymbol && tickerData && tickerData.c) {
+                // c = last trade close [price, lot volume]
+                // b = best bid [price, volume, volume]
+                // a = best ask [price, volume, volume]
+                const lastPrice = parseFloat(tickerData.c[0]);
+                const bestBid = tickerData.b ? parseFloat(tickerData.b[0]) : lastPrice * 0.9999;
+                const bestAsk = tickerData.a ? parseFloat(tickerData.a[0]) : lastPrice * 1.0001;
+
+                const price: CryptoPrice = {
                   symbol: standardSymbol,
-                  bid: parseFloat(ticker.b), // Best bid price
-                  ask: parseFloat(ticker.a), // Best ask price
-                  price: parseFloat(ticker.c), // Last price
+                  bid: bestBid,
+                  ask: bestAsk,
+                  price: lastPrice,
                   time: new Date().toISOString(),
-                  source: 'binance'
+                  source: 'kraken'
                 };
 
-                // Only log occasionally to avoid spam (every 100th update per symbol)
-                const logKey = `binance_log_${standardSymbol}`;
+                // Only log occasionally to avoid spam (every 20th update per symbol)
+                const logKey = `kraken_log_${standardSymbol}`;
                 const logCount = (global as any)[logKey] || 0;
-                if (logCount % 100 === 0) {
-                  console.log(`[Binance Stream] 💹 ${standardSymbol}: $${price.price.toFixed(2)} (bid: $${price.bid.toFixed(2)}, ask: $${price.ask.toFixed(2)})`);
+                if (logCount % 20 === 0) {
+                  console.log(`[Kraken Stream] 💹 ${standardSymbol}: $${price.price.toFixed(2)} (bid: $${bestBid.toFixed(2)}, ask: $${bestAsk.toFixed(2)})`);
                 }
                 (global as any)[logKey] = logCount + 1;
 
@@ -143,7 +161,7 @@ export class BinanceStreamService {
               }
             }
           } catch (error) {
-            console.error('[Binance Stream] Error parsing message:', error);
+            // Silently ignore parse errors for non-JSON heartbeats
           }
         });
 
@@ -158,14 +176,14 @@ export class BinanceStreamService {
         });
 
         this.ws.on('error', (error) => {
-          console.error('[Binance Stream] WebSocket error:', error.message);
+          console.error('[Kraken Stream] WebSocket error:', error.message);
           if (!this.isConnected) {
             reject(error);
           }
         });
 
         this.ws.on('close', (code, reason) => {
-          console.log(`[Binance Stream] Connection closed: ${code} - ${reason}`);
+          console.log(`[Kraken Stream] Connection closed: ${code} - ${reason}`);
           this.isConnected = false;
           this.cleanup();
           this.scheduleReconnect();
@@ -174,14 +192,14 @@ export class BinanceStreamService {
         // Connection timeout
         setTimeout(() => {
           if (!this.isConnected) {
-            console.error('[Binance Stream] Connection timeout');
+            console.error('[Kraken Stream] Connection timeout');
             this.ws?.close();
             reject(new Error('Connection timeout'));
           }
         }, 30000);
 
       } catch (error) {
-        console.error('[Binance Stream] Failed to connect:', error);
+        console.error('[Kraken Stream] Failed to connect:', error);
         reject(error);
       }
     });
@@ -196,24 +214,24 @@ export class BinanceStreamService {
 
   private scheduleReconnect() {
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      console.error('[Binance Stream] Max reconnection attempts reached');
+      console.error('[Kraken Stream] Max reconnection attempts reached');
       return;
     }
 
     this.reconnectAttempts++;
     const delay = this.reconnectDelay * Math.min(this.reconnectAttempts, 5);
     
-    console.log(`[Binance Stream] Reconnecting in ${delay/1000}s (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})...`);
+    console.log(`[Kraken Stream] Reconnecting in ${delay/1000}s (attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts})...`);
 
     this.reconnectTimeout = setTimeout(() => {
       this.connect().catch(err => {
-        console.error('[Binance Stream] Reconnection failed:', err.message);
+        console.error('[Kraken Stream] Reconnection failed:', err.message);
       });
     }, delay);
   }
 
   disconnect() {
-    console.log('[Binance Stream] Disconnecting...');
+    console.log('[Kraken Stream] Disconnecting...');
     
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout);
@@ -235,7 +253,7 @@ export class BinanceStreamService {
     return this.isConnected;
   }
 
-  getStatus(): { connected: boolean; symbols: string[]; lastUpdate: string | null } {
+  getStatus(): { connected: boolean; symbols: string[]; lastUpdate: string | null; source: string } {
     const prices = this.getAllPrices();
     const latestTime = prices.length > 0 
       ? prices.reduce((latest, p) => p.time > latest ? p.time : latest, prices[0].time)
@@ -243,8 +261,9 @@ export class BinanceStreamService {
 
     return {
       connected: this.isConnected,
-      symbols: BINANCE_SYMBOLS.map(s => BINANCE_TO_STANDARD[s] || s.toUpperCase()),
-      lastUpdate: latestTime
+      symbols: KRAKEN_PAIRS.map(s => KRAKEN_TO_STANDARD[s] || s),
+      lastUpdate: latestTime,
+      source: 'kraken'
     };
   }
 }

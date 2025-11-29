@@ -6,7 +6,7 @@ export interface PriceData {
   bid: number;
   ask: number;
   time: string;
-  source?: 'metaapi' | 'binance';
+  source?: 'metaapi' | 'binance' | 'coincap' | 'kraken';
 }
 
 export interface PatternData {
