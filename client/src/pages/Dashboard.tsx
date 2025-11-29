@@ -98,10 +98,11 @@ export default function Dashboard() {
 
   const isConnected = !!connectedAccount?.metaApiAccountId;
   const currentSymbolData = TRADING_SYMBOLS.find(s => s.value === selectedSymbol);
-  const balance = accountInfo?.balance || 0;
-  const equity = accountInfo?.equity || 0;
-  const dailyPL = equity - balance;
-  const dailyPLPercent = balance > 0 ? (dailyPL / balance) * 100 : 0;
+  const isRateLimited = accountInfo?._meta?.rateLimited === true;
+  const balance = accountInfo?.balance ?? null;
+  const equity = accountInfo?.equity ?? null;
+  const dailyPL = (equity !== null && balance !== null) ? equity - balance : null;
+  const dailyPLPercent = (balance !== null && balance > 0 && dailyPL !== null) ? (dailyPL / balance) * 100 : null;
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col overflow-hidden">
@@ -130,7 +131,9 @@ export default function Dashboard() {
           <div className="text-center">
             <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Balance</p>
             <p className="text-sm font-bold mono-nums">
-              {isConnected ? `$${balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '---'}
+              {!isConnected ? '---' : balance !== null ? `$${balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : (
+                <span className="text-muted-foreground animate-pulse">Loading...</span>
+              )}
             </p>
           </div>
           
@@ -140,7 +143,9 @@ export default function Dashboard() {
           <div className="text-center">
             <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Equity</p>
             <p className="text-sm font-bold mono-nums">
-              {isConnected ? `$${equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '---'}
+              {!isConnected ? '---' : equity !== null ? `$${equity.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : (
+                <span className="text-muted-foreground animate-pulse">Loading...</span>
+              )}
             </p>
           </div>
           
@@ -150,13 +155,15 @@ export default function Dashboard() {
           <div className="text-center">
             <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Daily P/L</p>
             <div className="flex items-center gap-1">
-              {dailyPL >= 0 ? (
+              {dailyPL !== null && dailyPL >= 0 ? (
                 <TrendingUp className="h-3.5 w-3.5 text-primary" />
-              ) : (
+              ) : dailyPL !== null ? (
                 <TrendingDown className="h-3.5 w-3.5 text-destructive" />
-              )}
-              <p className={`text-sm font-bold mono-nums ${dailyPL >= 0 ? 'text-primary' : 'text-destructive'}`}>
-                {isConnected ? `${dailyPL >= 0 ? '+' : ''}$${dailyPL.toFixed(2)} (${dailyPLPercent.toFixed(1)}%)` : '---'}
+              ) : null}
+              <p className={`text-sm font-bold mono-nums ${dailyPL !== null && dailyPL >= 0 ? 'text-primary' : dailyPL !== null ? 'text-destructive' : 'text-muted-foreground'}`}>
+                {!isConnected ? '---' : dailyPL !== null && dailyPLPercent !== null ? `${dailyPL >= 0 ? '+' : ''}$${dailyPL.toFixed(2)} (${dailyPLPercent.toFixed(1)}%)` : (
+                  <span className="animate-pulse">Loading...</span>
+                )}
               </p>
             </div>
           </div>
@@ -422,18 +429,22 @@ export default function Dashboard() {
           <div className="flex items-center justify-around px-4 py-3 bg-card/50 border-b border-border/30">
             <div className="text-center">
               <p className="text-[9px] text-muted-foreground uppercase">Balance</p>
-              <p className="text-sm font-bold mono-nums">${balance.toFixed(2)}</p>
+              <p className="text-sm font-bold mono-nums">
+                {balance !== null ? `$${balance.toFixed(2)}` : <span className="animate-pulse">...</span>}
+              </p>
             </div>
             <div className="w-px h-8 bg-border/30" />
             <div className="text-center">
               <p className="text-[9px] text-muted-foreground uppercase">Equity</p>
-              <p className="text-sm font-bold mono-nums">${equity.toFixed(2)}</p>
+              <p className="text-sm font-bold mono-nums">
+                {equity !== null ? `$${equity.toFixed(2)}` : <span className="animate-pulse">...</span>}
+              </p>
             </div>
             <div className="w-px h-8 bg-border/30" />
             <div className="text-center">
               <p className="text-[9px] text-muted-foreground uppercase">P/L</p>
-              <p className={`text-sm font-bold mono-nums ${dailyPL >= 0 ? 'text-primary' : 'text-destructive'}`}>
-                {dailyPL >= 0 ? '+' : ''}${dailyPL.toFixed(2)}
+              <p className={`text-sm font-bold mono-nums ${dailyPL !== null && dailyPL >= 0 ? 'text-primary' : dailyPL !== null ? 'text-destructive' : 'text-muted-foreground'}`}>
+                {dailyPL !== null ? `${dailyPL >= 0 ? '+' : ''}$${dailyPL.toFixed(2)}` : <span className="animate-pulse">...</span>}
               </p>
             </div>
           </div>

@@ -281,10 +281,17 @@ export async function registerRoutes(
       console.error("Get live account info error:", error);
       const backoff = metaApiCache.getBackoffInfo();
       if (backoff.rateLimited) {
-        res.status(429).json({ 
-          error: "Rate limited - please wait", 
-          retryInMs: backoff.retryInMs,
-          rateLimited: true 
+        // Return a placeholder response instead of an error so UI can show "waiting"
+        res.json({ 
+          balance: null,
+          equity: null,
+          margin: null,
+          freeMargin: null,
+          _meta: {
+            rateLimited: true,
+            retryInMs: backoff.retryInMs,
+            message: "Rate limited by MetaAPI - data will refresh automatically",
+          }
         });
       } else {
         res.status(500).json({ error: error.message });
