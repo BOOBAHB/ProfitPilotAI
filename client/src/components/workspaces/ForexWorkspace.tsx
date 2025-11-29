@@ -102,124 +102,109 @@ export function ForexWorkspace({ viewMode = 'desktop' }: ForexWorkspaceProps) {
 
   if (isDesktop) {
     return (
-      <div className="flex flex-1 gap-4 overflow-hidden h-[calc(100vh-7rem)]">
-        {/* Left Panel - Intelligence Hub */}
-        <div className="w-[320px] flex flex-col gap-3 overflow-y-auto scrollbar-terminal pr-1">
-          {/* Portfolio KPI Cards */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="kpi-card kpi-card-forex">
-              <div className="flex items-center justify-between mb-2">
-                <div className="h-9 w-9 rounded-lg bg-cyan-500/15 flex items-center justify-center border border-cyan-500/20">
-                  <DollarSign className="h-4 w-4 text-cyan-400" />
+      <div className="flex flex-1 gap-2 overflow-hidden h-[calc(100vh-6rem)]">
+        {/* Left Sidebar - Compact Intelligence */}
+        <div className="w-[280px] flex flex-col gap-2 overflow-y-auto scrollbar-terminal">
+          {/* Account Summary - Compact */}
+          <div className="pro-panel">
+            <div className="pro-panel-header">
+              <div className="flex items-center gap-2">
+                <div className="h-7 w-7 rounded-md bg-cyan-500/15 flex items-center justify-center">
+                  <DollarSign className="h-3.5 w-3.5 text-cyan-400" />
                 </div>
-                <Badge className="text-[9px] font-bold bg-cyan-500/10 text-cyan-400 border-cyan-500/20 px-1.5">
-                  USD
-                </Badge>
+                <span className="text-xs font-semibold text-foreground">Account</span>
               </div>
-              <p className="text-label-sm">Account Balance</p>
-              <p className="text-data-lg text-cyan-400 mt-1">${balance.toLocaleString()}</p>
+              <div className={`h-1.5 w-1.5 rounded-full ${account?.metaApiAccountId ? 'bg-green-400' : 'bg-muted'}`} />
             </div>
-            
-            <div className={`kpi-card ${dailyPL >= 0 ? 'kpi-card-profit' : 'kpi-card-loss'}`}>
-              <div className="flex items-center justify-between mb-2">
-                <div className={`h-9 w-9 rounded-lg flex items-center justify-center border ${dailyPL >= 0 ? 'bg-green-500/15 border-green-500/20' : 'bg-red-500/15 border-red-500/20'}`}>
-                  {dailyPL >= 0 ? <TrendingUp className="h-4 w-4 text-green-400" /> : <TrendingDown className="h-4 w-4 text-red-400" />}
-                </div>
-                <div className="flex items-center gap-1">
-                  {dailyPL >= 0 ? (
-                    <ArrowUpRight className="h-3.5 w-3.5 text-green-400" />
-                  ) : (
-                    <ArrowDownRight className="h-3.5 w-3.5 text-red-400" />
-                  )}
-                  <span className={`text-[10px] font-bold ${dailyPL >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {dailyPLPercent >= 0 ? '+' : ''}{dailyPLPercent.toFixed(2)}%
+            <div className="p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] text-muted-foreground uppercase">Balance</span>
+                <span className="text-data-sm text-cyan-400 font-semibold">${balance.toLocaleString()}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] text-muted-foreground uppercase">P/L Today</span>
+                <div className="flex items-center gap-1.5">
+                  {dailyPL >= 0 ? <ArrowUpRight className="h-3 w-3 text-green-400" /> : <ArrowDownRight className="h-3 w-3 text-red-400" />}
+                  <span className={`text-data-sm font-semibold ${dailyPL >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                    {dailyPL >= 0 ? '+' : ''}${dailyPL.toFixed(2)}
                   </span>
                 </div>
               </div>
-              <p className="text-label-sm">Today's P/L</p>
-              <p className={`text-data-lg mt-1 ${dailyPL >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                {dailyPL >= 0 ? '+' : ''}${dailyPL.toFixed(2)}
-              </p>
+              <div className="flex items-center justify-between pt-1 border-t border-border/30">
+                <span className="text-[10px] text-muted-foreground uppercase">Equity</span>
+                <span className="text-data-sm text-foreground">${equity.toLocaleString()}</span>
+              </div>
             </div>
           </div>
 
-          {/* MT5 Account Panel */}
-          <AccountPanel 
-            metaApiAccountId={account?.metaApiAccountId || null}
-            mt5AccountId={account?.mt5AccountId || null}
-          />
+          {/* Pattern Recognition - Compact List */}
+          <div className="flex-1 min-h-0">
+            <PatternRecognition />
+          </div>
           
-          {/* Pattern Recognition */}
-          <PatternRecognition />
-          
-          {/* Signal Scanner */}
-          <SignalScanner />
+          {/* Signal Scanner - Compact */}
+          <div className="flex-1 min-h-0">
+            <SignalScanner />
+          </div>
         </div>
 
-        {/* Center - Main Trading View */}
-        <div className="flex-1 flex flex-col gap-3 min-w-0">
-          {/* Trading Header Bar */}
-          <div className="terminal-panel px-4 py-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Select value={symbol} onValueChange={setSymbol}>
-                  <SelectTrigger className="w-[170px] h-10 bg-secondary/50 border-cyan-500/20 font-mono rounded-lg hover:bg-secondary/70 transition-colors" data-testid="forex-symbol-select">
-                    <SelectValue>
-                      <div className="flex items-center gap-2.5">
-                        <Activity className="h-4 w-4 text-cyan-400" />
-                        <span className="font-bold text-cyan-400">{currentSymbolData?.label || symbol}</span>
-                      </div>
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="terminal-panel border-cyan-500/20 max-h-[400px]">
-                    <div className="px-3 py-2 text-label-sm border-b border-border/50">Major Pairs</div>
-                    {FOREX_SYMBOLS.filter(s => s.category === 'Major').map(s => (
-                      <SelectItem key={s.value} value={s.value} className="font-mono py-2.5 rounded-lg cursor-pointer hover:bg-cyan-500/10">
-                        {s.label}
-                      </SelectItem>
-                    ))}
-                    <div className="px-3 py-2 text-label-sm border-b border-border/50 mt-1">Metals</div>
-                    {FOREX_SYMBOLS.filter(s => s.category === 'Metals').map(s => (
-                      <SelectItem key={s.value} value={s.value} className="font-mono py-2.5 rounded-lg cursor-pointer hover:bg-cyan-500/10">
-                        {s.label}
-                      </SelectItem>
-                    ))}
-                    <div className="px-3 py-2 text-label-sm border-b border-border/50 mt-1">Indices</div>
-                    {FOREX_SYMBOLS.filter(s => s.category === 'Indices').map(s => (
-                      <SelectItem key={s.value} value={s.value} className="font-mono py-2.5 rounded-lg cursor-pointer hover:bg-cyan-500/10">
-                        {s.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                
-                {/* Session Status */}
-                <div className={`
-                  flex items-center gap-2 px-3 py-1.5 rounded-lg
-                  ${marketStatus.isOpen ? 'gradient-forex' : 'gradient-loss'}
-                `}>
-                  <Globe className="h-3.5 w-3.5" />
-                  <span className={`text-xs font-semibold ${marketStatus.isOpen ? 'text-cyan-400' : 'text-red-400'}`}>
-                    {marketStatus.session}
-                  </span>
-                </div>
+        {/* Center - Professional Trading View */}
+        <div className="flex-1 flex flex-col gap-2 min-w-0">
+          {/* Professional Toolbar */}
+          <div className="pro-panel h-12 flex items-center px-3 gap-3">
+            {/* Symbol Selector */}
+            <Select value={symbol} onValueChange={setSymbol}>
+              <SelectTrigger className="w-[140px] h-9 bg-secondary/30 border-cyan-500/20 font-mono text-sm rounded-md" data-testid="forex-symbol-select">
+                <SelectValue>
+                  <div className="flex items-center gap-2">
+                    <Activity className="h-3.5 w-3.5 text-cyan-400" />
+                    <span className="font-bold text-cyan-400">{currentSymbolData?.label || symbol}</span>
+                  </div>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent className="pro-panel border-border/50 max-h-[350px]">
+                <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider border-b border-border/30">Major Pairs</div>
+                {FOREX_SYMBOLS.filter(s => s.category === 'Major').map(s => (
+                  <SelectItem key={s.value} value={s.value} className="font-mono text-sm py-2 rounded cursor-pointer hover:bg-cyan-500/10">{s.label}</SelectItem>
+                ))}
+                <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider border-b border-border/30 mt-1">Metals</div>
+                {FOREX_SYMBOLS.filter(s => s.category === 'Metals').map(s => (
+                  <SelectItem key={s.value} value={s.value} className="font-mono text-sm py-2 rounded cursor-pointer hover:bg-cyan-500/10">{s.label}</SelectItem>
+                ))}
+                <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider border-b border-border/30 mt-1">Indices</div>
+                {FOREX_SYMBOLS.filter(s => s.category === 'Indices').map(s => (
+                  <SelectItem key={s.value} value={s.value} className="font-mono text-sm py-2 rounded cursor-pointer hover:bg-cyan-500/10">{s.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            
+            {/* Divider */}
+            <div className="h-5 w-px bg-border/50" />
+            
+            {/* Session Indicator */}
+            <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold ${marketStatus.isOpen ? 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}`}>
+              <Globe className="h-3 w-3" />
+              <span>{marketStatus.session}</span>
+            </div>
+            
+            {/* Spacer */}
+            <div className="flex-1" />
+            
+            {/* Status Badges */}
+            <div className="flex items-center gap-2">
+              <div className={`flex items-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold ${wsConnected ? 'bg-green-500/10 text-green-400' : 'bg-muted/50 text-muted-foreground'}`}>
+                {wsConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+                <span>{wsConnected ? 'LIVE' : 'OFF'}</span>
               </div>
-              
-              <div className="flex items-center gap-2">
-                <div className={`status-${wsConnected ? 'live' : 'offline'}`}>
-                  {wsConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-                  <span>{wsConnected ? 'LIVE' : 'OFFLINE'}</span>
-                </div>
-                <div className="status-live">
-                  <Brain className="h-3 w-3" />
-                  <span>MT5 AI</span>
-                </div>
+              <div className="flex items-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold bg-cyan-500/10 text-cyan-400">
+                <Brain className="h-3 w-3" />
+                <span>MT5</span>
               </div>
             </div>
           </div>
           
-          {/* Chart Area */}
-          <div className="flex-1 min-h-[300px] terminal-panel overflow-hidden border-cyan-500/20">
+          {/* Main Chart - Maximum Space */}
+          <div className="flex-1 min-h-[400px] pro-panel overflow-hidden chart-container">
             <TradingChart 
               metaApiAccountId={account?.metaApiAccountId} 
               selectedSymbol={symbol} 
@@ -227,8 +212,8 @@ export function ForexWorkspace({ viewMode = 'desktop' }: ForexWorkspaceProps) {
             />
           </div>
           
-          {/* Trade Panel */}
-          <div className="h-52 lg:h-56 shrink-0">
+          {/* Trade Execution Panel - Compact */}
+          <div className="h-44 shrink-0">
             <TradePanel 
               metaApiAccountId={account?.metaApiAccountId || null}
               mt5AccountId={account?.mt5AccountId || null}
@@ -237,18 +222,25 @@ export function ForexWorkspace({ viewMode = 'desktop' }: ForexWorkspaceProps) {
           </div>
         </div>
 
-        {/* Right Panel - AI Trader & Positions */}
-        <div className="w-[420px] xl:w-[480px] flex flex-col gap-3 overflow-y-auto scrollbar-terminal pl-1">
-          <AutoTrader 
-            metaApiAccountId={account?.metaApiAccountId || null}
-            mt5AccountId={account?.mt5AccountId || null}
-            balance={balance}
-            onTradeMarkersChange={setTradeMarkers}
-          />
-          <TradesPanel 
-            metaApiAccountId={account?.metaApiAccountId || null}
-            mt5AccountId={account?.mt5AccountId || null}
-          />
+        {/* Right Sidebar - AI & Positions */}
+        <div className="w-[360px] xl:w-[400px] flex flex-col gap-2 overflow-hidden">
+          {/* AI Trader - Takes Priority */}
+          <div className="flex-1 min-h-0 overflow-hidden">
+            <AutoTrader 
+              metaApiAccountId={account?.metaApiAccountId || null}
+              mt5AccountId={account?.mt5AccountId || null}
+              balance={balance}
+              onTradeMarkersChange={setTradeMarkers}
+            />
+          </div>
+          
+          {/* Active Positions */}
+          <div className="h-[200px] shrink-0 overflow-hidden">
+            <TradesPanel 
+              metaApiAccountId={account?.metaApiAccountId || null}
+              mt5AccountId={account?.mt5AccountId || null}
+            />
+          </div>
         </div>
       </div>
     );
