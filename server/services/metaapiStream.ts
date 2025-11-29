@@ -282,10 +282,12 @@ export class MetaApiStreamService {
       'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'
     ];
     
-    // Major crypto only - most likely to be available on MT5 brokers
+    // Major crypto - most likely to be available on MT5 brokers
     const cryptoSymbols = [
       'BTCUSD', 'ETHUSD', 'LTCUSD', 'XRPUSD',
-      'BCHUSD', 'ADAUSD', 'DOTUSD', 'SOLUSD'
+      'BCHUSD', 'ADAUSD', 'DOTUSD', 'SOLUSD',
+      'DOGEUSD', 'LINKUSD', 'AVAXUSD', 'MATICUSD',
+      'BNBUSD', 'ATOMUSD', 'XLMUSD'
     ];
 
     // Subscribe to forex immediately (priority)

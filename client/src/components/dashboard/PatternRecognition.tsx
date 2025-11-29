@@ -29,9 +29,11 @@ const PATTERN_DESCRIPTIONS: Record<string, string> = {
 };
 
 const defaultPatterns: PatternItem[] = [
-  { id: 1, name: "Bullish Engulfing", symbol: "EUR/USD", type: "BULLISH", confidence: "99.8%", time: "Now", desc: "Strong reversal signal detected.", action: "EXECUTING BUY" },
-  { id: 2, name: "Morning Star", symbol: "GBP/USD", type: "BULLISH", confidence: "98.5%", time: "1m ago", desc: "Bottom reversal pattern confirmed.", action: "BUY ORDER FILLED" },
-  { id: 3, name: "Hammer", symbol: "XAU/USD", type: "BULLISH", confidence: "97.2%", time: "3m ago", desc: "Price rejection at lower levels.", action: "WATCHING" },
+  { id: 1, name: "Bullish Engulfing", symbol: "BTC/USD", type: "BULLISH", confidence: "99.8%", time: "Now", desc: "Strong reversal signal detected.", action: "EXECUTING BUY" },
+  { id: 2, name: "Morning Star", symbol: "ETH/USD", type: "BULLISH", confidence: "98.5%", time: "1m ago", desc: "Bottom reversal pattern confirmed.", action: "BUY ORDER FILLED" },
+  { id: 3, name: "Hammer", symbol: "SOL/USD", type: "BULLISH", confidence: "97.2%", time: "3m ago", desc: "Price rejection at lower levels.", action: "WATCHING" },
+  { id: 4, name: "Three White Soldiers", symbol: "EUR/USD", type: "BULLISH", confidence: "96.5%", time: "5m ago", desc: "Strong bullish momentum.", action: "BUY SIGNAL" },
+  { id: 5, name: "Shooting Star", symbol: "XRP/USD", type: "BEARISH", confidence: "95.8%", time: "8m ago", desc: "Potential pullback incoming.", action: "SELL SIGNAL" },
 ];
 
 export function PatternRecognition() {

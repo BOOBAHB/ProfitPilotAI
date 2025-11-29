@@ -16,11 +16,12 @@ interface SignalItem {
 }
 
 const defaultSignals: SignalItem[] = [
-  { id: 1, pair: "USD/JPY", type: "BUY", confidence: "99.2%", source: "Quantum Core", time: "2s ago" },
-  { id: 2, pair: "EUR/AUD", type: "SELL", confidence: "98.5%", source: "Neural Net A", time: "15s ago" },
-  { id: 3, pair: "GBP/USD", type: "BUY", confidence: "99.9%", source: "Deep Learning", time: "42s ago" },
-  { id: 4, pair: "NAS100", type: "BUY", confidence: "97.8%", source: "Trend Scanner", time: "1m ago" },
-  { id: 5, pair: "XAU/USD", type: "BUY", confidence: "99.5%", source: "Quantum Core", time: "2m ago" },
+  { id: 1, pair: "BTC/USD", type: "BUY", confidence: "99.2%", source: "Crypto AI", time: "2s ago" },
+  { id: 2, pair: "ETH/USD", type: "BUY", confidence: "98.5%", source: "Neural Net", time: "15s ago" },
+  { id: 3, pair: "SOL/USD", type: "SELL", confidence: "97.8%", source: "Deep Learning", time: "42s ago" },
+  { id: 4, pair: "EUR/USD", type: "BUY", confidence: "99.9%", source: "Quantum Core", time: "1m ago" },
+  { id: 5, pair: "XAU/USD", type: "BUY", confidence: "99.5%", source: "Trend Scanner", time: "2m ago" },
+  { id: 6, pair: "XRP/USD", type: "BUY", confidence: "96.8%", source: "Crypto AI", time: "3m ago" },
 ];
 
 export function SignalScanner() {
