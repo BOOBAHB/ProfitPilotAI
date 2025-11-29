@@ -343,6 +343,55 @@ export async function registerRoutes(
     }
   });
 
+  // Get available symbols from broker
+  app.get("/api/mt5/symbols/:metaApiAccountId", async (req, res) => {
+    try {
+      if (!hasMetaApiToken()) {
+        return res.status(400).json({ error: "MetaAPI token not configured" });
+      }
+
+      const { metaApiAccountId } = req.params;
+      const metaApi = getMetaApiService();
+      const symbols = await metaApi.getSymbols(metaApiAccountId);
+      
+      // Categorize symbols
+      const cryptoSymbols = symbols.filter((s: string) => 
+        s.includes('BTC') || s.includes('ETH') || s.includes('LTC') || s.includes('XRP') ||
+        s.includes('ADA') || s.includes('DOT') || s.includes('SOL') || s.includes('DOGE') ||
+        s.includes('BNB') || s.includes('LINK') || s.includes('UNI') || s.includes('AVAX') ||
+        s.includes('MATIC') || s.includes('ATOM') || s.includes('XLM') || s.includes('ALGO') ||
+        s.includes('NEAR') || s.includes('APT') || s.includes('ARB') || s.includes('OP') ||
+        s.includes('SHIB') || s.includes('PEPE') || s.includes('FLOKI') || s.includes('BCH') ||
+        s.includes('EOS') || s.includes('TRX') || s.includes('XMR') || s.includes('ETC') ||
+        s.includes('FIL') || s.includes('VET') || s.includes('SAND') || s.includes('MANA') ||
+        s.includes('AXS') || s.includes('FTM') || s.includes('INJ') || s.includes('RUNE')
+      );
+      
+      const forexSymbols = symbols.filter((s: string) => 
+        (s.length === 6 && !cryptoSymbols.includes(s)) ||
+        s.includes('EUR') || s.includes('GBP') || s.includes('JPY') || s.includes('CHF') ||
+        s.includes('AUD') || s.includes('CAD') || s.includes('NZD')
+      ).filter((s: string) => !cryptoSymbols.includes(s) && !s.includes('XAU') && !s.includes('XAG'));
+      
+      const metalSymbols = symbols.filter((s: string) => 
+        s.includes('XAU') || s.includes('XAG') || s.includes('GOLD') || s.includes('SILVER')
+      );
+      
+      res.json({
+        total: symbols.length,
+        crypto: cryptoSymbols,
+        forex: forexSymbols.slice(0, 30), // Limit to top 30
+        metals: metalSymbols,
+        cryptoCount: cryptoSymbols.length,
+        forexCount: forexSymbols.length,
+        metalsCount: metalSymbols.length
+      });
+    } catch (error: any) {
+      console.error("Get symbols error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Get current price for a symbol
   app.get("/api/mt5/price/:metaApiAccountId/:symbol", async (req, res) => {
     try {
