@@ -1214,7 +1214,7 @@ export async function registerRoutes(
                 if (signalType) {
                   // Get indicator confluence analysis
                   const confluence = patternRecognitionService.getIndicatorConfluence(formattedCandles);
-                  const session = patternRecognitionService.isOptimalTradingSession();
+                  const session = patternRecognitionService.isOptimalTradingSession(symbol);
                   const regime = patternRecognitionService.detectMarketRegime(formattedCandles);
                   
                   // Get trade quality score

@@ -1,7 +1,7 @@
 // MetaAPI Real-Time WebSocket Streaming Service
 // Uses Socket.io v2 for true tick-by-tick market data - NO RATE LIMITS
 
-import io from 'socket.io-client';
+import io, { Socket } from 'socket.io-client';
 
 // MetaAPI WebSocket endpoint - use london region for FP Markets
 const METAAPI_WS_URL = 'https://mt-client-api-v1.london.agiliumtrade.ai';
@@ -30,7 +30,7 @@ export interface StreamCallbacks {
 }
 
 export class MetaApiStreamService {
-  private socket: SocketIOClient.Socket | null = null;
+  private socket: Socket | null = null;
   private token: string;
   private accountId: string;
   private callbacks: StreamCallbacks;
@@ -128,10 +128,11 @@ export class MetaApiStreamService {
 
         // Handle price quotes - direct price events (map broker symbols to canonical names)
         this.socket.on('prices', (data: any) => {
+          console.log('[MetaAPI Stream] 📊 Prices event received:', data?.prices?.length || 0, 'prices');
           if (data && data.prices) {
             data.prices.forEach((price: any) => {
-              // Map broker symbol to canonical name if mapping exists
               const canonicalSymbol = CRYPTO_SYMBOL_MAP[price.symbol] || price.symbol;
+              console.log(`[MetaAPI Stream] 💰 Price: ${canonicalSymbol} bid=${price.bid} ask=${price.ask}`);
               this.callbacks.onPrice({
                 symbol: canonicalSymbol,
                 bid: price.bid,
@@ -146,14 +147,29 @@ export class MetaApiStreamService {
         // Handle tick quotes (map broker symbols to canonical names)
         this.socket.on('tick', (tick: any) => {
           if (tick) {
-            // Map broker symbol to canonical name if mapping exists
             const canonicalSymbol = CRYPTO_SYMBOL_MAP[tick.symbol] || tick.symbol;
+            console.log(`[MetaAPI Stream] 📈 Tick: ${canonicalSymbol} bid=${tick.bid} ask=${tick.ask}`);
             this.callbacks.onPrice({
               symbol: canonicalSymbol,
               bid: tick.bid,
               ask: tick.ask,
               time: tick.time || new Date().toISOString(),
               brokerTime: tick.brokerTime || ''
+            });
+          }
+        });
+
+        // Handle quote events (alternative MetaAPI price event name)
+        this.socket.on('quote', (quote: any) => {
+          if (quote) {
+            const canonicalSymbol = CRYPTO_SYMBOL_MAP[quote.symbol] || quote.symbol;
+            console.log(`[MetaAPI Stream] 💵 Quote: ${canonicalSymbol} bid=${quote.bid} ask=${quote.ask}`);
+            this.callbacks.onPrice({
+              symbol: canonicalSymbol,
+              bid: quote.bid,
+              ask: quote.ask,
+              time: quote.time || new Date().toISOString(),
+              brokerTime: quote.brokerTime || ''
             });
           }
         });
