@@ -7,10 +7,12 @@ import { CryptoAutoTrader } from '@/components/dashboard/CryptoAutoTrader';
 import { KrakenExchange } from '@/components/dashboard/KrakenExchange';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { Bitcoin, Zap, TrendingUp, TrendingDown, Wifi, WifiOff, Bot, BarChart3, Activity, Target, LineChart, Wallet, Settings } from 'lucide-react';
+import { 
+  Bitcoin, Zap, TrendingUp, TrendingDown, Wifi, WifiOff, Bot, 
+  BarChart3, Activity, Target, LineChart, Wallet, Settings,
+  ArrowUpRight, ArrowDownRight, Flame, Shield, Gauge, Clock
+} from 'lucide-react';
 import { krakenApi } from '@/lib/api';
 import { useCryptoMarket, CRYPTO_SYMBOLS } from '@/contexts/MarketContext';
 import { useTradingData } from '@/hooks/useTradingData';
@@ -59,140 +61,179 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
 
   if (isDesktop) {
     return (
-      <div className="flex flex-1 gap-4 lg:gap-6 overflow-hidden h-[calc(100vh-8rem)]">
-        {/* Left Column - Crypto Intelligence */}
-        <div className="w-[300px] lg:w-[320px] flex flex-col gap-4 overflow-y-auto scrollbar-thin pr-1">
+      <div className="flex flex-1 gap-4 overflow-hidden h-[calc(100vh-7rem)]">
+        {/* Left Panel - Intelligence Hub */}
+        <div className="w-[320px] flex flex-col gap-3 overflow-y-auto scrollbar-terminal pr-1">
+          {/* Portfolio KPI Cards */}
           <div className="grid grid-cols-2 gap-3">
-            <div className="stat-card">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="h-8 w-8 rounded-lg bg-orange-500/10 flex items-center justify-center">
+            <div className="kpi-card kpi-card-crypto">
+              <div className="flex items-center justify-between mb-2">
+                <div className="h-9 w-9 rounded-lg bg-orange-500/15 flex items-center justify-center border border-orange-500/20">
                   <Bitcoin className="h-4 w-4 text-orange-400" />
                 </div>
-              </div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Portfolio</p>
-              <p className="text-lg font-bold font-mono text-orange-400">${totalUSD.toLocaleString()}</p>
-            </div>
-            <div className="stat-card">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="h-8 w-8 rounded-lg bg-green-500/10 flex items-center justify-center">
-                  <Zap className="h-4 w-4 text-green-400" />
-                </div>
-              </div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">24/7 Trading</p>
-              <p className="text-lg font-bold text-green-400">ACTIVE</p>
-            </div>
-          </div>
-
-          <KrakenExchange />
-          
-          <Card className="glass-card border-orange-500/20">
-            <CardHeader className="py-3 px-4 border-b border-orange-500/20">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Activity className="h-4 w-4 text-orange-400" />
-                <span className="text-orange-400">Market Analysis</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4 space-y-3">
-              <div className="flex items-center justify-between p-3 rounded-lg bg-secondary/30">
-                <span className="text-xs text-muted-foreground">24h Volume</span>
-                <span className="text-sm font-mono text-orange-400">High</span>
-              </div>
-              <div className="flex items-center justify-between p-3 rounded-lg bg-secondary/30">
-                <span className="text-xs text-muted-foreground">Volatility</span>
-                <Badge variant="outline" className="bg-yellow-500/20 text-yellow-400 border-yellow-500/30">
-                  Moderate
+                <Badge className="text-[9px] font-bold bg-orange-500/10 text-orange-400 border-orange-500/20 px-1.5">
+                  USD
                 </Badge>
               </div>
-              <div className="flex items-center justify-between p-3 rounded-lg bg-secondary/30">
-                <span className="text-xs text-muted-foreground">Trend</span>
-                <div className="flex items-center gap-1 text-green-400">
-                  <TrendingUp className="h-3 w-3" />
-                  <span className="text-sm font-medium">Bullish</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          
-          <Card className="glass-card border-orange-500/20">
-            <CardHeader className="py-3 px-4 border-b border-orange-500/20">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Target className="h-4 w-4 text-orange-400" />
-                <span className="text-orange-400">Signal Summary</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-4">
-              <div className="text-center py-4">
-                <p className="text-xs text-muted-foreground mb-2">AI Trader handles all signals</p>
-                <Badge variant="outline" className="bg-orange-500/20 text-orange-400 border-orange-500/30">
-                  <Zap className="h-3 w-3 mr-1" />
-                  Auto-Analysis Active
-                </Badge>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Center Column - Crypto Trading View */}
-        <div className="flex-1 flex flex-col gap-4 min-w-0">
-          <div className="flex items-center justify-between px-4 py-3 bg-card/50 rounded-xl border border-orange-500/20">
-            <div className="flex items-center gap-4">
-              <Select value={symbol} onValueChange={setSymbol}>
-                <SelectTrigger className="w-[160px] h-9 bg-secondary/50 border-0 font-mono [&>svg]:hidden" data-testid="crypto-symbol-select">
-                  <SelectValue>
-                    <div className="flex items-center gap-2">
-                      <Bitcoin className="h-4 w-4 text-orange-400" />
-                      <span className="font-bold text-orange-400">{currentSymbolData?.label || symbol}</span>
-                    </div>
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-card border-border">
-                  {CRYPTO_SYMBOLS.map(s => (
-                    <SelectItem key={s.value} value={s.value} className="font-mono">
-                      <span className="mr-2">{s.icon}</span>
-                      {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              
-              {currentPrice && (
-                <span className="font-mono text-lg font-bold text-orange-400">
-                  ${currentPrice.bid?.toFixed(symbol.includes('SHIB') ? 8 : 2)}
-                </span>
-              )}
+              <p className="text-label-sm">Portfolio Value</p>
+              <p className="text-data-lg text-orange-400 mt-1">${totalUSD.toLocaleString()}</p>
             </div>
             
-            <div className="flex items-center gap-3">
-              <Badge variant="outline" className={wsConnected ? 'bg-orange-500/20 text-orange-400 border-orange-500/30' : 'bg-muted'}>
-                {wsConnected ? <Wifi className="h-3 w-3 mr-1" /> : <WifiOff className="h-3 w-3 mr-1" />}
-                {wsConnected ? 'KRAKEN LIVE' : 'OFFLINE'}
-              </Badge>
-              <Badge variant="outline" className="bg-orange-500/10 text-orange-400 border-orange-500/30">
-                <Zap className="h-3 w-3 mr-1" />
-                24/7 Market
-              </Badge>
+            <div className="kpi-card kpi-card-profit">
+              <div className="flex items-center justify-between mb-2">
+                <div className="h-9 w-9 rounded-lg bg-green-500/15 flex items-center justify-center border border-green-500/20">
+                  <Zap className="h-4 w-4 text-green-400" />
+                </div>
+                <div className="h-2 w-2 rounded-full bg-green-400 pulse-live" />
+              </div>
+              <p className="text-label-sm">Trading Status</p>
+              <p className="text-data-md text-green-400 mt-1">24/7 ACTIVE</p>
+            </div>
+          </div>
+
+          {/* Kraken Exchange Connection */}
+          <KrakenExchange />
+          
+          {/* Market Intelligence Panel */}
+          <div className="terminal-panel">
+            <div className="terminal-panel-header">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-orange-400" />
+                <span className="text-sm font-semibold text-orange-400">Market Intelligence</span>
+              </div>
+              <Badge className="text-[9px] bg-green-500/10 text-green-400 border-green-500/20">LIVE</Badge>
+            </div>
+            <div className="p-3 space-y-2">
+              <div className="data-row rounded-lg bg-secondary/30">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">24h Volume</span>
+                </div>
+                <span className="text-data-sm text-orange-400">HIGH</span>
+              </div>
+              <div className="data-row rounded-lg bg-secondary/30">
+                <div className="flex items-center gap-2">
+                  <Gauge className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">Volatility</span>
+                </div>
+                <Badge className="text-[10px] bg-yellow-500/15 text-yellow-400 border-yellow-500/20">
+                  MODERATE
+                </Badge>
+              </div>
+              <div className="data-row rounded-lg bg-secondary/30">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">Market Trend</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-green-400">
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                  <span className="text-data-sm">BULLISH</span>
+                </div>
+              </div>
+              <div className="data-row rounded-lg bg-secondary/30">
+                <div className="flex items-center gap-2">
+                  <Shield className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-xs text-muted-foreground">Risk Level</span>
+                </div>
+                <Badge className="text-[10px] bg-cyan-500/15 text-cyan-400 border-cyan-500/20">
+                  MANAGED
+                </Badge>
+              </div>
             </div>
           </div>
           
-          <div className="flex-1 min-h-[300px] rounded-xl overflow-hidden border border-orange-500/20">
+          {/* AI Signal Summary */}
+          <div className="terminal-panel">
+            <div className="terminal-panel-header">
+              <div className="flex items-center gap-2">
+                <Target className="h-4 w-4 text-orange-400" />
+                <span className="text-sm font-semibold text-orange-400">Signal Summary</span>
+              </div>
+              <Zap className="h-4 w-4 text-cyan-400" />
+            </div>
+            <div className="p-4 text-center">
+              <div className="inline-flex items-center gap-2 px-4 py-2 rounded-lg gradient-crypto">
+                <Bot className="h-4 w-4 text-orange-400" />
+                <span className="text-sm font-medium text-orange-400">AI Auto-Analysis Active</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-3">
+                Crypto AI monitors all signals automatically
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Center - Main Trading View */}
+        <div className="flex-1 flex flex-col gap-3 min-w-0">
+          {/* Trading Header Bar */}
+          <div className="terminal-panel px-4 py-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <Select value={symbol} onValueChange={setSymbol}>
+                  <SelectTrigger className="w-[170px] h-10 bg-secondary/50 border-orange-500/20 font-mono rounded-lg hover:bg-secondary/70 transition-colors [&>svg]:hidden" data-testid="crypto-symbol-select">
+                    <SelectValue>
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-lg">{currentSymbolData?.icon}</span>
+                        <span className="font-bold text-orange-400">{currentSymbolData?.label || symbol}</span>
+                      </div>
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="terminal-panel border-orange-500/20 max-h-[400px]">
+                    <div className="px-3 py-2 text-label-sm border-b border-border/50">Select Asset</div>
+                    {CRYPTO_SYMBOLS.map(s => (
+                      <SelectItem key={s.value} value={s.value} className="font-mono py-3 rounded-lg cursor-pointer hover:bg-orange-500/10">
+                        <div className="flex items-center gap-3">
+                          <span className="text-lg">{s.icon}</span>
+                          <span className="font-medium">{s.label}</span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                
+                {currentPrice && (
+                  <div className="flex items-center gap-3">
+                    <span className="text-data-lg text-orange-400">
+                      ${currentPrice.bid?.toFixed(symbol.includes('SHIB') ? 8 : 2)}
+                    </span>
+                    <div className="flex items-center gap-1 text-green-400 text-xs font-medium">
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                      <span>+2.4%</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+              
+              <div className="flex items-center gap-2">
+                <div className={`status-${wsConnected ? 'live' : 'offline'}`}>
+                  {wsConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+                  <span>{wsConnected ? 'KRAKEN LIVE' : 'OFFLINE'}</span>
+                </div>
+                <div className="status-live">
+                  <Flame className="h-3 w-3" />
+                  <span>24/7</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          {/* Chart Area */}
+          <div className="flex-1 min-h-[300px] terminal-panel overflow-hidden border-orange-500/20">
             <CryptoChart selectedSymbol={symbol} onSymbolChange={setSymbol} />
           </div>
           
-          <div className="flex h-52 lg:h-56 gap-4">
-            <div className="flex-1">
-              <CryptoTradePanel 
-                selectedSymbol={symbol}
-                krakenAccountId={account?.krakenAccountId}
-              />
-            </div>
-            <div className="flex-1">
-              <CryptoPositions krakenAccountId={account?.krakenAccountId} />
-            </div>
+          {/* Trade & Positions */}
+          <div className="grid grid-cols-2 gap-3 h-52">
+            <CryptoTradePanel 
+              selectedSymbol={symbol}
+              krakenAccountId={account?.krakenAccountId}
+            />
+            <CryptoPositions krakenAccountId={account?.krakenAccountId} />
           </div>
         </div>
 
-        {/* Right Column - Crypto AI Trader */}
-        <div className="w-[380px] lg:w-[420px] xl:w-[480px] flex flex-col gap-4 overflow-y-auto scrollbar-thin pl-1">
+        {/* Right Panel - AI Trader */}
+        <div className="w-[420px] xl:w-[480px] flex flex-col gap-3 overflow-y-auto scrollbar-terminal pl-1">
           <CryptoAutoTrader 
             krakenAccountId={account?.krakenAccountId || null}
             balance={totalUSD}
@@ -202,15 +243,14 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
     );
   }
 
-  // iOS Mobile View - Professional Trading App Layout
+  // iOS Mobile View
   return (
-    <div className="flex flex-col flex-1 h-[calc(100vh-8rem)] overflow-hidden bg-gradient-to-b from-background via-background to-orange-950/5">
-      {/* Fixed Top Summary Bar - Glass Effect */}
-      <div className="shrink-0 backdrop-blur-xl bg-card/80 border-b border-orange-500/30 shadow-lg shadow-orange-500/5">
-        {/* Symbol & Price Row */}
+    <div className="flex flex-col flex-1 h-[calc(100vh-8rem)] overflow-hidden">
+      {/* Fixed Top Summary */}
+      <div className="shrink-0 glass-ultra border-b border-orange-500/20">
         <div className="flex items-center justify-between px-4 pt-3 pb-2">
           <Select value={symbol} onValueChange={setSymbol}>
-            <SelectTrigger className="w-[140px] h-14 bg-orange-500/10 border-orange-500/30 font-mono rounded-2xl shadow-inner [&>svg]:hidden" data-testid="crypto-symbol-select-ios">
+            <SelectTrigger className="w-[140px] h-14 bg-orange-500/10 border-orange-500/30 font-mono rounded-xl [&>svg]:hidden" data-testid="crypto-symbol-select-ios">
               <SelectValue>
                 <div className="flex items-center gap-2.5">
                   <span className="text-xl">{currentSymbolData?.icon}</span>
@@ -218,7 +258,7 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
                 </div>
               </SelectValue>
             </SelectTrigger>
-            <SelectContent className="bg-card/95 backdrop-blur-xl border-orange-500/30 max-h-[350px] rounded-2xl">
+            <SelectContent className="glass-ultra border-orange-500/30 max-h-[350px] rounded-2xl">
               {CRYPTO_SYMBOLS.map(s => (
                 <SelectItem key={s.value} value={s.value} className="font-mono py-4 text-base rounded-xl">
                   <span className="mr-3 text-xl">{s.icon}</span>
@@ -229,7 +269,7 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
           </Select>
           
           <div className="text-right">
-            <p className="font-mono text-3xl font-black text-orange-400 tracking-tight">
+            <p className="text-data-xl text-orange-400">
               ${currentPrice?.bid?.toFixed(symbol.includes('SHIB') ? 6 : 2) || '---'}
             </p>
             <div className="flex items-center justify-end gap-1.5 text-green-400 mt-0.5">
@@ -239,59 +279,57 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
           </div>
         </div>
 
-        {/* Quick Stats Row */}
+        {/* Quick Stats */}
         <div className="flex items-center gap-2 px-3 pb-3">
-          <div className="flex-1 bg-gradient-to-br from-orange-500/10 to-orange-600/5 rounded-2xl p-3 text-center border border-orange-500/20">
-            <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Portfolio</p>
-            <p className="text-xl font-black font-mono text-orange-400 mt-0.5">${totalUSD.toLocaleString()}</p>
+          <div className="flex-1 kpi-card kpi-card-crypto text-center py-2">
+            <p className="text-label-sm">Portfolio</p>
+            <p className="text-data-md text-orange-400">${totalUSD.toLocaleString()}</p>
           </div>
-          <div className="flex-1 bg-gradient-to-br from-green-500/10 to-green-600/5 rounded-2xl p-3 text-center border border-green-500/20">
-            <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Status</p>
-            <div className="flex items-center justify-center gap-1.5 mt-1">
-              <div className={`h-2.5 w-2.5 rounded-full ${wsConnected ? 'bg-green-400 animate-pulse' : 'bg-muted'}`} />
-              <span className={`text-base font-bold ${wsConnected ? 'text-green-400' : 'text-muted-foreground'}`}>
-                {wsConnected ? 'LIVE' : 'OFF'}
-              </span>
+          <div className="flex-1 kpi-card kpi-card-profit text-center py-2">
+            <p className="text-label-sm">Status</p>
+            <div className="flex items-center justify-center gap-1.5">
+              <div className={`h-2 w-2 rounded-full ${wsConnected ? 'bg-green-400 pulse-live' : 'bg-muted'}`} />
+              <span className="text-data-sm text-green-400">{wsConnected ? 'LIVE' : 'OFF'}</span>
             </div>
           </div>
-          <div className="flex-1 bg-gradient-to-br from-cyan-500/10 to-blue-600/5 rounded-2xl p-3 text-center border border-cyan-500/20">
-            <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">AI Bot</p>
-            <div className="flex items-center justify-center gap-1.5 mt-1">
+          <div className="flex-1 kpi-card text-center py-2" style={{borderColor: 'hsla(var(--neon-cyan), 0.3)'}}>
+            <p className="text-label-sm">AI Bot</p>
+            <div className="flex items-center justify-center gap-1.5">
               <Bot className="h-4 w-4 text-cyan-400" />
-              <span className="text-base font-bold text-cyan-400">ON</span>
+              <span className="text-data-sm text-cyan-400">ON</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Tab Navigation - Floating Pill Design */}
+      {/* Tab Navigation */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-        <div className="shrink-0 px-3 pt-2 pb-1 bg-gradient-to-b from-transparent to-card/30">
-          <TabsList className="w-full h-[52px] bg-card/90 backdrop-blur-lg border border-border/50 rounded-2xl grid grid-cols-4 gap-1 p-1.5 shadow-lg">
+        <div className="shrink-0 px-3 pt-2 pb-1">
+          <TabsList className="w-full h-14 glass-ultra rounded-2xl grid grid-cols-4 gap-1 p-1.5">
             <TabsTrigger 
               value="chart" 
-              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-orange-500/30 data-[state=active]:to-orange-600/20 data-[state=active]:text-orange-400 data-[state=active]:shadow-md data-[state=active]:shadow-orange-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+              className="h-full rounded-xl data-[state=active]:gradient-crypto data-[state=active]:text-orange-400 flex flex-col items-center justify-center gap-0.5 touch-target"
             >
               <LineChart className="h-5 w-5" />
               <span className="text-[10px] font-semibold">Chart</span>
             </TabsTrigger>
             <TabsTrigger 
               value="trade" 
-              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-green-500/30 data-[state=active]:to-green-600/20 data-[state=active]:text-green-400 data-[state=active]:shadow-md data-[state=active]:shadow-green-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+              className="h-full rounded-xl data-[state=active]:gradient-profit data-[state=active]:text-green-400 flex flex-col items-center justify-center gap-0.5 touch-target"
             >
               <Wallet className="h-5 w-5" />
               <span className="text-[10px] font-semibold">Trade</span>
             </TabsTrigger>
             <TabsTrigger 
               value="ai" 
-              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-cyan-500/30 data-[state=active]:to-blue-600/20 data-[state=active]:text-cyan-400 data-[state=active]:shadow-md data-[state=active]:shadow-cyan-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+              className="h-full rounded-xl data-[state=active]:gradient-forex data-[state=active]:text-cyan-400 flex flex-col items-center justify-center gap-0.5 touch-target"
             >
               <Bot className="h-5 w-5" />
               <span className="text-[10px] font-semibold">AI</span>
             </TabsTrigger>
             <TabsTrigger 
               value="account" 
-              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-purple-500/30 data-[state=active]:to-purple-600/20 data-[state=active]:text-purple-400 data-[state=active]:shadow-md data-[state=active]:shadow-purple-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+              className="h-full rounded-xl data-[state=active]:bg-purple-500/20 data-[state=active]:border-purple-500/30 data-[state=active]:text-purple-400 flex flex-col items-center justify-center gap-0.5 touch-target"
             >
               <Settings className="h-5 w-5" />
               <span className="text-[10px] font-semibold">Account</span>
@@ -299,17 +337,15 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
           </TabsList>
         </div>
 
-        {/* Chart Tab */}
         <TabsContent value="chart" className="flex-1 m-0 overflow-hidden">
           <div className="h-full p-2 pt-1">
-            <div className="h-full rounded-2xl overflow-hidden border border-orange-500/30 shadow-xl shadow-orange-500/5">
+            <div className="h-full rounded-2xl overflow-hidden border border-orange-500/30">
               <CryptoChart selectedSymbol={symbol} onSymbolChange={setSymbol} />
             </div>
           </div>
         </TabsContent>
 
-        {/* Trade Tab */}
-        <TabsContent value="trade" className="flex-1 m-0 overflow-auto">
+        <TabsContent value="trade" className="flex-1 m-0 overflow-auto scrollbar-terminal">
           <div className="p-3 pt-1 space-y-3">
             <CryptoTradePanel 
               selectedSymbol={symbol}
@@ -319,8 +355,7 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
           </div>
         </TabsContent>
 
-        {/* AI Tab */}
-        <TabsContent value="ai" className="flex-1 m-0 overflow-auto">
+        <TabsContent value="ai" className="flex-1 m-0 overflow-auto scrollbar-terminal">
           <div className="p-3 pt-1">
             <CryptoAutoTrader 
               krakenAccountId={account?.krakenAccountId || null}
@@ -329,37 +364,34 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
           </div>
         </TabsContent>
 
-        {/* Account Tab */}
-        <TabsContent value="account" className="flex-1 m-0 overflow-auto">
+        <TabsContent value="account" className="flex-1 m-0 overflow-auto scrollbar-terminal">
           <div className="p-3 space-y-3">
             <KrakenExchange />
-            <Card className="glass-card border-orange-500/20">
-              <CardHeader className="py-3 px-4 border-b border-orange-500/20">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Activity className="h-5 w-5 text-orange-400" />
-                  <span className="text-orange-400">Market Analysis</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-4 space-y-3">
-                <div className="flex items-center justify-between p-4 rounded-xl bg-secondary/30">
+            <div className="terminal-panel">
+              <div className="terminal-panel-header">
+                <div className="flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-orange-400" />
+                  <span className="text-sm font-semibold text-orange-400">Market Analysis</span>
+                </div>
+              </div>
+              <div className="p-4 space-y-3">
+                <div className="data-row rounded-xl bg-secondary/30 px-4 py-3">
                   <span className="text-sm text-muted-foreground">24h Volume</span>
-                  <span className="text-base font-mono text-orange-400">High</span>
+                  <span className="text-data-sm text-orange-400">HIGH</span>
                 </div>
-                <div className="flex items-center justify-between p-4 rounded-xl bg-secondary/30">
+                <div className="data-row rounded-xl bg-secondary/30 px-4 py-3">
                   <span className="text-sm text-muted-foreground">Volatility</span>
-                  <Badge variant="outline" className="text-sm bg-yellow-500/20 text-yellow-400 border-yellow-500/30">
-                    Moderate
-                  </Badge>
+                  <Badge className="bg-yellow-500/15 text-yellow-400 border-yellow-500/20">MODERATE</Badge>
                 </div>
-                <div className="flex items-center justify-between p-4 rounded-xl bg-secondary/30">
+                <div className="data-row rounded-xl bg-secondary/30 px-4 py-3">
                   <span className="text-sm text-muted-foreground">Trend</span>
                   <div className="flex items-center gap-2 text-green-400">
                     <TrendingUp className="h-4 w-4" />
-                    <span className="text-base font-medium">Bullish</span>
+                    <span className="text-data-sm">BULLISH</span>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           </div>
         </TabsContent>
       </Tabs>
