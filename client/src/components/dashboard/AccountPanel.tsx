@@ -148,17 +148,17 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
 
   if (!metaApiAccountId) {
     return (
-      <div className="glass-panel p-5" data-testid="account-panel">
+      <div className="terminal-panel p-5" data-testid="account-panel">
         <div className="flex items-center gap-3 mb-4">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-            <Wallet className="h-5 w-5 text-primary" />
+          <div className="h-9 w-9 rounded-lg bg-cyan-500/15 flex items-center justify-center border border-cyan-500/20">
+            <Wallet className="h-4 w-4 text-cyan-400" />
           </div>
           <div>
             <h3 className="text-sm font-semibold text-foreground">Account Status</h3>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Not Connected</p>
+            <p className="text-label-sm">NOT CONNECTED</p>
           </div>
         </div>
-        <div className="text-center py-6 px-4 rounded-xl bg-secondary/50 border border-dashed border-border">
+        <div className="text-center py-6 px-4 rounded-xl bg-secondary/30 border border-dashed border-border/50">
           <Sparkles className="h-8 w-8 text-muted-foreground mx-auto mb-3 opacity-50" />
           <p className="text-sm text-muted-foreground">Connect your MT5 account to see live balance</p>
         </div>
@@ -181,34 +181,32 @@ export function AccountPanel({ metaApiAccountId, mt5AccountId }: { metaApiAccoun
   };
 
   return (
-    <div className="glass-panel overflow-hidden" data-testid="account-panel">
+    <div className="terminal-panel overflow-hidden" data-testid="account-panel">
       {/* Header */}
-      <div className="px-5 py-4 border-b border-border/50 bg-gradient-to-r from-card to-transparent">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-              <Wallet className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-foreground">Live Account</h3>
-                {(isStale || isRateLimited) && (
-                  <Badge variant="outline" className="bg-yellow-500/10 text-yellow-500 border-yellow-500/30 text-[9px] px-1.5 py-0 gap-1">
-                    <AlertCircle className="h-2.5 w-2.5" />
-                    {isRateLimited ? 'Rate Limited' : 'Delayed'} {getStaleTimeAgo()}
-                  </Badge>
-                )}
-              </div>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{accountInfo?.broker || 'FP Markets'}</p>
-            </div>
+      <div className="terminal-panel-header">
+        <div className="flex items-center gap-2.5">
+          <div className="h-9 w-9 rounded-lg bg-cyan-500/15 flex items-center justify-center border border-cyan-500/20">
+            <Wallet className="h-4 w-4 text-cyan-400" />
           </div>
-          <button
-            onClick={handleManualRefresh}
-            className="h-8 w-8 rounded-lg bg-secondary/50 hover:bg-secondary flex items-center justify-center transition-colors"
-          >
-            <RefreshCw className={`h-4 w-4 text-muted-foreground ${isManualRefreshing ? 'animate-spin' : ''}`} />
-          </button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-foreground">Live Account</h3>
+              {(isStale || isRateLimited) && (
+                <Badge variant="outline" className="status-warning text-[9px] px-1.5 py-0 gap-1 h-5">
+                  <AlertCircle className="h-2.5 w-2.5" />
+                  {isRateLimited ? 'Rate Limited' : 'Delayed'} {getStaleTimeAgo()}
+                </Badge>
+              )}
+            </div>
+            <p className="text-label-sm">{accountInfo?.broker || 'FP MARKETS'}</p>
+          </div>
         </div>
+        <button
+          onClick={handleManualRefresh}
+          className="h-8 w-8 rounded-lg bg-secondary/50 hover:bg-secondary flex items-center justify-center transition-colors touch-target-sm"
+        >
+          <RefreshCw className={`h-4 w-4 text-muted-foreground ${isManualRefreshing ? 'animate-spin' : ''}`} />
+        </button>
       </div>
 
       {/* Content */}

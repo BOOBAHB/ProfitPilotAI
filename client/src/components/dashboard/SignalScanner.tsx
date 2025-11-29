@@ -60,22 +60,20 @@ export function SignalScanner() {
   };
 
   return (
-    <div className="glass-panel h-full flex flex-col overflow-hidden" data-testid="signal-scanner">
+    <div className="terminal-panel h-full flex flex-col overflow-hidden" data-testid="signal-scanner">
       {/* Header */}
-      <div className="px-5 py-4 border-b border-border/50 bg-gradient-to-r from-card to-transparent">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-chart-4/20 to-chart-4/5 flex items-center justify-center">
-              <Radar className="h-5 w-5 text-chart-4 animate-pulse" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">Signal Scanner</h3>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">AI Signals</p>
-            </div>
+      <div className="terminal-panel-header">
+        <div className="flex items-center gap-2.5">
+          <div className="h-8 w-8 rounded-lg bg-amber-500/15 flex items-center justify-center border border-amber-500/20">
+            <Radar className="h-4 w-4 text-amber-400 animate-pulse" />
           </div>
-          <Badge className={`text-[9px] ${isConnected ? 'bg-primary/10 text-primary border-primary/20' : 'bg-secondary text-muted-foreground border-border'}`}>
-            {isConnected ? 'LIVE' : 'SCANNING'}
-          </Badge>
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">Signal Scanner</h3>
+            <p className="text-label-sm">AI SIGNALS</p>
+          </div>
+        </div>
+        <div className={`status-${isConnected ? 'live' : 'offline'}`}>
+          {isConnected ? 'LIVE' : 'SCANNING'}
         </div>
       </div>
 

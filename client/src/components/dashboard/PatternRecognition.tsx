@@ -65,28 +65,23 @@ export function PatternRecognition() {
   }
 
   return (
-    <div className="glass-panel flex flex-col h-full overflow-hidden" data-testid="pattern-recognition">
+    <div className="terminal-panel flex flex-col h-full overflow-hidden" data-testid="pattern-recognition">
       {/* Header */}
-      <div className="px-5 py-4 border-b border-border/50 bg-gradient-to-r from-card to-transparent">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-chart-3/20 to-chart-3/5 flex items-center justify-center">
-              <Scan className="h-5 w-5 text-chart-3" />
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold text-foreground">Pattern Recognition</h3>
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider">AI Analysis</p>
-            </div>
+      <div className="terminal-panel-header">
+        <div className="flex items-center gap-2.5">
+          <div className="h-8 w-8 rounded-lg bg-purple-500/15 flex items-center justify-center border border-purple-500/20">
+            <Scan className="h-4 w-4 text-purple-400" />
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] text-muted-foreground">
-              {isConnected ? 'LIVE' : 'SIMULATED'}
-            </span>
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-chart-3 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-chart-3" />
-            </span>
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">Pattern Recognition</h3>
+            <p className="text-label-sm">AI ANALYSIS</p>
           </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] text-muted-foreground font-medium">
+            {isConnected ? 'LIVE' : 'SCANNING'}
+          </span>
+          <div className="h-2 w-2 rounded-full bg-purple-400 pulse-live" />
         </div>
       </div>
 
