@@ -13,14 +13,19 @@ import { FloatingPositions } from "@/components/dashboard/FloatingPositions";
 import { FloatingTrade } from "@/components/dashboard/FloatingTrade";
 import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
 import { KrakenExchange } from "@/components/dashboard/KrakenExchange";
+import { CryptoChart } from "@/components/dashboard/CryptoChart";
+import { CryptoTradePanel } from "@/components/dashboard/CryptoTradePanel";
+import { CryptoPositions } from "@/components/dashboard/CryptoPositions";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   Zap, Wifi, WifiOff, TrendingUp, TrendingDown, 
   LineChart, Wallet, Bot, Activity, Sun, Moon,
   ChevronDown, Shield, Target, Brain, Sparkles,
-  Monitor, Smartphone, Layers, LayoutGrid, Clock
+  Monitor, Smartphone, Layers, LayoutGrid, Clock,
+  Bitcoin, DollarSign
 } from "lucide-react";
-import { mt5Api } from "@/lib/api";
+import { mt5Api, krakenApi } from "@/lib/api";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useTheme } from "@/hooks/useTheme";
 
@@ -51,8 +56,24 @@ const TRADING_SYMBOLS = [
 
 type MobileTab = 'chart' | 'account' | 'positions' | 'ai';
 type ViewMode = 'desktop' | 'ios';
+type MarketTab = 'forex' | 'crypto';
 
 import { type TradeMarker } from "@/components/dashboard/TradingChart";
+
+const CRYPTO_SYMBOLS = [
+  { value: 'BTCUSD', label: 'BTC/USD' },
+  { value: 'ETHUSD', label: 'ETH/USD' },
+  { value: 'SOLUSD', label: 'SOL/USD' },
+  { value: 'XRPUSD', label: 'XRP/USD' },
+  { value: 'ADAUSD', label: 'ADA/USD' },
+  { value: 'DOGEUSD', label: 'DOGE/USD' },
+  { value: 'DOTUSD', label: 'DOT/USD' },
+  { value: 'AVAXUSD', label: 'AVAX/USD' },
+  { value: 'LINKUSD', label: 'LINK/USD' },
+  { value: 'LTCUSD', label: 'LTC/USD' },
+  { value: 'BCHUSD', label: 'BCH/USD' },
+  { value: 'ATOMUSD', label: 'ATOM/USD' },
+];
 
 export default function Dashboard() {
   const [connectedAccount, setConnectedAccount] = useState<{
@@ -60,8 +81,10 @@ export default function Dashboard() {
     mt5AccountId: string;
   } | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState('EURUSD');
+  const [selectedCryptoSymbol, setSelectedCryptoSymbol] = useState('BTCUSD');
   const [mobileTab, setMobileTab] = useState<MobileTab>('chart');
   const [viewMode, setViewMode] = useState<ViewMode>('desktop');
+  const [marketTab, setMarketTab] = useState<MarketTab>('forex');
   const [showFloatingPositions, setShowFloatingPositions] = useState(false);
   const [showFloatingTrade, setShowFloatingTrade] = useState(false);
   const [tradeMarkers, setTradeMarkers] = useState<TradeMarker[]>([]);
@@ -98,6 +121,14 @@ export default function Dashboard() {
   });
 
   const positions = positionsData?.positions || [];
+
+  const { data: krakenAccounts } = useQuery({
+    queryKey: ['kraken-accounts'],
+    queryFn: () => krakenApi.getAccounts('default-user'),
+    refetchInterval: 30000,
+  });
+
+  const connectedKrakenAccount = krakenAccounts?.find((a: any) => a.isConnected);
 
   useEffect(() => {
     if (accounts && accounts.length > 0) {
@@ -534,72 +565,123 @@ export default function Dashboard() {
 
         {/* Center Column - Main Trading View */}
         <div className={`flex-1 flex flex-col gap-4 ${viewMode === 'ios' ? 'h-auto' : 'h-[calc(100vh-6rem)]'} min-w-0`}>
-          {/* Symbol Bar for Desktop */}
-          <div className="hidden lg:flex items-center justify-between px-4 py-3 bg-card/50 rounded-xl border border-border/50">
+          {/* Market Tabs - Forex/Crypto Switch */}
+          <div className="flex items-center justify-between px-4 py-3 bg-card/50 rounded-xl border border-border/50">
             <div className="flex items-center gap-4">
-              <Select value={selectedSymbol} onValueChange={setSelectedSymbol}>
-                <SelectTrigger className="w-[160px] h-9 bg-secondary/50 border-0 font-mono" data-testid="symbol-switcher-desktop">
-                  <SelectValue>
-                    <div className="flex items-center gap-2">
-                      <Activity className="h-4 w-4 text-primary" />
-                      <span className="font-bold">{currentSymbolData?.label || selectedSymbol}</span>
-                    </div>
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent className="bg-card border-border">
-                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider">FOREX</div>
-                  {TRADING_SYMBOLS.filter(s => s.category === 'Forex').map(symbol => (
-                    <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
-                      {symbol.label}
-                    </SelectItem>
-                  ))}
-                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">METALS</div>
-                  {TRADING_SYMBOLS.filter(s => s.category === 'Metals').map(symbol => (
-                    <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
-                      {symbol.label}
-                    </SelectItem>
-                  ))}
-                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">CRYPTO</div>
-                  {TRADING_SYMBOLS.filter(s => s.category === 'Crypto').map(symbol => (
-                    <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
-                      {symbol.label}
-                    </SelectItem>
-                  ))}
-                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">INDICES</div>
-                  {TRADING_SYMBOLS.filter(s => s.category === 'Indices').map(symbol => (
-                    <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
-                      {symbol.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Tabs value={marketTab} onValueChange={(v) => setMarketTab(v as MarketTab)}>
+                <TabsList className="h-9 bg-secondary/50">
+                  <TabsTrigger 
+                    value="forex" 
+                    className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground px-4"
+                    data-testid="tab-forex"
+                  >
+                    <DollarSign className="h-4 w-4 mr-2" />
+                    Forex
+                  </TabsTrigger>
+                  <TabsTrigger 
+                    value="crypto"
+                    className="data-[state=active]:bg-orange-500 data-[state=active]:text-white px-4"
+                    data-testid="tab-crypto"
+                  >
+                    <Bitcoin className="h-4 w-4 mr-2" />
+                    Crypto
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
               
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Spread:</span>
-                <span className="font-mono font-medium">1.2</span>
-              </div>
+              {marketTab === 'forex' ? (
+                <Select value={selectedSymbol} onValueChange={setSelectedSymbol}>
+                  <SelectTrigger className="w-[160px] h-9 bg-secondary/50 border-0 font-mono" data-testid="symbol-switcher-desktop">
+                    <SelectValue>
+                      <div className="flex items-center gap-2">
+                        <Activity className="h-4 w-4 text-primary" />
+                        <span className="font-bold">{currentSymbolData?.label || selectedSymbol}</span>
+                      </div>
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="bg-card border-border">
+                    <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider">FOREX</div>
+                    {TRADING_SYMBOLS.filter(s => s.category === 'Forex').map(symbol => (
+                      <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
+                        {symbol.label}
+                      </SelectItem>
+                    ))}
+                    <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">METALS</div>
+                    {TRADING_SYMBOLS.filter(s => s.category === 'Metals').map(symbol => (
+                      <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
+                        {symbol.label}
+                      </SelectItem>
+                    ))}
+                    <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold tracking-wider mt-1">INDICES</div>
+                    {TRADING_SYMBOLS.filter(s => s.category === 'Indices').map(symbol => (
+                      <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`desktop-symbol-${symbol.value}`}>
+                        {symbol.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Select value={selectedCryptoSymbol} onValueChange={setSelectedCryptoSymbol}>
+                  <SelectTrigger className="w-[160px] h-9 bg-secondary/50 border-0 font-mono" data-testid="crypto-symbol-switcher">
+                    <SelectValue>
+                      <div className="flex items-center gap-2">
+                        <Bitcoin className="h-4 w-4 text-orange-400" />
+                        <span className="font-bold">{CRYPTO_SYMBOLS.find(s => s.value === selectedCryptoSymbol)?.label || selectedCryptoSymbol}</span>
+                      </div>
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent className="bg-card border-border">
+                    {CRYPTO_SYMBOLS.map(symbol => (
+                      <SelectItem key={symbol.value} value={symbol.value} className="font-mono" data-testid={`crypto-symbol-${symbol.value}`}>
+                        {symbol.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
             
             <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/20">
-                <Brain className="h-4 w-4 text-primary" />
-                <span className="text-xs font-medium text-primary">AI Active</span>
-              </div>
+              {marketTab === 'forex' ? (
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary/10 border border-primary/20">
+                  <Brain className="h-4 w-4 text-primary" />
+                  <span className="text-xs font-medium text-primary">MT5 AI Active</span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-orange-500/10 border border-orange-500/20">
+                  <Zap className="h-4 w-4 text-orange-400" />
+                  <span className="text-xs font-medium text-orange-400">Kraken 24/7</span>
+                </div>
+              )}
             </div>
           </div>
           
-          {/* Chart */}
+          {/* Chart - switches based on market tab */}
           <div className="flex-1 min-h-[300px] rounded-xl overflow-hidden border border-border/50">
-            <TradingChart metaApiAccountId={connectedAccount?.metaApiAccountId} selectedSymbol={selectedSymbol} tradeMarkers={tradeMarkers} />
+            {marketTab === 'forex' ? (
+              <TradingChart metaApiAccountId={connectedAccount?.metaApiAccountId} selectedSymbol={selectedSymbol} tradeMarkers={tradeMarkers} />
+            ) : (
+              <CryptoChart selectedSymbol={selectedCryptoSymbol} onSymbolChange={setSelectedCryptoSymbol} />
+            )}
           </div>
           
-          {/* Trade Panel */}
+          {/* Trade Panel - switches based on market tab */}
           <div className="h-52 lg:h-56 shrink-0">
-            <TradePanel 
-              metaApiAccountId={connectedAccount?.metaApiAccountId || null}
-              mt5AccountId={connectedAccount?.mt5AccountId || null}
-              selectedSymbol={selectedSymbol}
-            />
+            {marketTab === 'forex' ? (
+              <TradePanel 
+                metaApiAccountId={connectedAccount?.metaApiAccountId || null}
+                mt5AccountId={connectedAccount?.mt5AccountId || null}
+                selectedSymbol={selectedSymbol}
+              />
+            ) : (
+              <div className="grid grid-cols-2 gap-4 h-full">
+                <CryptoTradePanel 
+                  selectedSymbol={selectedCryptoSymbol}
+                  krakenAccountId={connectedKrakenAccount?.id}
+                />
+                <CryptoPositions krakenAccountId={connectedKrakenAccount?.id} />
+              </div>
+            )}
           </div>
         </div>
 
