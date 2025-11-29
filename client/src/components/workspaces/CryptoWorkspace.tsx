@@ -137,7 +137,7 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
           <div className="flex items-center justify-between px-4 py-3 bg-card/50 rounded-xl border border-orange-500/20">
             <div className="flex items-center gap-4">
               <Select value={symbol} onValueChange={setSymbol}>
-                <SelectTrigger className="w-[160px] h-9 bg-secondary/50 border-0 font-mono" data-testid="crypto-symbol-select">
+                <SelectTrigger className="w-[160px] h-9 bg-secondary/50 border-0 font-mono [&>svg]:hidden" data-testid="crypto-symbol-select">
                   <SelectValue>
                     <div className="flex items-center gap-2">
                       <Bitcoin className="h-4 w-4 text-orange-400" />
@@ -210,7 +210,7 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
         {/* Symbol & Price Row */}
         <div className="flex items-center justify-between px-4 pt-3 pb-2">
           <Select value={symbol} onValueChange={setSymbol}>
-            <SelectTrigger className="w-[140px] h-14 bg-orange-500/10 border-orange-500/30 font-mono rounded-2xl shadow-inner" data-testid="crypto-symbol-select-ios">
+            <SelectTrigger className="w-[140px] h-14 bg-orange-500/10 border-orange-500/30 font-mono rounded-2xl shadow-inner [&>svg]:hidden" data-testid="crypto-symbol-select-ios">
               <SelectValue>
                 <div className="flex items-center gap-2.5">
                   <span className="text-xl">{currentSymbolData?.icon}</span>
