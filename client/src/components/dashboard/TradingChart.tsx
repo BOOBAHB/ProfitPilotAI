@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine, Line, ComposedChart, Legend } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,13 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
   const [symbolIndex, setSymbolIndex] = useState(0);
   const [timeframe, setTimeframe] = useState('1m');
   const [activeIndicator, setActiveIndicator] = useState<'rsi' | 'macd' | null>('rsi');
+  const [isMounted, setIsMounted] = useState(false);
   const { getPrice, patterns, isConnected, hasReceivedData } = useTradingData();
+  
+  useEffect(() => {
+    const timer = setTimeout(() => setIsMounted(true), 50);
+    return () => clearTimeout(timer);
+  }, []);
   
   const symbol = selectedSymbol || SYMBOLS[symbolIndex].value;
   const currentPrice = getPrice(symbol);
@@ -272,6 +278,7 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
       
       {/* Row 3: Chart Canvas */}
       <div className="flex-1 min-h-[200px]">
+        {isMounted ? (
         <ResponsiveContainer width="100%" height="100%" minHeight={200}>
           <ComposedChart data={chartData} margin={{ top: 8, right: 40, left: 0, bottom: 0 }}>
               <defs>
@@ -381,12 +388,15 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
               />
             </ComposedChart>
           </ResponsiveContainer>
-        </div>
+        ) : (
+          <div className="flex items-center justify-center h-full text-muted-foreground text-sm">Loading chart...</div>
+        )}
+      </div>
 
-        {/* Indicator Panel */}
-        {activeIndicator && (
-          <div className="h-24 min-h-[96px] border-t border-white/5 shrink-0">
-            <ResponsiveContainer width="100%" height="100%" minHeight={96}>
+      {/* Indicator Panel */}
+      {activeIndicator && (
+        <div className="h-24 min-h-[96px] border-t border-white/5 shrink-0">
+          <ResponsiveContainer width="100%" height="100%" minHeight={96}>
               {activeIndicator === 'rsi' ? (
                 <AreaChart data={chartData} margin={{ top: 5, right: 50, left: 0, bottom: 5 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.03)" vertical={false} />
