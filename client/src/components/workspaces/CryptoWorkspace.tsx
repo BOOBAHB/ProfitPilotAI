@@ -204,24 +204,24 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
 
   // iOS Mobile View - Professional Trading App Layout
   return (
-    <div className="flex flex-col flex-1 h-[calc(100vh-8rem)] overflow-hidden">
-      {/* Fixed Top Summary Bar */}
-      <div className="shrink-0 bg-gradient-to-b from-card to-background border-b border-orange-500/20 px-4 py-3 space-y-3">
+    <div className="flex flex-col flex-1 h-[calc(100vh-8rem)] overflow-hidden bg-gradient-to-b from-background via-background to-orange-950/5">
+      {/* Fixed Top Summary Bar - Glass Effect */}
+      <div className="shrink-0 backdrop-blur-xl bg-card/80 border-b border-orange-500/30 shadow-lg shadow-orange-500/5">
         {/* Symbol & Price Row */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between px-4 pt-3 pb-2">
           <Select value={symbol} onValueChange={setSymbol}>
-            <SelectTrigger className="w-[130px] h-12 bg-orange-500/10 border-orange-500/30 font-mono rounded-xl" data-testid="crypto-symbol-select-ios">
+            <SelectTrigger className="w-[140px] h-14 bg-orange-500/10 border-orange-500/30 font-mono rounded-2xl shadow-inner" data-testid="crypto-symbol-select-ios">
               <SelectValue>
-                <div className="flex items-center gap-2">
-                  <span className="text-lg">{currentSymbolData?.icon}</span>
-                  <span className="font-bold text-base text-orange-400">{currentSymbolData?.label || symbol}</span>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-xl">{currentSymbolData?.icon}</span>
+                  <span className="font-bold text-lg text-orange-400">{currentSymbolData?.label || symbol}</span>
                 </div>
               </SelectValue>
             </SelectTrigger>
-            <SelectContent className="bg-card border-border max-h-[300px]">
+            <SelectContent className="bg-card/95 backdrop-blur-xl border-orange-500/30 max-h-[350px] rounded-2xl">
               {CRYPTO_SYMBOLS.map(s => (
-                <SelectItem key={s.value} value={s.value} className="font-mono py-3">
-                  <span className="mr-2 text-lg">{s.icon}</span>
+                <SelectItem key={s.value} value={s.value} className="font-mono py-4 text-base rounded-xl">
+                  <span className="mr-3 text-xl">{s.icon}</span>
                   {s.label}
                 </SelectItem>
               ))}
@@ -229,75 +229,80 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
           </Select>
           
           <div className="text-right">
-            <p className="font-mono text-2xl font-bold text-orange-400">
+            <p className="font-mono text-3xl font-black text-orange-400 tracking-tight">
               ${currentPrice?.bid?.toFixed(symbol.includes('SHIB') ? 6 : 2) || '---'}
             </p>
-            <div className="flex items-center justify-end gap-1 text-green-400">
-              <TrendingUp className="h-3 w-3" />
-              <span className="text-xs font-medium">+2.4%</span>
+            <div className="flex items-center justify-end gap-1.5 text-green-400 mt-0.5">
+              <TrendingUp className="h-4 w-4" />
+              <span className="text-sm font-semibold">+2.4%</span>
             </div>
           </div>
         </div>
 
         {/* Quick Stats Row */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex-1 bg-secondary/30 rounded-xl p-3 text-center">
-            <p className="text-xs text-muted-foreground mb-0.5">Portfolio</p>
-            <p className="text-lg font-bold font-mono text-orange-400">${totalUSD.toLocaleString()}</p>
+        <div className="flex items-center gap-2 px-3 pb-3">
+          <div className="flex-1 bg-gradient-to-br from-orange-500/10 to-orange-600/5 rounded-2xl p-3 text-center border border-orange-500/20">
+            <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Portfolio</p>
+            <p className="text-xl font-black font-mono text-orange-400 mt-0.5">${totalUSD.toLocaleString()}</p>
           </div>
-          <div className="flex-1 bg-secondary/30 rounded-xl p-3 text-center">
-            <p className="text-xs text-muted-foreground mb-0.5">Status</p>
-            <Badge variant="outline" className={`text-sm ${wsConnected ? 'bg-green-500/20 text-green-400 border-green-500/30' : 'bg-muted'}`}>
-              {wsConnected ? 'LIVE' : 'OFFLINE'}
-            </Badge>
+          <div className="flex-1 bg-gradient-to-br from-green-500/10 to-green-600/5 rounded-2xl p-3 text-center border border-green-500/20">
+            <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Status</p>
+            <div className="flex items-center justify-center gap-1.5 mt-1">
+              <div className={`h-2.5 w-2.5 rounded-full ${wsConnected ? 'bg-green-400 animate-pulse' : 'bg-muted'}`} />
+              <span className={`text-base font-bold ${wsConnected ? 'text-green-400' : 'text-muted-foreground'}`}>
+                {wsConnected ? 'LIVE' : 'OFF'}
+              </span>
+            </div>
           </div>
-          <div className="flex-1 bg-secondary/30 rounded-xl p-3 text-center">
-            <p className="text-xs text-muted-foreground mb-0.5">AI</p>
-            <Badge variant="outline" className="text-sm bg-orange-500/20 text-orange-400 border-orange-500/30">
-              <Bot className="h-3 w-3 mr-1" />
-              ON
-            </Badge>
+          <div className="flex-1 bg-gradient-to-br from-cyan-500/10 to-blue-600/5 rounded-2xl p-3 text-center border border-cyan-500/20">
+            <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">AI Bot</p>
+            <div className="flex items-center justify-center gap-1.5 mt-1">
+              <Bot className="h-4 w-4 text-cyan-400" />
+              <span className="text-base font-bold text-cyan-400">ON</span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Tab Navigation */}
+      {/* Tab Navigation - Floating Pill Design */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-        <TabsList className="shrink-0 w-full h-14 bg-card/50 border-b border-border/50 rounded-none grid grid-cols-4 gap-0 p-1">
-          <TabsTrigger 
-            value="chart" 
-            className="h-full rounded-lg data-[state=active]:bg-orange-500/20 data-[state=active]:text-orange-400 flex flex-col items-center justify-center gap-0.5"
-          >
-            <LineChart className="h-5 w-5" />
-            <span className="text-[10px] font-medium">Chart</span>
-          </TabsTrigger>
-          <TabsTrigger 
-            value="trade" 
-            className="h-full rounded-lg data-[state=active]:bg-orange-500/20 data-[state=active]:text-orange-400 flex flex-col items-center justify-center gap-0.5"
-          >
-            <Wallet className="h-5 w-5" />
-            <span className="text-[10px] font-medium">Trade</span>
-          </TabsTrigger>
-          <TabsTrigger 
-            value="ai" 
-            className="h-full rounded-lg data-[state=active]:bg-orange-500/20 data-[state=active]:text-orange-400 flex flex-col items-center justify-center gap-0.5"
-          >
-            <Bot className="h-5 w-5" />
-            <span className="text-[10px] font-medium">AI</span>
-          </TabsTrigger>
-          <TabsTrigger 
-            value="account" 
-            className="h-full rounded-lg data-[state=active]:bg-orange-500/20 data-[state=active]:text-orange-400 flex flex-col items-center justify-center gap-0.5"
-          >
-            <Settings className="h-5 w-5" />
-            <span className="text-[10px] font-medium">Account</span>
-          </TabsTrigger>
-        </TabsList>
+        <div className="shrink-0 px-3 pt-2 pb-1 bg-gradient-to-b from-transparent to-card/30">
+          <TabsList className="w-full h-[52px] bg-card/90 backdrop-blur-lg border border-border/50 rounded-2xl grid grid-cols-4 gap-1 p-1.5 shadow-lg">
+            <TabsTrigger 
+              value="chart" 
+              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-orange-500/30 data-[state=active]:to-orange-600/20 data-[state=active]:text-orange-400 data-[state=active]:shadow-md data-[state=active]:shadow-orange-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+            >
+              <LineChart className="h-5 w-5" />
+              <span className="text-[10px] font-semibold">Chart</span>
+            </TabsTrigger>
+            <TabsTrigger 
+              value="trade" 
+              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-green-500/30 data-[state=active]:to-green-600/20 data-[state=active]:text-green-400 data-[state=active]:shadow-md data-[state=active]:shadow-green-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+            >
+              <Wallet className="h-5 w-5" />
+              <span className="text-[10px] font-semibold">Trade</span>
+            </TabsTrigger>
+            <TabsTrigger 
+              value="ai" 
+              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-cyan-500/30 data-[state=active]:to-blue-600/20 data-[state=active]:text-cyan-400 data-[state=active]:shadow-md data-[state=active]:shadow-cyan-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+            >
+              <Bot className="h-5 w-5" />
+              <span className="text-[10px] font-semibold">AI</span>
+            </TabsTrigger>
+            <TabsTrigger 
+              value="account" 
+              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-purple-500/30 data-[state=active]:to-purple-600/20 data-[state=active]:text-purple-400 data-[state=active]:shadow-md data-[state=active]:shadow-purple-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+            >
+              <Settings className="h-5 w-5" />
+              <span className="text-[10px] font-semibold">Account</span>
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         {/* Chart Tab */}
         <TabsContent value="chart" className="flex-1 m-0 overflow-hidden">
-          <div className="h-full p-2">
-            <div className="h-full rounded-xl overflow-hidden border border-orange-500/20">
+          <div className="h-full p-2 pt-1">
+            <div className="h-full rounded-2xl overflow-hidden border border-orange-500/30 shadow-xl shadow-orange-500/5">
               <CryptoChart selectedSymbol={symbol} onSymbolChange={setSymbol} />
             </div>
           </div>
@@ -305,7 +310,7 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
 
         {/* Trade Tab */}
         <TabsContent value="trade" className="flex-1 m-0 overflow-auto">
-          <div className="p-3 space-y-3">
+          <div className="p-3 pt-1 space-y-3">
             <CryptoTradePanel 
               selectedSymbol={symbol}
               krakenAccountId={account?.krakenAccountId}
@@ -316,7 +321,7 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
 
         {/* AI Tab */}
         <TabsContent value="ai" className="flex-1 m-0 overflow-auto">
-          <div className="p-3">
+          <div className="p-3 pt-1">
             <CryptoAutoTrader 
               krakenAccountId={account?.krakenAccountId || null}
               balance={totalUSD}

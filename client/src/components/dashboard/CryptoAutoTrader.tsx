@@ -509,6 +509,42 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
     buysell: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
   });
 
+  // ============ BUY SELL BOT - GRID TRADING STATE ============
+  interface GridLevel {
+    price: number;
+    type: 'BUY' | 'SELL';
+    positionId: string | null;
+    status: 'PENDING' | 'ACTIVE' | 'CLOSED';
+    profit: number;
+    volume: number;
+    entryTime: number;
+  }
+
+  interface GridState {
+    symbol: string;
+    gridLevels: GridLevel[];
+    basePrice: number;
+    gridSpacing: number;
+    totalProfit: number;
+    averageEntryPrice: number;
+    isActive: boolean;
+    lastGridUpdate: number;
+  }
+
+  const [gridStates, setGridStates] = useState<Map<string, GridState>>(new Map());
+  const [buySellStats, setBuySellStats] = useState({
+    totalGridTrades: 0,
+    successfulRecoveries: 0,
+    averageRecoveryTime: 0,
+    maxDrawdown: 0,
+    profitFactor: 0,
+    gridsClosed: 0,
+    smartTpHits: 0,
+    partialProfits: 0,
+    trailingStopSaves: 0,
+  });
+  const gridStateRef = useRef<Map<string, GridState>>(new Map());
+
   const [ultimateAnalysis, setUltimateAnalysis] = useState<{
     smc: SMCAnalysis | null;
     ict: ICTAnalysis | null;
@@ -1038,6 +1074,325 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
 
     return { signal: null, confidence: Math.max(buyScore, sellScore), reason: 'No clear signal' };
   }, [activeMode, analyzeSMC, analyzeICT, analyzeWyckoff, analyzeElliottWave, analyzeCryptoVolatility, validateTrade]);
+
+  // ============ BUY SELL BOT - GRID TRADING FUNCTIONS ============
+
+  const initializeGrid = useCallback((symbol: string, currentPrice: number, direction: 'BUY' | 'SELL'): GridState => {
+    const spec = getSymbolSpec(symbol);
+    const gridSpacing = currentPrice * 0.005; // 0.5% between grid levels for crypto
+    const levels: GridLevel[] = [];
+    
+    // Create 4 levels in the direction + 2 counter levels for hedging (DCA)
+    for (let i = 0; i < 4; i++) {
+      const levelPrice = direction === 'BUY' 
+        ? currentPrice - (gridSpacing * (i + 1)) 
+        : currentPrice + (gridSpacing * (i + 1));
+      
+      levels.push({
+        price: parseFloat(levelPrice.toFixed(spec.precision)),
+        type: direction,
+        positionId: null,
+        status: 'PENDING',
+        profit: 0,
+        volume: spec.minVolume * (1 + i * 0.25), // DCA: Increase volume on lower levels
+        entryTime: 0,
+      });
+    }
+    
+    // Add 2 counter-trend levels for hedging
+    for (let i = 0; i < 2; i++) {
+      const hedgePrice = direction === 'BUY'
+        ? currentPrice + (gridSpacing * (i + 1) * 2)
+        : currentPrice - (gridSpacing * (i + 1) * 2);
+      
+      levels.push({
+        price: parseFloat(hedgePrice.toFixed(spec.precision)),
+        type: direction === 'BUY' ? 'SELL' : 'BUY',
+        positionId: null,
+        status: 'PENDING',
+        profit: 0,
+        volume: spec.minVolume,
+        entryTime: 0,
+      });
+    }
+    
+    console.log(`[BUY SELL BOT] Grid initialized for ${symbol} @ ${currentPrice} - ${levels.length} levels`);
+    
+    return {
+      symbol,
+      gridLevels: levels,
+      basePrice: currentPrice,
+      gridSpacing,
+      totalProfit: 0,
+      averageEntryPrice: currentPrice,
+      isActive: true,
+      lastGridUpdate: Date.now(),
+    };
+  }, [getSymbolSpec]);
+
+  const calculateAverageEntry = useCallback((gridLevels: GridLevel[]): { avgPrice: number; totalVolume: number } => {
+    const activePositions = gridLevels.filter(l => l.status === 'ACTIVE');
+    if (activePositions.length === 0) return { avgPrice: 0, totalVolume: 0 };
+    
+    let totalCost = 0;
+    let totalVolume = 0;
+    for (const pos of activePositions) {
+      totalCost += pos.price * pos.volume;
+      totalVolume += pos.volume;
+    }
+    
+    return {
+      avgPrice: totalVolume > 0 ? totalCost / totalVolume : 0,
+      totalVolume
+    };
+  }, []);
+
+  const analyzeGridRecovery = useCallback((
+    symbol: string, 
+    gridState: GridState, 
+    currentPrice: number
+  ): { 
+    shouldCloseAll: boolean; 
+    shouldAddPosition: boolean; 
+    recoveryTarget: number;
+    unrealizedPnL: number;
+    flawDetected: boolean;
+    flawReason: string;
+  } => {
+    const spec = getSymbolSpec(symbol);
+    const activePositions = gridState.gridLevels.filter(l => l.status === 'ACTIVE');
+    
+    if (activePositions.length === 0) {
+      return { shouldCloseAll: false, shouldAddPosition: false, recoveryTarget: 0, unrealizedPnL: 0, flawDetected: false, flawReason: '' };
+    }
+    
+    // Calculate total unrealized P&L
+    let unrealizedPnL = 0;
+    for (const pos of activePositions) {
+      const priceDiff = pos.type === 'BUY' 
+        ? currentPrice - pos.price 
+        : pos.price - currentPrice;
+      const pnl = priceDiff * pos.volume;
+      unrealizedPnL += pnl;
+    }
+    
+    const { avgPrice, totalVolume } = calculateAverageEntry(gridState.gridLevels);
+    
+    // Recovery target: Average entry + small profit (0.3% for crypto)
+    const profitTarget = avgPrice * 0.003;
+    const isBuyGrid = activePositions[0].type === 'BUY';
+    const recoveryTarget = isBuyGrid ? avgPrice + profitTarget : avgPrice - profitTarget;
+    
+    // Close all if price reached recovery target
+    const hitRecoveryTarget = isBuyGrid 
+      ? currentPrice >= recoveryTarget 
+      : currentPrice <= recoveryTarget;
+    
+    // Flaw Protection: Detect dangerous market conditions
+    let flawDetected = false;
+    let flawReason = '';
+    
+    // Flaw 1: Too much drawdown (more than 8% of balance on grid)
+    const maxDrawdown = balance * 0.08;
+    if (unrealizedPnL < -maxDrawdown) {
+      flawDetected = true;
+      flawReason = `Excessive drawdown: $${Math.abs(unrealizedPnL).toFixed(2)}`;
+    }
+    
+    // Flaw 2: Price moved too far from base (5% max for crypto)
+    const maxDeviation = gridState.basePrice * 0.05;
+    const deviation = Math.abs(currentPrice - gridState.basePrice);
+    if (deviation > maxDeviation) {
+      flawDetected = true;
+      flawReason = `Price deviated ${((deviation / gridState.basePrice) * 100).toFixed(1)}% from grid base`;
+    }
+    
+    // Flaw 3: Too many active positions with all negative
+    if (activePositions.length >= 4 && activePositions.every(p => {
+      const pnl = p.type === 'BUY' ? currentPrice - p.price : p.price - currentPrice;
+      return pnl < 0;
+    })) {
+      flawDetected = true;
+      flawReason = 'All grid positions in loss - possible trend reversal';
+    }
+    
+    // Determine if we should add more positions
+    const pendingLevels = gridState.gridLevels.filter(l => l.status === 'PENDING');
+    let shouldAddPosition = false;
+    if (pendingLevels.length > 0 && activePositions.length < 4 && !flawDetected) {
+      // Check if price has reached any pending level
+      for (const level of pendingLevels) {
+        const nearLevel = Math.abs(currentPrice - level.price) < gridState.gridSpacing * 0.3;
+        if (nearLevel) {
+          shouldAddPosition = true;
+          break;
+        }
+      }
+    }
+    
+    return {
+      shouldCloseAll: hitRecoveryTarget || flawDetected,
+      shouldAddPosition,
+      recoveryTarget,
+      unrealizedPnL,
+      flawDetected,
+      flawReason,
+    };
+  }, [getSymbolSpec, calculateAverageEntry, balance]);
+
+  const executeGridTrade = useCallback(async (
+    symbol: string,
+    level: GridLevel,
+    gridState: GridState
+  ) => {
+    if (!krakenAccountId || level.status !== 'PENDING') return null;
+    
+    const spec = getSymbolSpec(symbol);
+    const price = getPrice(symbol);
+    if (!price) return null;
+    
+    console.log(`[BUY SELL BOT] Executing grid ${level.type} ${symbol} @ ${price.bid} | Vol: ${level.volume}`);
+    
+    try {
+      await executeTradeMutation.mutateAsync({
+        symbol,
+        type: level.type,
+        volume: level.volume,
+      });
+      
+      setBuySellStats(prev => ({
+        ...prev,
+        totalGridTrades: prev.totalGridTrades + 1,
+      }));
+      
+      return {
+        ...level,
+        positionId: `grid-${Date.now()}`,
+        status: 'ACTIVE' as const,
+        entryTime: Date.now(),
+      };
+    } catch (error) {
+      console.error(`[BUY SELL BOT] Grid trade failed:`, error);
+      return null;
+    }
+  }, [krakenAccountId, getSymbolSpec, getPrice, executeTradeMutation]);
+
+  // ============ BUY SELL BOT - GRID TRADING LOOP ============
+  useEffect(() => {
+    if (!isEnabled || activeMode !== 'buysell' || !krakenAccountId) return;
+    if (!isConnected || prices.length === 0) return;
+
+    const gridInterval = setInterval(async () => {
+      const modeConfig = CRYPTO_TRADING_MODES.buysell;
+      
+      for (const symbol of modeConfig.symbols.slice(0, 4)) { // Focus on top 4 crypto
+        const price = getPrice(symbol);
+        if (!price) continue;
+
+        const currentPrice = price.bid;
+        let gridState = gridStates.get(symbol);
+
+        // Initialize grid if signal detected and no active grid
+        if (!gridState) {
+          const priceHistory = priceHistoryRef.current.get(symbol) || [];
+          if (priceHistory.length < 15) continue;
+
+          // Simple trend detection for grid direction
+          const recent = priceHistory.slice(-10);
+          const trend = recent[recent.length - 1] - recent[0];
+          const direction: 'BUY' | 'SELL' = trend > 0 ? 'BUY' : 'SELL';
+
+          // Only start a grid with minimum confidence
+          const analysis = analyzeSymbol(symbol);
+          if (analysis.confidence >= modeConfig.minConfidence) {
+            gridState = initializeGrid(symbol, currentPrice, analysis.signal || direction);
+            setGridStates(prev => new Map(prev).set(symbol, gridState!));
+            gridStateRef.current.set(symbol, gridState);
+
+            setAiStatus(`[BUY SELL BOT] Grid initialized for ${symbol} @ ${currentPrice.toFixed(2)}`);
+            toast({
+              title: "BUY SELL BOT: GRID STARTED",
+              description: `${symbol} grid with ${gridState.gridLevels.length} levels`,
+              className: "bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border-cyan-500/50",
+            });
+
+            // Execute first grid trade immediately
+            const firstLevel = gridState.gridLevels.find(l => l.status === 'PENDING');
+            if (firstLevel) {
+              const result = await executeGridTrade(symbol, firstLevel, gridState);
+              if (result) {
+                gridState.gridLevels = gridState.gridLevels.map(l => 
+                  l.price === firstLevel.price ? result : l
+                );
+                setGridStates(prev => new Map(prev).set(symbol, gridState!));
+              }
+            }
+          }
+          continue;
+        }
+
+        // Analyze existing grid
+        const analysis = analyzeGridRecovery(symbol, gridState, currentPrice);
+
+        // Display grid status
+        const activeCount = gridState.gridLevels.filter(l => l.status === 'ACTIVE').length;
+        setAiStatus(`[BUY SELL BOT] ${symbol}: ${activeCount} active | P/L: $${analysis.unrealizedPnL.toFixed(2)}`);
+
+        // Close all if recovery target hit or flaw detected
+        if (analysis.shouldCloseAll) {
+          if (analysis.flawDetected) {
+            toast({
+              title: "BUY SELL BOT: FLAW DETECTED",
+              description: `${symbol}: ${analysis.flawReason}`,
+              variant: "destructive",
+            });
+          } else {
+            setBuySellStats(prev => ({
+              ...prev,
+              gridsClosed: prev.gridsClosed + 1,
+              successfulRecoveries: prev.successfulRecoveries + 1,
+            }));
+            toast({
+              title: "BUY SELL BOT: GRID CLOSED",
+              description: `${symbol} grid recovered profitably!`,
+              className: "bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border-cyan-500/50",
+            });
+          }
+          
+          // Remove grid state
+          setGridStates(prev => {
+            const newMap = new Map(prev);
+            newMap.delete(symbol);
+            return newMap;
+          });
+          gridStateRef.current.delete(symbol);
+          continue;
+        }
+
+        // Add new position if needed
+        if (analysis.shouldAddPosition) {
+          const nextLevel = gridState.gridLevels.find(l => 
+            l.status === 'PENDING' && 
+            Math.abs(currentPrice - l.price) < gridState.gridSpacing * 0.3
+          );
+          
+          if (nextLevel) {
+            const result = await executeGridTrade(symbol, nextLevel, gridState);
+            if (result) {
+              gridState.gridLevels = gridState.gridLevels.map(l => 
+                l.price === nextLevel.price ? result : l
+              );
+              gridState.lastGridUpdate = Date.now();
+              setGridStates(prev => new Map(prev).set(symbol, gridState!));
+              gridStateRef.current.set(symbol, gridState);
+            }
+          }
+        }
+      }
+    }, 8000); // Check every 8 seconds
+
+    return () => clearInterval(gridInterval);
+  }, [isEnabled, activeMode, krakenAccountId, isConnected, prices, gridStates, getPrice, analyzeSymbol, initializeGrid, executeGridTrade, analyzeGridRecovery, toast]);
 
   const executeTradeMutation = useMutation({
     mutationFn: async (trade: { symbol: string; type: 'BUY' | 'SELL'; volume: number }) => {

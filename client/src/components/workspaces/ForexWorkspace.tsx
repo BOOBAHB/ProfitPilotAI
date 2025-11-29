@@ -215,28 +215,28 @@ export function ForexWorkspace({ viewMode = 'desktop' }: ForexWorkspaceProps) {
 
   // iOS Mobile View - Professional Trading App Layout
   return (
-    <div className="flex flex-col flex-1 h-[calc(100vh-8rem)] overflow-hidden">
-      {/* Fixed Top Summary Bar */}
-      <div className="shrink-0 bg-gradient-to-b from-card to-background border-b border-primary/20 px-4 py-3 space-y-3">
+    <div className="flex flex-col flex-1 h-[calc(100vh-8rem)] overflow-hidden bg-gradient-to-b from-background via-background to-primary/5">
+      {/* Fixed Top Summary Bar - Glass Effect */}
+      <div className="shrink-0 backdrop-blur-xl bg-card/80 border-b border-primary/30 shadow-lg shadow-primary/5">
         {/* Symbol & Session Row */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between px-4 pt-3 pb-2">
           <Select value={symbol} onValueChange={setSymbol}>
-            <SelectTrigger className="w-[130px] h-12 bg-primary/10 border-primary/30 font-mono rounded-xl" data-testid="forex-symbol-select-ios">
+            <SelectTrigger className="w-[140px] h-14 bg-primary/10 border-primary/30 font-mono rounded-2xl shadow-inner" data-testid="forex-symbol-select-ios">
               <SelectValue>
-                <div className="flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-primary" />
-                  <span className="font-bold text-base">{currentSymbolData?.label || symbol}</span>
+                <div className="flex items-center gap-2.5">
+                  <Activity className="h-5 w-5 text-primary" />
+                  <span className="font-bold text-lg">{currentSymbolData?.label || symbol}</span>
                 </div>
               </SelectValue>
             </SelectTrigger>
-            <SelectContent className="bg-card border-border max-h-[300px]">
-              <div className="px-2 py-1.5 text-xs text-muted-foreground font-semibold">MAJOR PAIRS</div>
+            <SelectContent className="bg-card/95 backdrop-blur-xl border-primary/30 max-h-[350px] rounded-2xl">
+              <div className="px-3 py-2 text-xs text-muted-foreground font-semibold uppercase tracking-wider">Major Pairs</div>
               {FOREX_SYMBOLS.filter(s => s.category === 'Major').map(s => (
-                <SelectItem key={s.value} value={s.value} className="font-mono py-3">{s.label}</SelectItem>
+                <SelectItem key={s.value} value={s.value} className="font-mono py-4 text-base rounded-xl">{s.label}</SelectItem>
               ))}
-              <div className="px-2 py-1.5 text-xs text-muted-foreground font-semibold mt-1">METALS</div>
+              <div className="px-3 py-2 text-xs text-muted-foreground font-semibold uppercase tracking-wider mt-1">Metals</div>
               {FOREX_SYMBOLS.filter(s => s.category === 'Metals').map(s => (
-                <SelectItem key={s.value} value={s.value} className="font-mono py-3">{s.label}</SelectItem>
+                <SelectItem key={s.value} value={s.value} className="font-mono py-4 text-base rounded-xl">{s.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -244,73 +244,75 @@ export function ForexWorkspace({ viewMode = 'desktop' }: ForexWorkspaceProps) {
           <div className="text-right">
             <Badge 
               variant="outline" 
-              className={`text-sm h-8 ${marketStatus.isOpen ? 'bg-green-500/20 text-green-400 border-green-500/30' : 'bg-red-500/20 text-red-400 border-red-500/30'}`}
+              className={`text-base h-10 px-4 rounded-xl ${marketStatus.isOpen ? 'bg-green-500/20 text-green-400 border-green-500/30' : 'bg-red-500/20 text-red-400 border-red-500/30'}`}
             >
-              <Clock className="h-3 w-3 mr-1" />
+              <Clock className="h-4 w-4 mr-2" />
               {marketStatus.session}
             </Badge>
           </div>
         </div>
 
         {/* Quick Stats Row */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex-1 bg-secondary/30 rounded-xl p-3 text-center">
-            <p className="text-xs text-muted-foreground mb-0.5">Balance</p>
-            <p className="text-lg font-bold font-mono">${balance.toLocaleString()}</p>
+        <div className="flex items-center gap-2 px-3 pb-3">
+          <div className="flex-1 bg-gradient-to-br from-primary/10 to-primary/5 rounded-2xl p-3 text-center border border-primary/20">
+            <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">Balance</p>
+            <p className="text-xl font-black font-mono mt-0.5">${balance.toLocaleString()}</p>
           </div>
-          <div className="flex-1 bg-secondary/30 rounded-xl p-3 text-center">
-            <p className="text-xs text-muted-foreground mb-0.5">P/L</p>
-            <p className={`text-lg font-bold font-mono ${dailyPL >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+          <div className={`flex-1 bg-gradient-to-br rounded-2xl p-3 text-center border ${dailyPL >= 0 ? 'from-green-500/10 to-green-600/5 border-green-500/20' : 'from-red-500/10 to-red-600/5 border-red-500/20'}`}>
+            <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">P/L</p>
+            <p className={`text-xl font-black font-mono mt-0.5 ${dailyPL >= 0 ? 'text-green-400' : 'text-red-400'}`}>
               {dailyPL >= 0 ? '+' : ''}{dailyPL.toFixed(2)}
             </p>
           </div>
-          <div className="flex-1 bg-secondary/30 rounded-xl p-3 text-center">
-            <p className="text-xs text-muted-foreground mb-0.5">AI</p>
-            <Badge variant="outline" className="text-sm bg-primary/20 text-primary border-primary/30">
-              <Bot className="h-3 w-3 mr-1" />
-              ON
-            </Badge>
+          <div className="flex-1 bg-gradient-to-br from-cyan-500/10 to-blue-600/5 rounded-2xl p-3 text-center border border-cyan-500/20">
+            <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider">AI Bot</p>
+            <div className="flex items-center justify-center gap-1.5 mt-1">
+              <Bot className="h-4 w-4 text-cyan-400" />
+              <span className="text-base font-bold text-cyan-400">ON</span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Tab Navigation */}
+      {/* Tab Navigation - Floating Pill Design */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
-        <TabsList className="shrink-0 w-full h-14 bg-card/50 border-b border-border/50 rounded-none grid grid-cols-4 gap-0 p-1">
-          <TabsTrigger 
-            value="chart" 
-            className="h-full rounded-lg data-[state=active]:bg-primary/20 data-[state=active]:text-primary flex flex-col items-center justify-center gap-0.5"
-          >
-            <LineChart className="h-5 w-5" />
-            <span className="text-[10px] font-medium">Chart</span>
-          </TabsTrigger>
-          <TabsTrigger 
-            value="trade" 
-            className="h-full rounded-lg data-[state=active]:bg-primary/20 data-[state=active]:text-primary flex flex-col items-center justify-center gap-0.5"
-          >
-            <Wallet className="h-5 w-5" />
-            <span className="text-[10px] font-medium">Trade</span>
-          </TabsTrigger>
-          <TabsTrigger 
-            value="ai" 
-            className="h-full rounded-lg data-[state=active]:bg-primary/20 data-[state=active]:text-primary flex flex-col items-center justify-center gap-0.5"
-          >
-            <Bot className="h-5 w-5" />
-            <span className="text-[10px] font-medium">AI</span>
-          </TabsTrigger>
-          <TabsTrigger 
-            value="account" 
-            className="h-full rounded-lg data-[state=active]:bg-primary/20 data-[state=active]:text-primary flex flex-col items-center justify-center gap-0.5"
-          >
-            <Settings className="h-5 w-5" />
-            <span className="text-[10px] font-medium">Account</span>
-          </TabsTrigger>
-        </TabsList>
+        <div className="shrink-0 px-3 pt-2 pb-1 bg-gradient-to-b from-transparent to-card/30">
+          <TabsList className="w-full h-[52px] bg-card/90 backdrop-blur-lg border border-border/50 rounded-2xl grid grid-cols-4 gap-1 p-1.5 shadow-lg">
+            <TabsTrigger 
+              value="chart" 
+              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-primary/30 data-[state=active]:to-primary/20 data-[state=active]:text-primary data-[state=active]:shadow-md data-[state=active]:shadow-primary/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+            >
+              <LineChart className="h-5 w-5" />
+              <span className="text-[10px] font-semibold">Chart</span>
+            </TabsTrigger>
+            <TabsTrigger 
+              value="trade" 
+              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-green-500/30 data-[state=active]:to-green-600/20 data-[state=active]:text-green-400 data-[state=active]:shadow-md data-[state=active]:shadow-green-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+            >
+              <Wallet className="h-5 w-5" />
+              <span className="text-[10px] font-semibold">Trade</span>
+            </TabsTrigger>
+            <TabsTrigger 
+              value="ai" 
+              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-cyan-500/30 data-[state=active]:to-blue-600/20 data-[state=active]:text-cyan-400 data-[state=active]:shadow-md data-[state=active]:shadow-cyan-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+            >
+              <Bot className="h-5 w-5" />
+              <span className="text-[10px] font-semibold">AI</span>
+            </TabsTrigger>
+            <TabsTrigger 
+              value="account" 
+              className="h-full rounded-xl data-[state=active]:bg-gradient-to-br data-[state=active]:from-purple-500/30 data-[state=active]:to-purple-600/20 data-[state=active]:text-purple-400 data-[state=active]:shadow-md data-[state=active]:shadow-purple-500/20 flex flex-col items-center justify-center gap-0.5 transition-all duration-200"
+            >
+              <Settings className="h-5 w-5" />
+              <span className="text-[10px] font-semibold">Account</span>
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         {/* Chart Tab */}
         <TabsContent value="chart" className="flex-1 m-0 overflow-hidden">
-          <div className="h-full p-2">
-            <div className="h-full rounded-xl overflow-hidden border border-border/50">
+          <div className="h-full p-2 pt-1">
+            <div className="h-full rounded-2xl overflow-hidden border border-primary/30 shadow-xl shadow-primary/5">
               <TradingChart 
                 metaApiAccountId={account?.metaApiAccountId} 
                 selectedSymbol={symbol} 
@@ -322,7 +324,7 @@ export function ForexWorkspace({ viewMode = 'desktop' }: ForexWorkspaceProps) {
 
         {/* Trade Tab */}
         <TabsContent value="trade" className="flex-1 m-0 overflow-auto">
-          <div className="p-3 space-y-3">
+          <div className="p-3 pt-1 space-y-3">
             <TradePanel 
               metaApiAccountId={account?.metaApiAccountId || null}
               mt5AccountId={account?.mt5AccountId || null}
@@ -337,7 +339,7 @@ export function ForexWorkspace({ viewMode = 'desktop' }: ForexWorkspaceProps) {
 
         {/* AI Tab */}
         <TabsContent value="ai" className="flex-1 m-0 overflow-auto">
-          <div className="p-3">
+          <div className="p-3 pt-1">
             <AutoTrader 
               metaApiAccountId={account?.metaApiAccountId || null}
               mt5AccountId={account?.mt5AccountId || null}
@@ -349,7 +351,7 @@ export function ForexWorkspace({ viewMode = 'desktop' }: ForexWorkspaceProps) {
 
         {/* Account Tab */}
         <TabsContent value="account" className="flex-1 m-0 overflow-auto">
-          <div className="p-3 space-y-3">
+          <div className="p-3 pt-1 space-y-3">
             <AccountPanel 
               metaApiAccountId={account?.metaApiAccountId || null}
               mt5AccountId={account?.mt5AccountId || null}
