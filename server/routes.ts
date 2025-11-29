@@ -134,7 +134,7 @@ export async function registerRoutes(
         const existing = existingAccounts.find((a: any) => a.login === login);
         
         if (existing) {
-          metaApiAccountId = existing._id || existing.id;
+          metaApiAccountId = existing._id || existing.id || '';
           account = existing;
           console.log(`Using existing MetaAPI account: ${metaApiAccountId}`);
         } else {

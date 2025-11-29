@@ -370,7 +370,7 @@ export default function Dashboard() {
           </div>
           
           {/* Chart */}
-          <div className="flex-1 min-h-0 rounded-xl overflow-hidden border border-border/50">
+          <div className="flex-1 min-h-[300px] rounded-xl overflow-hidden border border-border/50">
             <TradingChart metaApiAccountId={connectedAccount?.metaApiAccountId} selectedSymbol={selectedSymbol} />
           </div>
           

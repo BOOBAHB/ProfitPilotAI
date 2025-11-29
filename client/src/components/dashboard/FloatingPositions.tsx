@@ -28,6 +28,7 @@ interface FloatingPositionsProps {
   mt5AccountId?: string | null;
   isOpen: boolean;
   onClose: () => void;
+  defaultPosition?: { x: number; y: number };
 }
 
 export function FloatingPositions({ 
@@ -35,6 +36,7 @@ export function FloatingPositions({
   mt5AccountId,
   isOpen, 
   onClose,
+  defaultPosition,
 }: FloatingPositionsProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -81,6 +83,7 @@ export function FloatingPositions({
       icon={<Activity className="h-4 w-4 text-primary" />}
       isOpen={isOpen}
       onClose={onClose}
+      defaultPosition={defaultPosition}
       defaultSize={{ width: 420, height: 400 }}
       minSize={{ width: 360, height: 280 }}
     >
