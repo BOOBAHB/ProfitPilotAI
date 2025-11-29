@@ -103,22 +103,15 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
 
   const currentSymbolData = FOREX_SYMBOLS.find(s => s.value === symbol);
   
-  const [floatingWindows, setFloatingWindows] = useState<Record<string, { visible: boolean; minimized: boolean; zIndex: number }>>({
-    patterns: { visible: false, minimized: false, zIndex: 100 },
-    signals: { visible: false, minimized: false, zIndex: 101 },
-    aiTrader: { visible: false, minimized: false, zIndex: 102 },
-    trades: { visible: false, minimized: false, zIndex: 103 },
-    manualExecution: { visible: false, minimized: false, zIndex: 104 },
+  const [floatingWindows, setFloatingWindows] = useState<Record<string, { closed: boolean; minimized: boolean; zIndex: number }>>({
+    patterns: { closed: false, minimized: false, zIndex: 100 },
+    signals: { closed: false, minimized: false, zIndex: 101 },
+    aiTrader: { closed: false, minimized: false, zIndex: 102 },
+    trades: { closed: false, minimized: false, zIndex: 103 },
+    manualExecution: { closed: false, minimized: false, zIndex: 104 },
   });
   
   const [topZIndex, setTopZIndex] = useState(110);
-
-  const toggleFloatingWindow = (id: string) => {
-    setFloatingWindows(prev => ({
-      ...prev,
-      [id]: { ...prev[id], visible: !prev[id].visible }
-    }));
-  };
 
   const focusWindow = (id: string) => {
     setTopZIndex(prev => prev + 1);
@@ -138,7 +131,14 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
   const closeWindow = (id: string) => {
     setFloatingWindows(prev => ({
       ...prev,
-      [id]: { ...prev[id], visible: false }
+      [id]: { ...prev[id], closed: true }
+    }));
+  };
+  
+  const reopenWindow = (id: string) => {
+    setFloatingWindows(prev => ({
+      ...prev,
+      [id]: { ...prev[id], closed: false, minimized: false }
     }));
   };
 
@@ -148,9 +148,32 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
   const showAiTrader = windowVisibility?.aiTrader !== false;
   const showTrades = windowVisibility?.trades !== false;
   const showManualExecution = windowVisibility?.manualExecution !== false;
+  
+  useEffect(() => {
+    setFloatingWindows(prev => ({
+      ...prev,
+      patterns: showPatterns ? { ...prev.patterns, closed: false } : prev.patterns,
+      signals: showSignals ? { ...prev.signals, closed: false } : prev.signals,
+      aiTrader: showAiTrader ? { ...prev.aiTrader, closed: false } : prev.aiTrader,
+      trades: showTrades ? { ...prev.trades, closed: false } : prev.trades,
+      manualExecution: showManualExecution ? { ...prev.manualExecution, closed: false } : prev.manualExecution,
+    }));
+  }, [showPatterns, showSignals, showAiTrader, showTrades, showManualExecution]);
 
   const hasLeftSidebar = showPatterns || showSignals;
   const hasRightSidebar = showAiTrader || showTrades;
+  
+  const closedFloatingWindows = Object.entries(floatingWindows)
+    .filter(([id, state]) => {
+      const isHiddenInLayout = 
+        (id === 'patterns' && !showPatterns) ||
+        (id === 'signals' && !showSignals) ||
+        (id === 'aiTrader' && !showAiTrader) ||
+        (id === 'trades' && !showTrades) ||
+        (id === 'manualExecution' && !showManualExecution);
+      return isHiddenInLayout && state.closed;
+    })
+    .map(([id]) => id);
 
   if (isDesktop) {
     return (
@@ -313,8 +336,8 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
           )}
         </div>
 
-        {/* Floating Windows for hidden panels */}
-        {!showPatterns && floatingWindows.patterns?.visible && (
+        {/* Floating Windows for hidden panels - appear when panel is hidden in layout */}
+        {!showPatterns && !floatingWindows.patterns?.closed && (
           <FloatingWindow
             id="patterns"
             title="Pattern Recognition"
@@ -333,7 +356,7 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
           </FloatingWindow>
         )}
 
-        {!showSignals && floatingWindows.signals?.visible && (
+        {!showSignals && !floatingWindows.signals?.closed && (
           <FloatingWindow
             id="signals"
             title="Signal Scanner"
@@ -352,7 +375,7 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
           </FloatingWindow>
         )}
 
-        {!showAiTrader && floatingWindows.aiTrader?.visible && (
+        {!showAiTrader && !floatingWindows.aiTrader?.closed && (
           <FloatingWindow
             id="aiTrader"
             title="AI Trading System"
@@ -376,7 +399,7 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
           </FloatingWindow>
         )}
 
-        {!showTrades && floatingWindows.trades?.visible && (
+        {!showTrades && !floatingWindows.trades?.closed && (
           <FloatingWindow
             id="trades"
             title="Trades & Positions"
@@ -398,7 +421,7 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
           </FloatingWindow>
         )}
 
-        {!showManualExecution && floatingWindows.manualExecution?.visible && (
+        {!showManualExecution && !floatingWindows.manualExecution?.closed && (
           <FloatingWindow
             id="manualExecution"
             title="Manual Execution"
@@ -419,6 +442,38 @@ export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: Forex
               selectedSymbol={symbol}
             />
           </FloatingWindow>
+        )}
+        
+        {/* Closed Windows Bar - shows buttons to reopen closed floating windows */}
+        {closedFloatingWindows.length > 0 && (
+          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3 py-2 rounded-lg bg-secondary/80 backdrop-blur-xl border border-border/50 shadow-xl" data-testid="closed-windows-bar-forex">
+            <span className="text-[10px] text-muted-foreground uppercase tracking-wide mr-1">Closed:</span>
+            {closedFloatingWindows.includes('patterns') && (
+              <button onClick={() => reopenWindow('patterns')} className="flex items-center gap-1.5 px-2 py-1 rounded bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/30 text-purple-400 text-xs font-medium transition-colors" data-testid="button-reopen-patterns">
+                <Shapes className="h-3 w-3" /> Patterns
+              </button>
+            )}
+            {closedFloatingWindows.includes('signals') && (
+              <button onClick={() => reopenWindow('signals')} className="flex items-center gap-1.5 px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/30 text-amber-400 text-xs font-medium transition-colors" data-testid="button-reopen-signals">
+                <Scan className="h-3 w-3" /> Signals
+              </button>
+            )}
+            {closedFloatingWindows.includes('aiTrader') && (
+              <button onClick={() => reopenWindow('aiTrader')} className="flex items-center gap-1.5 px-2 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/30 text-cyan-400 text-xs font-medium transition-colors" data-testid="button-reopen-ai-trader">
+                <Bot className="h-3 w-3" /> AI Trader
+              </button>
+            )}
+            {closedFloatingWindows.includes('trades') && (
+              <button onClick={() => reopenWindow('trades')} className="flex items-center gap-1.5 px-2 py-1 rounded bg-green-500/20 hover:bg-green-500/30 border border-green-500/30 text-green-400 text-xs font-medium transition-colors" data-testid="button-reopen-trades">
+                <Layers className="h-3 w-3" /> Trades
+              </button>
+            )}
+            {closedFloatingWindows.includes('manualExecution') && (
+              <button onClick={() => reopenWindow('manualExecution')} className="flex items-center gap-1.5 px-2 py-1 rounded bg-blue-500/20 hover:bg-blue-500/30 border border-blue-500/30 text-blue-400 text-xs font-medium transition-colors" data-testid="button-reopen-manual-execution">
+                <Monitor className="h-3 w-3" /> Trade Panel
+              </button>
+            )}
+          </div>
         )}
       </>
     );

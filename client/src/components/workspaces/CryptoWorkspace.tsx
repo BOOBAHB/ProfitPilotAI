@@ -62,13 +62,70 @@ export function CryptoWorkspace({ viewMode = 'desktop', windowVisibility }: Cryp
   const currentPrice = getPrice(symbol);
   const currentSymbolData = CRYPTO_SYMBOLS.find(s => s.value === symbol);
 
+  const [floatingWindows, setFloatingWindows] = useState<Record<string, { closed: boolean; minimized: boolean; zIndex: number }>>({
+    aiTrader: { closed: false, minimized: false, zIndex: 100 },
+    trades: { closed: false, minimized: false, zIndex: 101 },
+    manualExecution: { closed: false, minimized: false, zIndex: 102 },
+  });
+  
+  const [topZIndex, setTopZIndex] = useState(110);
+
+  const focusWindow = (id: string) => {
+    setTopZIndex(prev => prev + 1);
+    setFloatingWindows(prev => ({
+      ...prev,
+      [id]: { ...prev[id], zIndex: topZIndex + 1 }
+    }));
+  };
+
+  const minimizeWindow = (id: string) => {
+    setFloatingWindows(prev => ({
+      ...prev,
+      [id]: { ...prev[id], minimized: !prev[id].minimized }
+    }));
+  };
+
+  const closeWindow = (id: string) => {
+    setFloatingWindows(prev => ({
+      ...prev,
+      [id]: { ...prev[id], closed: true }
+    }));
+  };
+  
+  const reopenWindow = (id: string) => {
+    setFloatingWindows(prev => ({
+      ...prev,
+      [id]: { ...prev[id], closed: false, minimized: false }
+    }));
+  };
+
   const showChart = windowVisibility?.chart !== false;
   const showAiTrader = windowVisibility?.aiTrader !== false;
   const showTrades = windowVisibility?.trades !== false;
   const showManualExecution = windowVisibility?.manualExecution !== false;
+  
+  useEffect(() => {
+    setFloatingWindows(prev => ({
+      ...prev,
+      aiTrader: showAiTrader ? { ...prev.aiTrader, closed: false } : prev.aiTrader,
+      trades: showTrades ? { ...prev.trades, closed: false } : prev.trades,
+      manualExecution: showManualExecution ? { ...prev.manualExecution, closed: false } : prev.manualExecution,
+    }));
+  }, [showAiTrader, showTrades, showManualExecution]);
+  
+  const closedFloatingWindows = Object.entries(floatingWindows)
+    .filter(([id, state]) => {
+      const isHiddenInLayout = 
+        (id === 'aiTrader' && !showAiTrader) ||
+        (id === 'trades' && !showTrades) ||
+        (id === 'manualExecution' && !showManualExecution);
+      return isHiddenInLayout && state.closed;
+    })
+    .map(([id]) => id);
 
   if (isDesktop) {
     return (
+      <>
       <div className="flex flex-1 gap-2 overflow-hidden h-[calc(100vh-6rem)]">
         {/* Left Sidebar - Compact Portfolio & Intelligence */}
         <div className="w-[280px] flex flex-col gap-2 overflow-y-auto scrollbar-terminal">
@@ -243,6 +300,93 @@ export function CryptoWorkspace({ viewMode = 'desktop', windowVisibility }: Cryp
           </div>
         )}
       </div>
+
+      {/* Floating Windows for hidden panels - appear when panel is hidden in layout */}
+      {!showAiTrader && !floatingWindows.aiTrader?.closed && (
+        <FloatingWindow
+          id="cryptoAiTrader"
+          title="Crypto AI Trader"
+          icon={<Bot className="h-4 w-4 text-orange-400" />}
+          defaultPosition={{ x: 200, y: 100 }}
+          defaultSize={{ width: 400, height: 500 }}
+          isVisible={true}
+          isMinimized={floatingWindows.aiTrader?.minimized}
+          zIndex={floatingWindows.aiTrader?.zIndex}
+          onFocus={() => focusWindow('aiTrader')}
+          onMinimize={() => minimizeWindow('aiTrader')}
+          onClose={() => closeWindow('aiTrader')}
+          accentColor="orange"
+        >
+          <CryptoAutoTrader 
+            krakenAccountId={account?.krakenAccountId || null}
+            balance={totalUSD}
+          />
+        </FloatingWindow>
+      )}
+
+      {!showTrades && !floatingWindows.trades?.closed && (
+        <FloatingWindow
+          id="cryptoTrades"
+          title="Crypto Positions"
+          icon={<Layers className="h-4 w-4 text-green-400" />}
+          defaultPosition={{ x: 250, y: 200 }}
+          defaultSize={{ width: 400, height: 350 }}
+          isVisible={true}
+          isMinimized={floatingWindows.trades?.minimized}
+          zIndex={floatingWindows.trades?.zIndex}
+          onFocus={() => focusWindow('trades')}
+          onMinimize={() => minimizeWindow('trades')}
+          onClose={() => closeWindow('trades')}
+          accentColor="green"
+        >
+          <CryptoPositions krakenAccountId={account?.krakenAccountId} />
+        </FloatingWindow>
+      )}
+
+      {!showManualExecution && !floatingWindows.manualExecution?.closed && (
+        <FloatingWindow
+          id="cryptoManualExecution"
+          title="Crypto Trade Panel"
+          icon={<Monitor className="h-4 w-4 text-blue-400" />}
+          defaultPosition={{ x: 300, y: 250 }}
+          defaultSize={{ width: 350, height: 200 }}
+          isVisible={true}
+          isMinimized={floatingWindows.manualExecution?.minimized}
+          zIndex={floatingWindows.manualExecution?.zIndex}
+          onFocus={() => focusWindow('manualExecution')}
+          onMinimize={() => minimizeWindow('manualExecution')}
+          onClose={() => closeWindow('manualExecution')}
+          accentColor="blue"
+        >
+          <CryptoTradePanel 
+            selectedSymbol={symbol}
+            krakenAccountId={account?.krakenAccountId}
+          />
+        </FloatingWindow>
+      )}
+      
+      {/* Closed Windows Bar - shows buttons to reopen closed floating windows */}
+      {closedFloatingWindows.length > 0 && (
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3 py-2 rounded-lg bg-secondary/80 backdrop-blur-xl border border-border/50 shadow-xl" data-testid="closed-windows-bar-crypto">
+          <span className="text-[10px] text-muted-foreground uppercase tracking-wide mr-1">Closed:</span>
+          {closedFloatingWindows.includes('aiTrader') && (
+            <button onClick={() => reopenWindow('aiTrader')} className="flex items-center gap-1.5 px-2 py-1 rounded bg-orange-500/20 hover:bg-orange-500/30 border border-orange-500/30 text-orange-400 text-xs font-medium transition-colors" data-testid="button-reopen-crypto-ai-trader">
+              <Bot className="h-3 w-3" /> AI Trader
+            </button>
+          )}
+          {closedFloatingWindows.includes('trades') && (
+            <button onClick={() => reopenWindow('trades')} className="flex items-center gap-1.5 px-2 py-1 rounded bg-green-500/20 hover:bg-green-500/30 border border-green-500/30 text-green-400 text-xs font-medium transition-colors" data-testid="button-reopen-crypto-trades">
+              <Layers className="h-3 w-3" /> Positions
+            </button>
+          )}
+          {closedFloatingWindows.includes('manualExecution') && (
+            <button onClick={() => reopenWindow('manualExecution')} className="flex items-center gap-1.5 px-2 py-1 rounded bg-blue-500/20 hover:bg-blue-500/30 border border-blue-500/30 text-blue-400 text-xs font-medium transition-colors" data-testid="button-reopen-crypto-manual-execution">
+              <Monitor className="h-3 w-3" /> Trade Panel
+            </button>
+          )}
+        </div>
+      )}
+    </>
     );
   }
 
