@@ -368,7 +368,7 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
     icon: <Layers className="w-4 h-4" />,
     color: "text-cyan-400",
     bgColor: "bg-gradient-to-r from-cyan-500/20 via-blue-500/20 to-purple-500/20 border-cyan-500/50",
-    description: "Grid Trading: Opens positions at multiple price levels with smart DCA recovery",
+    description: "Super Smart TP: ATR-based targets, partial profit taking, adaptive trailing stops, momentum detection",
     minConfidence: 90,
     maxSpreadMultiplier: 2.5,
     tradeIntervalMs: 8000,
@@ -553,9 +553,44 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
     maxDrawdown: 0,
     profitFactor: 0,
     gridsClosed: 0,
+    smartTpHits: 0,
+    partialProfits: 0,
+    trailingStopSaves: 0,
   });
   
   const gridStateRef = useRef<Map<string, GridState>>(new Map());
+
+  // ============ SUPER SMART TAKE PROFIT ENGINE ============
+  interface SmartTPLevel {
+    percentage: number;
+    closeRatio: number;
+    trailing: boolean;
+    trailingDistance: number;
+  }
+
+  interface SmartTPState {
+    symbol: string;
+    positionId: string;
+    entryPrice: number;
+    entryTime: number;
+    type: 'BUY' | 'SELL';
+    volume: number;
+    currentVolume: number;
+    atrValue: number;
+    volatilityTier: 'LOW' | 'MEDIUM' | 'HIGH' | 'EXTREME';
+    marketRegime: 'TRENDING' | 'RANGING' | 'VOLATILE' | 'QUIET';
+    tpLevels: SmartTPLevel[];
+    levelsHit: number[];
+    peakProfit: number;
+    peakPrice: number;
+    trailingActive: boolean;
+    trailingPrice: number;
+    momentumScore: number;
+    lastUpdate: number;
+  }
+
+  const [smartTPStates, setSmartTPStates] = useState<Map<string, SmartTPState>>(new Map());
+  const smartTPRef = useRef<Map<string, SmartTPState>>(new Map());
 
   // ULTIMATE AI - Professional EA Knowledge State
   const [ultimateAnalysis, setUltimateAnalysis] = useState<{
@@ -1607,9 +1642,33 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
     
     const entryPrice = level.type === 'BUY' ? price.ask : price.bid;
     
-    // Grid TP/SL: Tight TP for quick profits, wide SL for grid recovery
-    const tpDistance = spec.pipSize * config.takeProfitPips;
-    const slDistance = spec.pipSize * 30; // Wide SL - grid manages risk
+    // SUPER SMART TP: Calculate ATR-based dynamic levels
+    const priceHistory = priceHistoryRef.current.get(symbol) || [];
+    let estimatedATR = spec.pipSize * 5; // Default 5 pips ATR
+    
+    if (priceHistory.length >= 14) {
+      const recent = priceHistory.slice(-14);
+      const ranges = recent.slice(1).map((p, i) => Math.abs(p - recent[i]));
+      estimatedATR = ranges.reduce((a, b) => a + b, 0) / ranges.length * 5;
+    }
+    
+    const marketRegime = detectMarketRegime(symbol);
+    const atrPips = estimatedATR / spec.pipSize;
+    
+    // Volatility tier for Smart TP
+    let volatilityTier: 'LOW' | 'MEDIUM' | 'HIGH' | 'EXTREME' = 'MEDIUM';
+    if (atrPips < 3) volatilityTier = 'LOW';
+    else if (atrPips < 8) volatilityTier = 'MEDIUM';
+    else if (atrPips < 15) volatilityTier = 'HIGH';
+    else volatilityTier = 'EXTREME';
+    
+    // Calculate Smart TP levels
+    const smartLevels = calculateSmartTPLevels(symbol, estimatedATR, volatilityTier, marketRegime);
+    
+    // Use first Smart TP level for initial TP (Smart TP monitoring will handle exits)
+    const smartTpPips = smartLevels[0]?.percentage || config.takeProfitPips;
+    const tpDistance = spec.pipSize * smartTpPips;
+    const slDistance = spec.pipSize * 30; // Wide SL - grid manages risk, Smart TP handles profits
     
     const takeProfit = level.type === 'BUY'
       ? parseFloat((entryPrice + tpDistance).toFixed(spec.precision))
@@ -1619,7 +1678,8 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
       ? parseFloat((entryPrice - slDistance).toFixed(spec.precision))
       : parseFloat((entryPrice + slDistance).toFixed(spec.precision));
     
-    console.log(`[BUY SELL METHOD] Executing grid ${level.type} ${symbol} @ ${entryPrice} | Vol: ${level.volume}`);
+    console.log(`[SMART TP] ${symbol} ${level.type} | ATR: ${atrPips.toFixed(1)}p | Regime: ${marketRegime} | TP1: ${smartTpPips.toFixed(1)}p`);
+    console.log(`[BUY SELL METHOD] Executing grid ${level.type} ${symbol} @ ${entryPrice} | Vol: ${level.volume} | Smart TP: ${smartTpPips.toFixed(1)}p`);
     
     try {
       await executeTradeMutation.mutateAsync({
@@ -1635,6 +1695,18 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
         totalGridTrades: prev.totalGridTrades + 1,
       }));
       
+      // Pre-register Smart TP tracking for when position appears
+      const tempKey = `smarttp-pending-${symbol}-${Date.now()}`;
+      const smartTPState = initializeSmartTP(
+        symbol,
+        'pending',
+        entryPrice,
+        level.type,
+        level.volume,
+        estimatedATR
+      );
+      smartTPRef.current.set(tempKey, smartTPState);
+      
       return {
         ...level,
         positionId: 'pending-grid',
@@ -1645,7 +1717,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
       console.error(`[BUY SELL METHOD] Grid trade failed:`, error);
       return null;
     }
-  }, [metaApiAccountId, mt5AccountId, prices, getSymbolSpec, config, executeTradeMutation]);
+  }, [metaApiAccountId, mt5AccountId, prices, getSymbolSpec, config, executeTradeMutation, detectMarketRegime, calculateSmartTPLevels, initializeSmartTP]);
 
   const closeGridPositions = useCallback(async (symbol: string, gridState: GridState) => {
     if (!metaApiAccountId) return;
@@ -1687,6 +1759,297 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
       className: "bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border-cyan-500/50",
     });
   }, [metaApiAccountId, positions, getSymbolSpec, closePositionMutation, toast]);
+
+  // ============ SUPER SMART TAKE PROFIT - CORE FUNCTIONS ============
+  
+  const calculateSmartTPLevels = useCallback((
+    symbol: string,
+    atrValue: number,
+    volatilityTier: 'LOW' | 'MEDIUM' | 'HIGH' | 'EXTREME',
+    marketRegime: 'TRENDING' | 'RANGING' | 'VOLATILE' | 'QUIET'
+  ): SmartTPLevel[] => {
+    const spec = getSymbolSpec(symbol);
+    const atrPips = atrValue / spec.pipSize;
+    
+    // Base TP multipliers adjusted by market conditions
+    let baseMultiplier = 1.0;
+    if (marketRegime === 'TRENDING') baseMultiplier = 1.5; // Hold longer in trends
+    if (marketRegime === 'RANGING') baseMultiplier = 0.7; // Quick exits in ranges
+    if (marketRegime === 'VOLATILE') baseMultiplier = 0.8; // Faster exits in volatility
+    if (marketRegime === 'QUIET') baseMultiplier = 1.2; // Normal exits
+    
+    // Volatility adjustment
+    let volMultiplier = 1.0;
+    if (volatilityTier === 'LOW') volMultiplier = 1.3;
+    if (volatilityTier === 'MEDIUM') volMultiplier = 1.0;
+    if (volatilityTier === 'HIGH') volMultiplier = 0.7;
+    if (volatilityTier === 'EXTREME') volMultiplier = 0.5;
+    
+    const combinedMultiplier = baseMultiplier * volMultiplier;
+    
+    // Smart TP Levels - Scale out for consistent profits
+    const levels: SmartTPLevel[] = [
+      {
+        percentage: Math.max(0.3, 0.5 * combinedMultiplier) * atrPips, // TP1: 30-50% ATR
+        closeRatio: 0.40, // Close 40% at first target
+        trailing: false,
+        trailingDistance: 0,
+      },
+      {
+        percentage: Math.max(0.6, 0.8 * combinedMultiplier) * atrPips, // TP2: 60-80% ATR  
+        closeRatio: 0.35, // Close 35% at second target
+        trailing: true,
+        trailingDistance: 0.3 * atrPips, // Trail 30% ATR behind
+      },
+      {
+        percentage: Math.max(1.0, 1.2 * combinedMultiplier) * atrPips, // TP3: 100-120% ATR
+        closeRatio: 0.25, // Close remaining 25%
+        trailing: true, 
+        trailingDistance: 0.5 * atrPips, // Tighter trail at end
+      },
+    ];
+    
+    console.log(`[SMART TP] ${symbol} | ATR: ${atrPips.toFixed(1)}p | Regime: ${marketRegime} | Vol: ${volatilityTier}`);
+    console.log(`[SMART TP] Levels: TP1=${levels[0].percentage.toFixed(1)}p(${(levels[0].closeRatio*100).toFixed(0)}%) | TP2=${levels[1].percentage.toFixed(1)}p(${(levels[1].closeRatio*100).toFixed(0)}%) | TP3=${levels[2].percentage.toFixed(1)}p(${(levels[2].closeRatio*100).toFixed(0)}%)`);
+    
+    return levels;
+  }, [getSymbolSpec]);
+
+  const detectMarketMomentum = useCallback((symbol: string): { 
+    score: number; 
+    direction: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+    strength: 'STRONG' | 'MODERATE' | 'WEAK';
+    shouldHold: boolean;
+    shouldExit: boolean;
+  } => {
+    const priceHistory = priceHistoryRef.current.get(symbol) || [];
+    if (priceHistory.length < 10) {
+      return { score: 0, direction: 'NEUTRAL', strength: 'WEAK', shouldHold: false, shouldExit: false };
+    }
+    
+    // Calculate momentum using rate of change
+    const recent = priceHistory.slice(-10);
+    const older = priceHistory.slice(-20, -10);
+    
+    const recentAvg = recent.reduce((a, b) => a + b, 0) / recent.length;
+    const olderAvg = older.length > 0 ? older.reduce((a, b) => a + b, 0) / older.length : recentAvg;
+    
+    const momentum = ((recentAvg - olderAvg) / olderAvg) * 10000; // In pips roughly
+    const absScore = Math.abs(momentum);
+    
+    // Direction
+    const direction: 'BULLISH' | 'BEARISH' | 'NEUTRAL' = 
+      momentum > 2 ? 'BULLISH' : momentum < -2 ? 'BEARISH' : 'NEUTRAL';
+    
+    // Strength
+    const strength: 'STRONG' | 'MODERATE' | 'WEAK' = 
+      absScore > 10 ? 'STRONG' : absScore > 4 ? 'MODERATE' : 'WEAK';
+    
+    // Check for momentum exhaustion (reversal signal)
+    const last3 = recent.slice(-3);
+    const isExhausting = direction === 'BULLISH' 
+      ? last3[2] < last3[1] && last3[1] < last3[0] // Price declining in uptrend
+      : last3[2] > last3[1] && last3[1] > last3[0]; // Price rising in downtrend
+    
+    // Check for acceleration (hold signal)
+    const isAccelerating = direction === 'BULLISH'
+      ? last3[2] > last3[1] && last3[1] > last3[0] // Price accelerating up
+      : last3[2] < last3[1] && last3[1] < last3[0]; // Price accelerating down
+    
+    return {
+      score: momentum,
+      direction,
+      strength,
+      shouldHold: isAccelerating && strength !== 'WEAK',
+      shouldExit: isExhausting && strength === 'STRONG',
+    };
+  }, []);
+
+  const detectMarketRegime = useCallback((symbol: string): 'TRENDING' | 'RANGING' | 'VOLATILE' | 'QUIET' => {
+    const priceHistory = priceHistoryRef.current.get(symbol) || [];
+    if (priceHistory.length < 20) return 'QUIET';
+    
+    const recent = priceHistory.slice(-20);
+    const high = Math.max(...recent);
+    const low = Math.min(...recent);
+    const range = high - low;
+    const avg = recent.reduce((a, b) => a + b, 0) / recent.length;
+    const rangePercent = (range / avg) * 100;
+    
+    // Calculate trend strength
+    const firstHalf = recent.slice(0, 10);
+    const secondHalf = recent.slice(10);
+    const firstAvg = firstHalf.reduce((a, b) => a + b, 0) / firstHalf.length;
+    const secondAvg = secondHalf.reduce((a, b) => a + b, 0) / secondHalf.length;
+    const trendStrength = Math.abs((secondAvg - firstAvg) / firstAvg) * 100;
+    
+    // Volatility check
+    const changes = recent.slice(1).map((p, i) => Math.abs(p - recent[i]));
+    const avgChange = changes.reduce((a, b) => a + b, 0) / changes.length;
+    const volatility = (avgChange / avg) * 100;
+    
+    if (volatility > 0.15 && trendStrength < 0.1) return 'VOLATILE';
+    if (trendStrength > 0.15) return 'TRENDING';
+    if (rangePercent < 0.05 && volatility < 0.05) return 'QUIET';
+    return 'RANGING';
+  }, []);
+
+  const initializeSmartTP = useCallback((
+    symbol: string,
+    positionId: string,
+    entryPrice: number,
+    type: 'BUY' | 'SELL',
+    volume: number,
+    atrValue: number
+  ): SmartTPState => {
+    const spec = getSymbolSpec(symbol);
+    const atrPips = atrValue / spec.pipSize;
+    
+    // Determine volatility tier
+    let volatilityTier: 'LOW' | 'MEDIUM' | 'HIGH' | 'EXTREME' = 'MEDIUM';
+    if (atrPips < 3) volatilityTier = 'LOW';
+    else if (atrPips < 8) volatilityTier = 'MEDIUM';
+    else if (atrPips < 15) volatilityTier = 'HIGH';
+    else volatilityTier = 'EXTREME';
+    
+    const marketRegime = detectMarketRegime(symbol);
+    const tpLevels = calculateSmartTPLevels(symbol, atrValue, volatilityTier, marketRegime);
+    
+    const state: SmartTPState = {
+      symbol,
+      positionId,
+      entryPrice,
+      entryTime: Date.now(),
+      type,
+      volume,
+      currentVolume: volume,
+      atrValue,
+      volatilityTier,
+      marketRegime,
+      tpLevels,
+      levelsHit: [],
+      peakProfit: 0,
+      peakPrice: entryPrice,
+      trailingActive: false,
+      trailingPrice: 0,
+      momentumScore: 0,
+      lastUpdate: Date.now(),
+    };
+    
+    console.log(`[SMART TP] Initialized for ${symbol} ${type} @ ${entryPrice} | Vol: ${volatilityTier} | Regime: ${marketRegime}`);
+    
+    return state;
+  }, [getSymbolSpec, calculateSmartTPLevels, detectMarketRegime]);
+
+  const processSmartTakeProfit = useCallback(async (
+    position: any,
+    smartTP: SmartTPState,
+    currentPrice: number
+  ): Promise<{ action: 'HOLD' | 'PARTIAL_CLOSE' | 'FULL_CLOSE' | 'TRAIL_UPDATE'; reason: string; closeVolume?: number }> => {
+    const spec = getSymbolSpec(smartTP.symbol);
+    const isBuy = smartTP.type === 'BUY';
+    
+    // Calculate current profit in pips
+    const priceDiff = isBuy ? currentPrice - smartTP.entryPrice : smartTP.entryPrice - currentPrice;
+    const profitPips = priceDiff / spec.pipSize;
+    
+    // Update peak profit tracking
+    if (profitPips > smartTP.peakProfit) {
+      smartTP.peakProfit = profitPips;
+      smartTP.peakPrice = currentPrice;
+    }
+    
+    // Check momentum
+    const momentum = detectMarketMomentum(smartTP.symbol);
+    smartTP.momentumScore = momentum.score;
+    
+    // Emergency exit if momentum strongly against us
+    if (momentum.shouldExit && profitPips > 0.5) {
+      if ((isBuy && momentum.direction === 'BEARISH') || (!isBuy && momentum.direction === 'BULLISH')) {
+        console.log(`[SMART TP] ${smartTP.symbol}: Momentum reversal detected - Taking profits early`);
+        return { action: 'FULL_CLOSE', reason: `Momentum reversal (${momentum.strength})` };
+      }
+    }
+    
+    // Check each TP level
+    for (let i = 0; i < smartTP.tpLevels.length; i++) {
+      const level = smartTP.tpLevels[i];
+      
+      if (smartTP.levelsHit.includes(i)) continue; // Already hit this level
+      
+      if (profitPips >= level.percentage) {
+        smartTP.levelsHit.push(i);
+        
+        // Activate trailing if this level has it
+        if (level.trailing) {
+          smartTP.trailingActive = true;
+          smartTP.trailingPrice = isBuy 
+            ? currentPrice - (level.trailingDistance * spec.pipSize)
+            : currentPrice + (level.trailingDistance * spec.pipSize);
+        }
+        
+        // Calculate volume to close
+        const closeVolume = parseFloat((smartTP.volume * level.closeRatio).toFixed(2));
+        const actualCloseVolume = Math.max(0.01, Math.min(closeVolume, smartTP.currentVolume - 0.01));
+        
+        if (actualCloseVolume >= 0.01 && smartTP.currentVolume > 0.01) {
+          console.log(`[SMART TP] ${smartTP.symbol}: TP${i + 1} hit at ${profitPips.toFixed(1)}p - Closing ${(level.closeRatio * 100).toFixed(0)}%`);
+          smartTP.currentVolume -= actualCloseVolume;
+          
+          return { 
+            action: 'PARTIAL_CLOSE', 
+            reason: `TP${i + 1} @ ${profitPips.toFixed(1)}p`, 
+            closeVolume: actualCloseVolume 
+          };
+        }
+      }
+    }
+    
+    // Trailing stop management
+    if (smartTP.trailingActive && smartTP.currentVolume > 0) {
+      // Update trailing price if we're in profit
+      const lastLevel = smartTP.tpLevels[smartTP.levelsHit[smartTP.levelsHit.length - 1]];
+      if (lastLevel && profitPips > smartTP.peakProfit * 0.9) {
+        const newTrailingPrice = isBuy
+          ? currentPrice - (lastLevel.trailingDistance * spec.pipSize)
+          : currentPrice + (lastLevel.trailingDistance * spec.pipSize);
+        
+        // Only move trailing stop in favor
+        if (isBuy && newTrailingPrice > smartTP.trailingPrice) {
+          smartTP.trailingPrice = newTrailingPrice;
+          console.log(`[SMART TP] ${smartTP.symbol}: Trailing stop moved to ${smartTP.trailingPrice.toFixed(5)}`);
+        } else if (!isBuy && newTrailingPrice < smartTP.trailingPrice) {
+          smartTP.trailingPrice = newTrailingPrice;
+          console.log(`[SMART TP] ${smartTP.symbol}: Trailing stop moved to ${smartTP.trailingPrice.toFixed(5)}`);
+        }
+      }
+      
+      // Check if trailing stop hit
+      const trailingHit = isBuy 
+        ? currentPrice <= smartTP.trailingPrice
+        : currentPrice >= smartTP.trailingPrice;
+      
+      if (trailingHit && smartTP.peakProfit > 1.0) { // Only trigger if we had profit > 1 pip
+        console.log(`[SMART TP] ${smartTP.symbol}: Trailing stop hit - Closing remaining position`);
+        return { action: 'FULL_CLOSE', reason: `Trailing stop @ ${profitPips.toFixed(1)}p`, closeVolume: smartTP.currentVolume };
+      }
+    }
+    
+    // Hold position if momentum favorable and we're in profit
+    if (momentum.shouldHold && profitPips > 0 && smartTP.levelsHit.length < smartTP.tpLevels.length) {
+      const momentumDir = isBuy ? 'BULLISH' : 'BEARISH';
+      if (momentum.direction === momentumDir) {
+        return { action: 'HOLD', reason: `Holding - Strong ${momentum.direction} momentum` };
+      }
+    }
+    
+    // Check for full exit conditions
+    if (smartTP.levelsHit.length === smartTP.tpLevels.length || smartTP.currentVolume <= 0.01) {
+      return { action: 'FULL_CLOSE', reason: 'All TP levels hit', closeVolume: smartTP.currentVolume };
+    }
+    
+    return { action: 'HOLD', reason: `Waiting (${profitPips.toFixed(1)}p/${smartTP.tpLevels[0]?.percentage.toFixed(1)}p)` };
+  }, [getSymbolSpec, detectMarketMomentum]);
 
   // Export trade markers for chart display
   const getTradeMarkers = useCallback(() => {
@@ -2212,6 +2575,136 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
 
     return () => clearInterval(interval);
   }, [isEnabled, activeMode, metaApiAccountId, mt5AccountId, isConnected, prices, config, signals, gridStates, initializeGrid, analyzeGridRecovery, executeGridTrade, closeGridPositions, calculateAverageEntry, getSymbolSpec, toast]);
+
+  // ============ SUPER SMART TAKE PROFIT - MONITORING LOOP ============
+  useEffect(() => {
+    if (!isEnabled || activeMode !== 'buysell' || !metaApiAccountId) return;
+    if (!positions || positions.length === 0 || prices.length === 0) return;
+
+    const processSmartTP = async () => {
+      for (const position of positions) {
+        if (closingPositionsRef.current.has(position.id)) continue;
+        
+        const price = prices.find(p => p.symbol === position.symbol);
+        if (!price) continue;
+        
+        const currentPrice = (price.bid + price.ask) / 2;
+        const positionKey = `smarttp-${position.id}`;
+        
+        // Initialize Smart TP if not exists
+        let smartTP = smartTPRef.current.get(positionKey);
+        if (!smartTP) {
+          // Get ATR for this symbol (estimate from price history)
+          const priceHistory = priceHistoryRef.current.get(position.symbol) || [];
+          let estimatedATR = 0.0005; // Default ATR
+          
+          if (priceHistory.length >= 14) {
+            // Calculate simple ATR approximation
+            const recent = priceHistory.slice(-14);
+            const ranges = recent.slice(1).map((p, i) => Math.abs(p - recent[i]));
+            estimatedATR = ranges.reduce((a, b) => a + b, 0) / ranges.length * 5; // Scaled
+          }
+          
+          const isBuy = position.type?.includes('BUY');
+          smartTP = initializeSmartTP(
+            position.symbol,
+            position.id,
+            position.openPrice,
+            isBuy ? 'BUY' : 'SELL',
+            position.volume || 0.01,
+            estimatedATR
+          );
+          
+          smartTPRef.current.set(positionKey, smartTP);
+          setSmartTPStates(prev => new Map(prev).set(positionKey, smartTP!));
+        }
+        
+        // Process Smart Take Profit
+        const result = await processSmartTakeProfit(position, smartTP, currentPrice);
+        smartTP.lastUpdate = Date.now();
+        
+        // Handle the result - For consistent profits, close full position on first TP hit
+        if (result.action === 'PARTIAL_CLOSE' && result.closeVolume) {
+          // Close FULL position on first TP hit for consistent small profits
+          console.log(`[SMART TP] First TP hit - closing for consistent profit: ${position.symbol} - ${result.reason}`);
+          closingPositionsRef.current.add(position.id);
+          
+          try {
+            await closePositionMutation.mutateAsync(position.id);
+            smartTPRef.current.delete(positionKey);
+            setSmartTPStates(prev => {
+              const newMap = new Map(prev);
+              newMap.delete(positionKey);
+              return newMap;
+            });
+            
+            setBuySellStats(prev => ({
+              ...prev,
+              partialProfits: prev.partialProfits + 1,
+              smartTpHits: prev.smartTpHits + 1,
+            }));
+            
+            toast({
+              title: "SMART TP: CONSISTENT PROFIT",
+              description: `${position.symbol} ${result.reason} | +$${(position.profit || 0).toFixed(2)}`,
+              className: "bg-gradient-to-r from-green-500/20 to-emerald-500/20 border-green-500/50",
+            });
+          } catch (error) {
+            console.error('[SMART TP] Close failed:', error);
+          }
+          
+          setTimeout(() => closingPositionsRef.current.delete(position.id), 3000);
+        } else if (result.action === 'FULL_CLOSE') {
+          console.log(`[SMART TP] Full close: ${position.symbol} - ${result.reason}`);
+          closingPositionsRef.current.add(position.id);
+          
+          try {
+            await closePositionMutation.mutateAsync(position.id);
+            smartTPRef.current.delete(positionKey);
+            setSmartTPStates(prev => {
+              const newMap = new Map(prev);
+              newMap.delete(positionKey);
+              return newMap;
+            });
+            
+            const wasTrailing = result.reason.includes('Trailing');
+            setBuySellStats(prev => ({
+              ...prev,
+              smartTpHits: prev.smartTpHits + 1,
+              trailingStopSaves: wasTrailing ? prev.trailingStopSaves + 1 : prev.trailingStopSaves,
+            }));
+            
+            toast({
+              title: wasTrailing ? "SMART TP: TRAILING STOP" : "SMART TP: TARGET HIT",
+              description: `${position.symbol} ${result.reason} | +$${(position.profit || 0).toFixed(2)}`,
+              className: "bg-gradient-to-r from-green-500/20 to-emerald-500/20 border-green-500/50",
+            });
+          } catch (error) {
+            console.error('[SMART TP] Full close failed:', error);
+          }
+          
+          setTimeout(() => closingPositionsRef.current.delete(position.id), 3000);
+        }
+        
+        // Update state
+        setSmartTPStates(prev => new Map(prev).set(positionKey, smartTP!));
+      }
+      
+      // Clean up orphaned smart TP states
+      const positionIds = new Set(positions.map(p => `smarttp-${p.id}`));
+      smartTPRef.current.forEach((_, key) => {
+        if (!positionIds.has(key)) {
+          smartTPRef.current.delete(key);
+        }
+      });
+    };
+
+    // Run Smart TP processing every 2 seconds for responsive exits
+    const interval = setInterval(processSmartTP, 2000);
+    processSmartTP(); // Run immediately
+
+    return () => clearInterval(interval);
+  }, [isEnabled, activeMode, metaApiAccountId, positions, prices, initializeSmartTP, processSmartTakeProfit, closePositionMutation, toast]);
 
   useEffect(() => {
     if (!isEnabled || !mt5AccountId || !metaApiAccountId) {
