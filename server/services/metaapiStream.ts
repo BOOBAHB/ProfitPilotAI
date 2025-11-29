@@ -186,6 +186,14 @@ export class MetaApiStreamService {
       startingHistoryOrderTime: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
       startingDealTime: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
     });
+    
+    // Fallback: Subscribe to symbols after 5 seconds if sync doesn't complete
+    setTimeout(() => {
+      if (!this.isSynchronized) {
+        console.log('[MetaAPI Stream] Sync timeout - subscribing to symbols anyway...');
+        this.subscribeToAllSymbols();
+      }
+    }, 5000);
   }
 
   private handleResponse(data: any) {
@@ -307,19 +315,19 @@ export class MetaApiStreamService {
       const data = await response.json();
       const symbols: string[] = data.symbols || data || [];
       
-      // Find crypto symbols - look for patterns
-      const cryptoPatterns = ['BTC', 'ETH', 'LTC', 'XRP', 'SOL', 'ADA', 'DOGE', 'DOT', 'LINK', 'AVAX', 'MATIC', 'BNB', 'ATOM', 'XLM', 'SHIB', 'PEPE'];
+      // Find crypto symbols - exact match at start of symbol name to avoid false positives
+      const cryptoPatterns = ['BTCUSD', 'ETHUSD', 'LTCUSD', 'XRPUSD', 'SOLUSD', 'ADAUSD', 'DOGEUSD', 'DOGUSD', 'DOTUSD', 'LINKUSD', 'AVAXUSD', 'MATICUSD', 'BNBUSD', 'ATOMUSD', 'XLMUSD', 'SHIBUSD', 'PEPEUSD', 'BCHUSD', 'EOSUSD', 'NEOUSD'];
       const discoveredCrypto: string[] = [];
       
       symbols.forEach((symbol: string) => {
         const upperSymbol = symbol.toUpperCase();
+        // Check for exact crypto symbol matches (avoid matching stock symbols like ABNB)
         cryptoPatterns.forEach(pattern => {
-          if (upperSymbol.includes(pattern) && !discoveredCrypto.includes(symbol)) {
+          if (upperSymbol === pattern && !discoveredCrypto.includes(symbol)) {
             discoveredCrypto.push(symbol);
             // Map broker symbol to canonical name
-            const canonical = `${pattern}USD`;
-            CRYPTO_SYMBOL_MAP[symbol] = canonical;
-            REVERSE_CRYPTO_MAP[canonical] = symbol;
+            CRYPTO_SYMBOL_MAP[symbol] = pattern;
+            REVERSE_CRYPTO_MAP[pattern] = symbol;
           }
         });
       });
@@ -355,13 +363,16 @@ export class MetaApiStreamService {
           delay += 400;
         });
       } else {
-        // Fallback to standard names if discovery fails
-        console.log('[MetaAPI Stream] Fallback: Trying standard crypto symbol names...');
-        const fallbackCrypto = ['BTCUSD', 'ETHUSD', 'LTCUSD', 'XRPUSD', 'SOLUSD', 'ADAUSD'];
+        // Fallback to FP Markets verified crypto symbols
+        console.log('[MetaAPI Stream] Fallback: Using FP Markets verified crypto symbols...');
+        const fallbackCrypto = [
+          'BTCUSD', 'ETHUSD', 'LTCUSD', 'SOLUSD', 'ADAUSD',
+          'DOTUSD', 'BCHUSD', 'EOSUSD', 'DOGUSD', 'XLMUSD'
+        ];
         let delay = 1500;
         fallbackCrypto.forEach(symbol => {
           setTimeout(() => this.subscribeToSymbol(symbol), delay);
-          delay += 500;
+          delay += 400;
         });
       }
     } catch (error) {
