@@ -163,13 +163,20 @@ const MAJOR_FOREX = ['EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD',
 const CROSS_PAIRS = ['EURGBP', 'EURJPY', 'GBPJPY', 'AUDJPY', 'EURAUD', 'EURCHF', 'GBPCHF', 'CADJPY', 'CHFJPY', 'NZDJPY', 'AUDCAD', 'AUDNZD', 'GBPAUD', 'GBPCAD', 'GBPNZD', 'EURCAD', 'EURNZD', 'AUDCHF', 'CADCHF', 'NZDCAD', 'NZDCHF'];
 const METALS = ['XAUUSD', 'XAGUSD'];
 
-// Cryptocurrency pairs - Full market coverage
-const CRYPTO_MAJOR = ['BTCUSD', 'ETHUSD', 'LTCUSD', 'XRPUSD', 'BCHUSD'];
-const CRYPTO_DEFI = ['ADAUSD', 'DOTUSD', 'SOLUSD', 'AVAXUSD', 'MATICUSD', 'LINKUSD', 'UNIUSD', 'AAVEUSD'];
-const CRYPTO_MEME = ['DOGEUSD', 'SHIBUSD', 'PEPEUSD', 'FLOKIUSD'];
-const CRYPTO_LAYER1 = ['BNBUSD', 'ATOMUSD', 'NEOUSD', 'EOSUSD', 'ALGOUSD', 'NEARUSD', 'APTOUSD', 'SUIUSD', 'ARBUSD', 'OPUSD', 'ICPUSD'];
-const CRYPTO_OTHER = ['XLMUSD', 'XMRUSD', 'TRXUSD', 'ETCUSD', 'FILUSD', 'VETUSD', 'SANDUSD', 'MANAUSD', 'AXSUSD', 'FTMUSD', 'INJUSD', 'RUNEUSD', 'GMXUSD', 'LDOUSD', 'MKRUSD', 'SNXUSD', 'COMPUSD', 'CRVUSD', 'ENSUSD', 'PEPE2USD'];
-const ALL_CRYPTO = [...CRYPTO_MAJOR, ...CRYPTO_DEFI, ...CRYPTO_MEME, ...CRYPTO_LAYER1, ...CRYPTO_OTHER];
+// Cryptocurrency pairs - FP Markets Available Symbols
+// These are the EXACT symbols available on FP Markets broker (verified via API)
+const ALL_CRYPTO = [
+  'BTCUSD',   // Bitcoin
+  'ETHUSD',   // Ethereum
+  'LTCUSD',   // Litecoin
+  'SOLUSD',   // Solana
+  'ADAUSD',   // Cardano
+  'DOTUSD',   // Polkadot
+  'BCHUSD',   // Bitcoin Cash
+  'EOSUSD',   // EOS
+  'DOGUSD',   // Dogecoin (FP Markets uses DOGUSD, not DOGEUSD!)
+  'XLMUSD',   // Stellar
+];
 
 const ALL_FOREX = [...MAJOR_FOREX, ...CROSS_PAIRS, ...METALS];
 const ALL_SYMBOLS = [...ALL_FOREX, ...ALL_CRYPTO];

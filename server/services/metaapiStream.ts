@@ -5,6 +5,11 @@ import io from 'socket.io-client';
 
 // MetaAPI WebSocket endpoint - use london region for FP Markets
 const METAAPI_WS_URL = 'https://mt-client-api-v1.london.agiliumtrade.ai';
+const CLIENT_API = 'https://mt-client-api-v1.london.agiliumtrade.ai';
+
+// Canonical crypto symbol mapping (broker symbol -> app symbol)
+const CRYPTO_SYMBOL_MAP: Record<string, string> = {};
+const REVERSE_CRYPTO_MAP: Record<string, string> = {};
 
 export interface TickData {
   symbol: string;
@@ -121,12 +126,14 @@ export class MetaApiStreamService {
           this.handleSynchronization(event);
         });
 
-        // Handle price quotes - direct price events
+        // Handle price quotes - direct price events (map broker symbols to canonical names)
         this.socket.on('prices', (data: any) => {
           if (data && data.prices) {
             data.prices.forEach((price: any) => {
+              // Map broker symbol to canonical name if mapping exists
+              const canonicalSymbol = CRYPTO_SYMBOL_MAP[price.symbol] || price.symbol;
               this.callbacks.onPrice({
-                symbol: price.symbol,
+                symbol: canonicalSymbol,
                 bid: price.bid,
                 ask: price.ask,
                 time: price.time || new Date().toISOString(),
@@ -136,11 +143,13 @@ export class MetaApiStreamService {
           }
         });
 
-        // Handle tick quotes
+        // Handle tick quotes (map broker symbols to canonical names)
         this.socket.on('tick', (tick: any) => {
           if (tick) {
+            // Map broker symbol to canonical name if mapping exists
+            const canonicalSymbol = CRYPTO_SYMBOL_MAP[tick.symbol] || tick.symbol;
             this.callbacks.onPrice({
-              symbol: tick.symbol,
+              symbol: canonicalSymbol,
               bid: tick.bid,
               ask: tick.ask,
               time: tick.time || new Date().toISOString(),
@@ -275,30 +284,89 @@ export class MetaApiStreamService {
   private subscriptionRetryCount: Map<string, number> = new Map();
   private maxSubscriptionRetries = 2;
 
-  private subscribeToAllSymbols() {
+  // Discover available crypto symbols from broker
+  private async discoverBrokerSymbols(): Promise<string[]> {
+    try {
+      console.log('[MetaAPI Stream] Discovering available symbols from broker...');
+      
+      const response = await fetch(
+        `${CLIENT_API}/users/current/accounts/${this.accountId}/symbols`,
+        {
+          headers: {
+            'auth-token': this.token,
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+      
+      if (!response.ok) {
+        console.error('[MetaAPI Stream] Symbol discovery failed:', response.status);
+        return [];
+      }
+      
+      const data = await response.json();
+      const symbols: string[] = data.symbols || data || [];
+      
+      // Find crypto symbols - look for patterns
+      const cryptoPatterns = ['BTC', 'ETH', 'LTC', 'XRP', 'SOL', 'ADA', 'DOGE', 'DOT', 'LINK', 'AVAX', 'MATIC', 'BNB', 'ATOM', 'XLM', 'SHIB', 'PEPE'];
+      const discoveredCrypto: string[] = [];
+      
+      symbols.forEach((symbol: string) => {
+        const upperSymbol = symbol.toUpperCase();
+        cryptoPatterns.forEach(pattern => {
+          if (upperSymbol.includes(pattern) && !discoveredCrypto.includes(symbol)) {
+            discoveredCrypto.push(symbol);
+            // Map broker symbol to canonical name
+            const canonical = `${pattern}USD`;
+            CRYPTO_SYMBOL_MAP[symbol] = canonical;
+            REVERSE_CRYPTO_MAP[canonical] = symbol;
+          }
+        });
+      });
+      
+      console.log(`[MetaAPI Stream] Discovered ${discoveredCrypto.length} crypto symbols:`, discoveredCrypto.slice(0, 10));
+      return discoveredCrypto;
+    } catch (error) {
+      console.error('[MetaAPI Stream] Symbol discovery error:', error);
+      return [];
+    }
+  }
+
+  private async subscribeToAllSymbols() {
     // Priority: Forex first (guaranteed available), then major crypto
     const forexSymbols = [
       'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD',
       'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'
     ];
     
-    // Major crypto - most likely to be available on MT5 brokers
-    const cryptoSymbols = [
-      'BTCUSD', 'ETHUSD', 'LTCUSD', 'XRPUSD',
-      'BCHUSD', 'ADAUSD', 'DOTUSD', 'SOLUSD',
-      'DOGEUSD', 'LINKUSD', 'AVAXUSD', 'MATICUSD',
-      'BNBUSD', 'ATOMUSD', 'XLMUSD'
-    ];
-
     // Subscribe to forex immediately (priority)
+    console.log('[MetaAPI Stream] Subscribing to forex symbols...');
     forexSymbols.forEach(symbol => this.subscribeToSymbol(symbol));
     
-    // Stagger crypto subscriptions to avoid rate limits
-    let delay = 1000;
-    cryptoSymbols.forEach(symbol => {
-      setTimeout(() => this.subscribeToSymbol(symbol), delay);
-      delay += 500;
-    });
+    // Discover and subscribe to available crypto symbols
+    try {
+      const cryptoSymbols = await this.discoverBrokerSymbols();
+      
+      if (cryptoSymbols.length > 0) {
+        console.log(`[MetaAPI Stream] Subscribing to ${cryptoSymbols.length} crypto symbols...`);
+        let delay = 1500;
+        cryptoSymbols.slice(0, 15).forEach(symbol => { // Limit to 15 crypto symbols
+          setTimeout(() => this.subscribeToSymbol(symbol), delay);
+          delay += 400;
+        });
+      } else {
+        // Fallback to standard names if discovery fails
+        console.log('[MetaAPI Stream] Fallback: Trying standard crypto symbol names...');
+        const fallbackCrypto = ['BTCUSD', 'ETHUSD', 'LTCUSD', 'XRPUSD', 'SOLUSD', 'ADAUSD'];
+        let delay = 1500;
+        fallbackCrypto.forEach(symbol => {
+          setTimeout(() => this.subscribeToSymbol(symbol), delay);
+          delay += 500;
+        });
+      }
+    } catch (error) {
+      console.error('[MetaAPI Stream] Crypto subscription error:', error);
+    }
   }
 
   private handleSubscriptionFailure(symbol: string) {
