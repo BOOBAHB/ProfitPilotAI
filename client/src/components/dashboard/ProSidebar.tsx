@@ -16,9 +16,19 @@ import {
   Settings, BarChart3, Brain, Shield, Bell, Palette, Globe,
   ChevronRight, ChevronLeft, Wallet, Activity, Target, Zap,
   CheckCircle, XCircle, Clock, Link as LinkIcon, Loader2,
-  Moon, Sun, Volume2, VolumeX, Eye, EyeOff, Sliders
+  Moon, Sun, Volume2, VolumeX, Eye, EyeOff, Sliders, Save,
+  LayoutGrid, LineChart, Bot, Layers, Scan, Shapes, Monitor
 } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
+
+export interface WindowVisibility {
+  chart: boolean;
+  aiTrader: boolean;
+  trades: boolean;
+  signals: boolean;
+  patterns: boolean;
+  manualExecution: boolean;
+}
 
 const BROKERS = [
   { id: 'icmarkets', name: 'IC Markets', server: 'ICMarketsSC-Demo' },
@@ -32,6 +42,9 @@ const BROKERS = [
 interface ProSidebarProps {
   isOpen: boolean;
   onToggle: () => void;
+  windowVisibility?: WindowVisibility;
+  onWindowVisibilityChange?: (visibility: WindowVisibility) => void;
+  onSaveSettings?: () => void;
 }
 
 interface ClosedTrade {
@@ -43,7 +56,13 @@ interface ClosedTrade {
   volume: number;
 }
 
-export function ProSidebar({ isOpen, onToggle }: ProSidebarProps) {
+export function ProSidebar({ 
+  isOpen, 
+  onToggle, 
+  windowVisibility,
+  onWindowVisibilityChange,
+  onSaveSettings 
+}: ProSidebarProps) {
   const [activeSection, setActiveSection] = useState<string>('account');
   const [connectDialogOpen, setConnectDialogOpen] = useState(false);
   const [settingsDialogOpen, setSettingsDialogOpen] = useState(false);
@@ -400,6 +419,48 @@ export function ProSidebar({ isOpen, onToggle }: ProSidebarProps) {
               {/* Settings Section */}
               {activeSection === 'settings' && (
                 <div className="space-y-4">
+                  {/* Window Visibility */}
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                      Window Visibility
+                    </h3>
+                    <div className="space-y-2">
+                      {[
+                        { key: 'chart', label: 'Trading Chart', icon: LineChart, desc: 'Price chart & technical analysis' },
+                        { key: 'aiTrader', label: 'AI Trading System', icon: Bot, desc: 'Automated trading engine' },
+                        { key: 'trades', label: 'Trades & Analysis', icon: Layers, desc: 'Open positions & history' },
+                        { key: 'signals', label: 'Signal Scanner', icon: Scan, desc: 'Trade signal detection' },
+                        { key: 'patterns', label: 'Pattern Recognition', icon: Shapes, desc: 'Candlestick pattern alerts' },
+                        { key: 'manualExecution', label: 'Manual Execution', icon: Monitor, desc: 'Direct trade placement' },
+                      ].map(item => (
+                        <div key={item.key} className="p-3 rounded-xl bg-secondary/30 border border-border/30">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                              <item.icon className="h-4 w-4 text-cyan-400" />
+                              <div>
+                                <p className="text-sm font-medium">{item.label}</p>
+                                <p className="text-[10px] text-muted-foreground">{item.desc}</p>
+                              </div>
+                            </div>
+                            <Switch 
+                              checked={windowVisibility?.[item.key as keyof WindowVisibility] ?? true}
+                              onCheckedChange={(checked) => {
+                                if (onWindowVisibilityChange && windowVisibility) {
+                                  onWindowVisibilityChange({
+                                    ...windowVisibility,
+                                    [item.key]: checked
+                                  });
+                                }
+                              }}
+                              data-testid={`switch-visibility-${item.key}`}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
                   {/* Appearance */}
                   <div className="space-y-3">
                     <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Appearance</h3>
@@ -477,6 +538,24 @@ export function ProSidebar({ isOpen, onToggle }: ProSidebarProps) {
                         </div>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Save Settings Button */}
+                  <div className="pt-4 border-t border-border/30">
+                    <Button 
+                      className="w-full bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600"
+                      onClick={() => {
+                        onSaveSettings?.();
+                        toast({
+                          title: "Settings Saved",
+                          description: "Your preferences have been saved successfully.",
+                        });
+                      }}
+                      data-testid="button-save-settings"
+                    >
+                      <Save className="h-4 w-4 mr-2" />
+                      Save Settings
+                    </Button>
                   </div>
 
                   {/* Info */}
