@@ -3,11 +3,11 @@ import { ForexWorkspace } from "@/components/workspaces/ForexWorkspace";
 import { CryptoWorkspace } from "@/components/workspaces/CryptoWorkspace";
 import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { 
   Sun, Moon, DollarSign, Bitcoin, Bot, Activity,
-  Monitor, Smartphone, Clock, Wifi, WifiOff
+  Monitor, Smartphone, Clock, Wifi, WifiOff, TrendingUp,
+  BarChart3, Zap, Shield, Settings, ChevronRight
 } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
 import { useMarket, type MarketType } from "@/contexts/MarketContext";
@@ -25,6 +25,8 @@ export default function Dashboard() {
     forexOpen: boolean;
     session: string;
   }>({ forexOpen: false, session: 'Weekend' });
+
+  const [currentTime, setCurrentTime] = useState(new Date());
 
   useEffect(() => {
     const updateMarketStatus = () => {
@@ -49,102 +51,168 @@ export default function Dashboard() {
       }
       
       setMarketStatus({ forexOpen, session });
+      setCurrentTime(now);
     };
     
     updateMarketStatus();
-    const interval = setInterval(updateMarketStatus, 60000);
+    const interval = setInterval(updateMarketStatus, 1000);
     return () => clearInterval(interval);
   }, []);
 
+  const formatTime = (date: Date) => {
+    return date.toLocaleTimeString('en-US', { 
+      hour: '2-digit', 
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false 
+    });
+  };
+
   return (
     <div className="min-h-screen bg-background text-foreground overflow-hidden">
-      {/* Header */}
-      <header className="border-b border-border/50 bg-card/50 backdrop-blur-xl sticky top-0 z-50">
-        <div className="flex items-center justify-between px-4 lg:px-6 h-14">
-          {/* Logo & Market Tabs */}
-          <div className="flex items-center gap-6">
-            <div className="flex items-center gap-2">
+      {/* Professional Header Bar */}
+      <header className="border-b border-border/40 bg-card/80 backdrop-blur-xl sticky top-0 z-50">
+        <div className="flex items-center justify-between px-4 lg:px-6 h-16">
+          {/* Left: Logo & Brand */}
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
               <div className="relative">
-                <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-primary via-primary/80 to-chart-2 flex items-center justify-center">
-                  <Bot className="h-4 w-4 text-primary-foreground" />
+                <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary via-primary/80 to-chart-2 flex items-center justify-center glow-neon-green">
+                  <Bot className="h-5 w-5 text-primary-foreground" />
                 </div>
-                <div className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 bg-green-500 rounded-full animate-pulse ring-2 ring-background" />
+                <div className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 bg-green-500 rounded-full pulse-live ring-2 ring-background" />
               </div>
-              <div>
-                <h1 className="text-base font-bold tracking-tight">Quantum AI</h1>
-                <p className="text-[10px] text-muted-foreground -mt-0.5">Trading Platform</p>
+              <div className="hidden sm:block">
+                <h1 className="text-lg font-display font-bold tracking-tight gradient-text-neon">
+                  QUANTUM AI
+                </h1>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-widest -mt-0.5">
+                  Trading Terminal
+                </p>
               </div>
             </div>
 
-            {/* Market Selector Tabs */}
-            <Tabs 
-              value={selectedMarket} 
-              onValueChange={(v) => setSelectedMarket(v as MarketType)}
-              className="hidden md:block"
-            >
-              <TabsList className="h-10 bg-secondary/50 p-1">
-                <TabsTrigger 
-                  value="forex" 
-                  className="px-6 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+            {/* Market Selector */}
+            <div className="hidden md:flex items-center ml-4">
+              <div className="flex bg-secondary/50 rounded-xl p-1 gap-1">
+                <button
+                  onClick={() => setSelectedMarket('forex')}
+                  className={`
+                    flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-200
+                    ${selectedMarket === 'forex' 
+                      ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-lg glow-neon-cyan' 
+                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
+                    }
+                  `}
                   data-testid="market-tab-forex"
                 >
-                  <DollarSign className="h-4 w-4 mr-2" />
-                  Forex Trading
+                  <DollarSign className="h-4 w-4" />
+                  <span>Forex</span>
                   {forexAiEnabled && (
-                    <Badge variant="outline" className="ml-2 h-5 text-[10px] bg-green-500/20 text-green-400 border-0">
-                      AI ON
-                    </Badge>
+                    <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-green-500/20 text-green-400 text-[10px] font-bold">
+                      <Zap className="h-2.5 w-2.5" />
+                      AI
+                    </span>
                   )}
-                </TabsTrigger>
-                <TabsTrigger 
-                  value="crypto"
-                  className="px-6 data-[state=active]:bg-orange-500 data-[state=active]:text-white"
+                </button>
+                <button
+                  onClick={() => setSelectedMarket('crypto')}
+                  className={`
+                    flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium text-sm transition-all duration-200
+                    ${selectedMarket === 'crypto' 
+                      ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-lg glow-neon-orange' 
+                      : 'text-muted-foreground hover:text-foreground hover:bg-secondary/80'
+                    }
+                  `}
                   data-testid="market-tab-crypto"
                 >
-                  <Bitcoin className="h-4 w-4 mr-2" />
-                  Crypto Trading
+                  <Bitcoin className="h-4 w-4" />
+                  <span>Crypto</span>
                   {cryptoAiEnabled && (
-                    <Badge variant="outline" className="ml-2 h-5 text-[10px] bg-green-500/20 text-green-400 border-0">
-                      AI ON
-                    </Badge>
+                    <span className="flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-green-500/20 text-green-400 text-[10px] font-bold">
+                      <Zap className="h-2.5 w-2.5" />
+                      AI
+                    </span>
                   )}
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* Status & Controls */}
-          <div className="flex items-center gap-3">
-            {/* Market Status */}
-            <div className="hidden lg:flex items-center gap-3">
-              {selectedMarket === 'forex' ? (
-                <Badge 
-                  variant="outline" 
-                  className={marketStatus.forexOpen 
-                    ? 'bg-green-500/20 text-green-400 border-green-500/30' 
-                    : 'bg-red-500/20 text-red-400 border-red-500/30'
-                  }
-                >
-                  <Clock className="h-3 w-3 mr-1" />
-                  {marketStatus.session}
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="bg-orange-500/20 text-orange-400 border-orange-500/30">
-                  <Activity className="h-3 w-3 mr-1" />
-                  24/7 Open
-                </Badge>
-              )}
-              
-              <Badge 
-                variant="outline" 
-                className={isConnected 
-                  ? 'bg-green-500/20 text-green-400 border-green-500/30' 
-                  : 'bg-muted text-muted-foreground'
+          {/* Center: Status Indicators */}
+          <div className="hidden lg:flex items-center gap-3">
+            {/* Clock */}
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-secondary/50 border border-border/30">
+              <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="text-data-sm text-foreground">{formatTime(currentTime)}</span>
+              <span className="text-[10px] text-muted-foreground">UTC</span>
+            </div>
+
+            {/* Market Session */}
+            {selectedMarket === 'forex' ? (
+              <div className={`
+                flex items-center gap-2 px-3 py-1.5 rounded-lg
+                ${marketStatus.forexOpen 
+                  ? 'gradient-forex' 
+                  : 'bg-destructive/10 border border-destructive/20'
                 }
+              `}>
+                <div className={`h-2 w-2 rounded-full ${marketStatus.forexOpen ? 'bg-cyan-400 pulse-live' : 'bg-red-400'}`} />
+                <span className={`text-xs font-semibold ${marketStatus.forexOpen ? 'text-cyan-400' : 'text-red-400'}`}>
+                  {marketStatus.session}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg gradient-crypto">
+                <div className="h-2 w-2 rounded-full bg-orange-400 pulse-live" />
+                <span className="text-xs font-semibold text-orange-400">24/7 LIVE</span>
+              </div>
+            )}
+            
+            {/* Connection Status */}
+            <div className={`
+              flex items-center gap-2 px-3 py-1.5 rounded-lg
+              ${isConnected 
+                ? 'gradient-profit' 
+                : 'bg-muted border border-border/30'
+              }
+            `}>
+              {isConnected ? (
+                <>
+                  <Wifi className="h-3.5 w-3.5 text-green-400" />
+                  <span className="text-xs font-semibold text-green-400">LIVE</span>
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span className="text-xs font-semibold text-muted-foreground">OFFLINE</span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Controls */}
+          <div className="flex items-center gap-2">
+            {/* View Mode Toggle */}
+            <div className="flex items-center bg-secondary/50 rounded-lg p-1 border border-border/30">
+              <Button
+                variant="ghost"
+                size="icon"
+                className={`h-8 w-8 rounded-md transition-all ${viewMode === 'desktop' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                onClick={() => setViewMode('desktop')}
+                data-testid="view-mode-desktop"
               >
-                {isConnected ? <Wifi className="h-3 w-3 mr-1" /> : <WifiOff className="h-3 w-3 mr-1" />}
-                {isConnected ? 'LIVE' : 'OFFLINE'}
-              </Badge>
+                <Monitor className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={`h-8 w-8 rounded-md transition-all ${viewMode === 'ios' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                onClick={() => setViewMode('ios')}
+                data-testid="view-mode-ios"
+              >
+                <Smartphone className="h-4 w-4" />
+              </Button>
             </div>
 
             {/* Theme Toggle */}
@@ -152,33 +220,11 @@ export default function Dashboard() {
               variant="ghost" 
               size="icon"
               onClick={toggleTheme}
-              className="h-8 w-8"
+              className="h-9 w-9 rounded-lg bg-secondary/50 border border-border/30 text-muted-foreground hover:text-foreground"
               data-testid="theme-toggle"
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
-
-            {/* View Mode Toggle - Always visible */}
-            <div className="flex items-center gap-1 bg-secondary/50 p-1 rounded-lg">
-              <Button
-                variant={viewMode === 'desktop' ? 'default' : 'ghost'}
-                size="icon"
-                className="h-9 w-9 min-h-[44px] min-w-[44px]"
-                onClick={() => setViewMode('desktop')}
-                data-testid="view-mode-desktop"
-              >
-                <Monitor className="h-4 w-4" />
-              </Button>
-              <Button
-                variant={viewMode === 'ios' ? 'default' : 'ghost'}
-                size="icon"
-                className="h-9 w-9 min-h-[44px] min-w-[44px]"
-                onClick={() => setViewMode('ios')}
-                data-testid="view-mode-ios"
-              >
-                <Smartphone className="h-4 w-4" />
-              </Button>
-            </div>
             
             {/* Notifications */}
             <NotificationCenter />
@@ -186,40 +232,48 @@ export default function Dashboard() {
         </div>
 
         {/* Mobile Market Tabs */}
-        <div className="md:hidden px-4 pb-2">
-          <Tabs 
-            value={selectedMarket} 
-            onValueChange={(v) => setSelectedMarket(v as MarketType)}
-          >
-            <TabsList className="w-full h-10 bg-secondary/50">
-              <TabsTrigger 
-                value="forex" 
-                className="flex-1 data-[state=active]:bg-primary"
-              >
-                <DollarSign className="h-4 w-4 mr-1" />
-                Forex
-              </TabsTrigger>
-              <TabsTrigger 
-                value="crypto"
-                className="flex-1 data-[state=active]:bg-orange-500"
-              >
-                <Bitcoin className="h-4 w-4 mr-1" />
-                Crypto
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+        <div className="md:hidden px-4 pb-3">
+          <div className="flex bg-secondary/50 rounded-xl p-1 gap-1">
+            <button
+              onClick={() => setSelectedMarket('forex')}
+              className={`
+                flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-medium text-sm transition-all
+                ${selectedMarket === 'forex' 
+                  ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white' 
+                  : 'text-muted-foreground'
+                }
+              `}
+            >
+              <DollarSign className="h-4 w-4" />
+              Forex
+              {forexAiEnabled && <Zap className="h-3 w-3 text-green-400" />}
+            </button>
+            <button
+              onClick={() => setSelectedMarket('crypto')}
+              className={`
+                flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg font-medium text-sm transition-all
+                ${selectedMarket === 'crypto' 
+                  ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white' 
+                  : 'text-muted-foreground'
+                }
+              `}
+            >
+              <Bitcoin className="h-4 w-4" />
+              Crypto
+              {cryptoAiEnabled && <Zap className="h-3 w-3 text-green-400" />}
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Main Content - Workspaces */}
-      <main className="flex p-4 lg:p-6">
+      <main className="p-4 lg:p-5">
         {selectedMarket === 'forex' ? (
           <ForexWorkspace viewMode={viewMode} />
         ) : (
           <CryptoWorkspace viewMode={viewMode} />
         )}
       </main>
-
     </div>
   );
 }
