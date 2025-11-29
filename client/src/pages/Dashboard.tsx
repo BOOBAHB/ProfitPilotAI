@@ -1,8 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { ForexWorkspace } from "@/components/workspaces/ForexWorkspace";
 import { CryptoWorkspace } from "@/components/workspaces/CryptoWorkspace";
 import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
-import { ProSidebar } from "@/components/dashboard/ProSidebar";
+import { ProSidebar, type WindowVisibility } from "@/components/dashboard/ProSidebar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { 
@@ -16,12 +16,43 @@ import { useTradingData } from "@/hooks/useTradingData";
 
 type ViewMode = 'desktop' | 'ios';
 
+const DEFAULT_WINDOW_VISIBILITY: WindowVisibility = {
+  chart: true,
+  aiTrader: true,
+  trades: true,
+  signals: true,
+  patterns: true,
+  manualExecution: true,
+};
+
+const STORAGE_KEY = 'quantum-window-visibility';
+
 export default function Dashboard() {
   const { selectedMarket, setSelectedMarket, forexAiEnabled, cryptoAiEnabled } = useMarket();
   const [viewMode, setViewMode] = useState<ViewMode>('desktop');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const { isConnected } = useTradingData();
+  
+  const [windowVisibility, setWindowVisibility] = useState<WindowVisibility>(() => {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      try {
+        return { ...DEFAULT_WINDOW_VISIBILITY, ...JSON.parse(saved) };
+      } catch {
+        return DEFAULT_WINDOW_VISIBILITY;
+      }
+    }
+    return DEFAULT_WINDOW_VISIBILITY;
+  });
+
+  const handleSaveSettings = useCallback(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(windowVisibility));
+  }, [windowVisibility]);
+
+  const handleWindowVisibilityChange = useCallback((visibility: WindowVisibility) => {
+    setWindowVisibility(visibility);
+  }, []);
 
   const [marketStatus, setMarketStatus] = useState<{
     forexOpen: boolean;
@@ -73,7 +104,13 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-background text-foreground overflow-hidden">
       {/* Professional Sidebar */}
-      <ProSidebar isOpen={sidebarOpen} onToggle={() => setSidebarOpen(!sidebarOpen)} />
+      <ProSidebar 
+        isOpen={sidebarOpen} 
+        onToggle={() => setSidebarOpen(!sidebarOpen)}
+        windowVisibility={windowVisibility}
+        onWindowVisibilityChange={handleWindowVisibilityChange}
+        onSaveSettings={handleSaveSettings}
+      />
 
       {/* Main Content Area */}
       <div className={`transition-all duration-300 ${sidebarOpen ? 'lg:ml-80' : 'lg:ml-16'}`}>
@@ -289,9 +326,9 @@ export default function Dashboard() {
         {/* Main Content - Workspaces */}
         <main className="p-3 lg:p-4">
           {selectedMarket === 'forex' ? (
-            <ForexWorkspace viewMode={viewMode} />
+            <ForexWorkspace viewMode={viewMode} windowVisibility={windowVisibility} />
           ) : (
-            <CryptoWorkspace viewMode={viewMode} />
+            <CryptoWorkspace viewMode={viewMode} windowVisibility={windowVisibility} />
           )}
         </main>
       </div>

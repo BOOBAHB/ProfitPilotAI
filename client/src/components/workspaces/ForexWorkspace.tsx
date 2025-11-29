@@ -7,23 +7,26 @@ import { TradesPanel } from '@/components/dashboard/TradesPanel';
 import { PatternRecognition } from '@/components/dashboard/PatternRecognition';
 import { SignalScanner } from '@/components/dashboard/SignalScanner';
 import { AutoTrader } from '@/components/dashboard/AutoTrader';
+import { FloatingWindow } from '@/components/ui/FloatingWindow';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { 
   Activity, Brain, DollarSign, TrendingUp, TrendingDown, Wifi, WifiOff, 
   Clock, LineChart, Wallet, Bot, Settings, Shield, Gauge, Globe,
-  ArrowUpRight, ArrowDownRight, Zap
+  ArrowUpRight, ArrowDownRight, Zap, Layers, Scan, Shapes, Monitor
 } from 'lucide-react';
 import { mt5Api } from '@/lib/api';
 import { useForexMarket, FOREX_SYMBOLS } from '@/contexts/MarketContext';
 import { useTradingData } from '@/hooks/useTradingData';
+import type { WindowVisibility } from '@/components/dashboard/ProSidebar';
 
 interface ForexWorkspaceProps {
   viewMode?: 'desktop' | 'ios';
+  windowVisibility?: WindowVisibility;
 }
 
-export function ForexWorkspace({ viewMode = 'desktop' }: ForexWorkspaceProps) {
+export function ForexWorkspace({ viewMode = 'desktop', windowVisibility }: ForexWorkspaceProps) {
   const { symbol, setSymbol, account, setAccount } = useForexMarket();
   const [tradeMarkers, setTradeMarkers] = useState<TradeMarker[]>([]);
   const { isConnected: wsConnected } = useTradingData();
@@ -99,150 +102,325 @@ export function ForexWorkspace({ viewMode = 'desktop' }: ForexWorkspaceProps) {
   }, []);
 
   const currentSymbolData = FOREX_SYMBOLS.find(s => s.value === symbol);
+  
+  const [floatingWindows, setFloatingWindows] = useState<Record<string, { visible: boolean; minimized: boolean; zIndex: number }>>({
+    patterns: { visible: false, minimized: false, zIndex: 100 },
+    signals: { visible: false, minimized: false, zIndex: 101 },
+    aiTrader: { visible: false, minimized: false, zIndex: 102 },
+    trades: { visible: false, minimized: false, zIndex: 103 },
+    manualExecution: { visible: false, minimized: false, zIndex: 104 },
+  });
+  
+  const [topZIndex, setTopZIndex] = useState(110);
+
+  const toggleFloatingWindow = (id: string) => {
+    setFloatingWindows(prev => ({
+      ...prev,
+      [id]: { ...prev[id], visible: !prev[id].visible }
+    }));
+  };
+
+  const focusWindow = (id: string) => {
+    setTopZIndex(prev => prev + 1);
+    setFloatingWindows(prev => ({
+      ...prev,
+      [id]: { ...prev[id], zIndex: topZIndex + 1 }
+    }));
+  };
+
+  const minimizeWindow = (id: string) => {
+    setFloatingWindows(prev => ({
+      ...prev,
+      [id]: { ...prev[id], minimized: !prev[id].minimized }
+    }));
+  };
+
+  const closeWindow = (id: string) => {
+    setFloatingWindows(prev => ({
+      ...prev,
+      [id]: { ...prev[id], visible: false }
+    }));
+  };
+
+  const showChart = windowVisibility?.chart !== false;
+  const showPatterns = windowVisibility?.patterns !== false;
+  const showSignals = windowVisibility?.signals !== false;
+  const showAiTrader = windowVisibility?.aiTrader !== false;
+  const showTrades = windowVisibility?.trades !== false;
+  const showManualExecution = windowVisibility?.manualExecution !== false;
+
+  const hasLeftSidebar = showPatterns || showSignals;
+  const hasRightSidebar = showAiTrader || showTrades;
 
   if (isDesktop) {
     return (
-      <div className="flex flex-1 gap-2 overflow-hidden h-[calc(100vh-6rem)]">
-        {/* Left Sidebar - Compact Intelligence */}
-        <div className="w-[280px] flex flex-col gap-2 overflow-y-auto scrollbar-terminal">
-          {/* Account Summary - Compact */}
-          <div className="pro-panel">
-            <div className="pro-panel-header">
-              <div className="flex items-center gap-2">
-                <div className="h-7 w-7 rounded-md bg-cyan-500/15 flex items-center justify-center">
-                  <DollarSign className="h-3.5 w-3.5 text-cyan-400" />
-                </div>
-                <span className="text-xs font-semibold text-foreground">Account</span>
-              </div>
-              <div className={`h-1.5 w-1.5 rounded-full ${account?.metaApiAccountId ? 'bg-green-400' : 'bg-muted'}`} />
-            </div>
-            <div className="p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] text-muted-foreground uppercase">Balance</span>
-                <span className="text-data-sm text-cyan-400 font-semibold">${balance.toLocaleString()}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] text-muted-foreground uppercase">P/L Today</span>
-                <div className="flex items-center gap-1.5">
-                  {dailyPL >= 0 ? <ArrowUpRight className="h-3 w-3 text-green-400" /> : <ArrowDownRight className="h-3 w-3 text-red-400" />}
-                  <span className={`text-data-sm font-semibold ${dailyPL >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {dailyPL >= 0 ? '+' : ''}${dailyPL.toFixed(2)}
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center justify-between pt-1 border-t border-border/30">
-                <span className="text-[10px] text-muted-foreground uppercase">Equity</span>
-                <span className="text-data-sm text-foreground">${equity.toLocaleString()}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Pattern Recognition - Compact List */}
-          <div className="flex-1 min-h-0">
-            <PatternRecognition />
-          </div>
-          
-          {/* Signal Scanner - Compact */}
-          <div className="flex-1 min-h-0">
-            <SignalScanner />
-          </div>
-        </div>
-
-        {/* Center - Professional Trading View */}
-        <div className="flex-1 flex flex-col gap-2 min-w-0">
-          {/* Professional Toolbar */}
-          <div className="pro-panel h-12 flex items-center px-3 gap-3">
-            {/* Symbol Selector */}
-            <Select value={symbol} onValueChange={setSymbol}>
-              <SelectTrigger className="w-[140px] h-9 bg-secondary/30 border-cyan-500/20 font-mono text-sm rounded-md" data-testid="forex-symbol-select">
-                <SelectValue>
+      <>
+        <div className="flex flex-1 gap-2 overflow-hidden h-[calc(100vh-6rem)]">
+          {/* Left Sidebar - Compact Intelligence */}
+          {hasLeftSidebar && (
+            <div className="w-[280px] flex flex-col gap-2 overflow-y-auto scrollbar-terminal">
+              {/* Account Summary - Compact */}
+              <div className="pro-panel">
+                <div className="pro-panel-header">
                   <div className="flex items-center gap-2">
-                    <Activity className="h-3.5 w-3.5 text-cyan-400" />
-                    <span className="font-bold text-cyan-400">{currentSymbolData?.label || symbol}</span>
+                    <div className="h-7 w-7 rounded-md bg-cyan-500/15 flex items-center justify-center">
+                      <DollarSign className="h-3.5 w-3.5 text-cyan-400" />
+                    </div>
+                    <span className="text-xs font-semibold text-foreground">Account</span>
                   </div>
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="pro-panel border-border/50 max-h-[350px]">
-                <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider border-b border-border/30">Major Pairs</div>
-                {FOREX_SYMBOLS.filter(s => s.category === 'Major').map(s => (
-                  <SelectItem key={s.value} value={s.value} className="font-mono text-sm py-2 rounded cursor-pointer hover:bg-cyan-500/10">{s.label}</SelectItem>
-                ))}
-                <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider border-b border-border/30 mt-1">Metals</div>
-                {FOREX_SYMBOLS.filter(s => s.category === 'Metals').map(s => (
-                  <SelectItem key={s.value} value={s.value} className="font-mono text-sm py-2 rounded cursor-pointer hover:bg-cyan-500/10">{s.label}</SelectItem>
-                ))}
-                <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider border-b border-border/30 mt-1">Indices</div>
-                {FOREX_SYMBOLS.filter(s => s.category === 'Indices').map(s => (
-                  <SelectItem key={s.value} value={s.value} className="font-mono text-sm py-2 rounded cursor-pointer hover:bg-cyan-500/10">{s.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            
-            {/* Divider */}
-            <div className="h-5 w-px bg-border/50" />
-            
-            {/* Session Indicator */}
-            <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold ${marketStatus.isOpen ? 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}`}>
-              <Globe className="h-3 w-3" />
-              <span>{marketStatus.session}</span>
+                  <div className={`h-1.5 w-1.5 rounded-full ${account?.metaApiAccountId ? 'bg-green-400' : 'bg-muted'}`} />
+                </div>
+                <div className="p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] text-muted-foreground uppercase">Balance</span>
+                    <span className="text-data-sm text-cyan-400 font-semibold">${balance.toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] text-muted-foreground uppercase">P/L Today</span>
+                    <div className="flex items-center gap-1.5">
+                      {dailyPL >= 0 ? <ArrowUpRight className="h-3 w-3 text-green-400" /> : <ArrowDownRight className="h-3 w-3 text-red-400" />}
+                      <span className={`text-data-sm font-semibold ${dailyPL >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        {dailyPL >= 0 ? '+' : ''}${dailyPL.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between pt-1 border-t border-border/30">
+                    <span className="text-[10px] text-muted-foreground uppercase">Equity</span>
+                    <span className="text-data-sm text-foreground">${equity.toLocaleString()}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pattern Recognition - Compact List */}
+              {showPatterns && (
+                <div className="flex-1 min-h-0">
+                  <PatternRecognition />
+                </div>
+              )}
+              
+              {/* Signal Scanner - Compact */}
+              {showSignals && (
+                <div className="flex-1 min-h-0">
+                  <SignalScanner />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Center - Professional Trading View */}
+          <div className="flex-1 flex flex-col gap-2 min-w-0">
+            {/* Professional Toolbar */}
+            <div className="pro-panel h-12 flex items-center px-3 gap-3">
+              {/* Symbol Selector */}
+              <Select value={symbol} onValueChange={setSymbol}>
+                <SelectTrigger className="w-[140px] h-9 bg-secondary/30 border-cyan-500/20 font-mono text-sm rounded-md" data-testid="forex-symbol-select">
+                  <SelectValue>
+                    <div className="flex items-center gap-2">
+                      <Activity className="h-3.5 w-3.5 text-cyan-400" />
+                      <span className="font-bold text-cyan-400">{currentSymbolData?.label || symbol}</span>
+                    </div>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent className="pro-panel border-border/50 max-h-[350px]">
+                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider border-b border-border/30">Major Pairs</div>
+                  {FOREX_SYMBOLS.filter(s => s.category === 'Major').map(s => (
+                    <SelectItem key={s.value} value={s.value} className="font-mono text-sm py-2 rounded cursor-pointer hover:bg-cyan-500/10">{s.label}</SelectItem>
+                  ))}
+                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider border-b border-border/30 mt-1">Metals</div>
+                  {FOREX_SYMBOLS.filter(s => s.category === 'Metals').map(s => (
+                    <SelectItem key={s.value} value={s.value} className="font-mono text-sm py-2 rounded cursor-pointer hover:bg-cyan-500/10">{s.label}</SelectItem>
+                  ))}
+                  <div className="px-2 py-1.5 text-[10px] text-muted-foreground font-semibold uppercase tracking-wider border-b border-border/30 mt-1">Indices</div>
+                  {FOREX_SYMBOLS.filter(s => s.category === 'Indices').map(s => (
+                    <SelectItem key={s.value} value={s.value} className="font-mono text-sm py-2 rounded cursor-pointer hover:bg-cyan-500/10">{s.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              
+              {/* Divider */}
+              <div className="h-5 w-px bg-border/50" />
+              
+              {/* Session Indicator */}
+              <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold ${marketStatus.isOpen ? 'bg-cyan-500/10 text-cyan-400 border border-cyan-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}`}>
+                <Globe className="h-3 w-3" />
+                <span>{marketStatus.session}</span>
+              </div>
+              
+              {/* Spacer */}
+              <div className="flex-1" />
+              
+              {/* Status Badges */}
+              <div className="flex items-center gap-2">
+                <div className={`flex items-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold ${wsConnected ? 'bg-green-500/10 text-green-400' : 'bg-muted/50 text-muted-foreground'}`}>
+                  {wsConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+                  <span>{wsConnected ? 'LIVE' : 'OFF'}</span>
+                </div>
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold bg-cyan-500/10 text-cyan-400">
+                  <Brain className="h-3 w-3" />
+                  <span>MT5</span>
+                </div>
+              </div>
             </div>
             
-            {/* Spacer */}
-            <div className="flex-1" />
+            {/* Main Chart - Maximum Space */}
+            {showChart && (
+              <div className="flex-1 min-h-[400px] pro-panel overflow-hidden chart-container">
+                <TradingChart 
+                  metaApiAccountId={account?.metaApiAccountId} 
+                  selectedSymbol={symbol} 
+                  tradeMarkers={tradeMarkers} 
+                />
+              </div>
+            )}
             
-            {/* Status Badges */}
-            <div className="flex items-center gap-2">
-              <div className={`flex items-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold ${wsConnected ? 'bg-green-500/10 text-green-400' : 'bg-muted/50 text-muted-foreground'}`}>
-                {wsConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-                <span>{wsConnected ? 'LIVE' : 'OFF'}</span>
+            {/* Trade Execution Panel - Compact */}
+            {showManualExecution && (
+              <div className="h-44 shrink-0">
+                <TradePanel 
+                  metaApiAccountId={account?.metaApiAccountId || null}
+                  mt5AccountId={account?.mt5AccountId || null}
+                  selectedSymbol={symbol}
+                />
               </div>
-              <div className="flex items-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold bg-cyan-500/10 text-cyan-400">
-                <Brain className="h-3 w-3" />
-                <span>MT5</span>
-              </div>
+            )}
+          </div>
+
+          {/* Right Sidebar - AI & Positions */}
+          {hasRightSidebar && (
+            <div className="w-[360px] xl:w-[400px] flex flex-col gap-2 overflow-hidden">
+              {/* AI Trader - Takes Priority */}
+              {showAiTrader && (
+                <div className="flex-1 min-h-0 overflow-hidden">
+                  <AutoTrader 
+                    metaApiAccountId={account?.metaApiAccountId || null}
+                    mt5AccountId={account?.mt5AccountId || null}
+                    balance={balance}
+                    onTradeMarkersChange={setTradeMarkers}
+                  />
+                </div>
+              )}
+              
+              {/* Active Positions */}
+              {showTrades && (
+                <div className={`${showAiTrader ? 'h-[200px]' : 'flex-1'} shrink-0 overflow-hidden`}>
+                  <TradesPanel 
+                    metaApiAccountId={account?.metaApiAccountId || null}
+                    mt5AccountId={account?.mt5AccountId || null}
+                  />
+                </div>
+              )}
             </div>
-          </div>
-          
-          {/* Main Chart - Maximum Space */}
-          <div className="flex-1 min-h-[400px] pro-panel overflow-hidden chart-container">
-            <TradingChart 
-              metaApiAccountId={account?.metaApiAccountId} 
-              selectedSymbol={symbol} 
-              tradeMarkers={tradeMarkers} 
-            />
-          </div>
-          
-          {/* Trade Execution Panel - Compact */}
-          <div className="h-44 shrink-0">
-            <TradePanel 
-              metaApiAccountId={account?.metaApiAccountId || null}
-              mt5AccountId={account?.mt5AccountId || null}
-              selectedSymbol={symbol}
-            />
-          </div>
+          )}
         </div>
 
-        {/* Right Sidebar - AI & Positions */}
-        <div className="w-[360px] xl:w-[400px] flex flex-col gap-2 overflow-hidden">
-          {/* AI Trader - Takes Priority */}
-          <div className="flex-1 min-h-0 overflow-hidden">
+        {/* Floating Windows for hidden panels */}
+        {!showPatterns && floatingWindows.patterns?.visible && (
+          <FloatingWindow
+            id="patterns"
+            title="Pattern Recognition"
+            icon={<Shapes className="h-4 w-4 text-purple-400" />}
+            defaultPosition={{ x: 100, y: 100 }}
+            defaultSize={{ width: 350, height: 400 }}
+            isVisible={true}
+            isMinimized={floatingWindows.patterns?.minimized}
+            zIndex={floatingWindows.patterns?.zIndex}
+            onFocus={() => focusWindow('patterns')}
+            onMinimize={() => minimizeWindow('patterns')}
+            onClose={() => closeWindow('patterns')}
+            accentColor="purple"
+          >
+            <PatternRecognition />
+          </FloatingWindow>
+        )}
+
+        {!showSignals && floatingWindows.signals?.visible && (
+          <FloatingWindow
+            id="signals"
+            title="Signal Scanner"
+            icon={<Scan className="h-4 w-4 text-amber-400" />}
+            defaultPosition={{ x: 150, y: 150 }}
+            defaultSize={{ width: 350, height: 400 }}
+            isVisible={true}
+            isMinimized={floatingWindows.signals?.minimized}
+            zIndex={floatingWindows.signals?.zIndex}
+            onFocus={() => focusWindow('signals')}
+            onMinimize={() => minimizeWindow('signals')}
+            onClose={() => closeWindow('signals')}
+            accentColor="amber"
+          >
+            <SignalScanner />
+          </FloatingWindow>
+        )}
+
+        {!showAiTrader && floatingWindows.aiTrader?.visible && (
+          <FloatingWindow
+            id="aiTrader"
+            title="AI Trading System"
+            icon={<Bot className="h-4 w-4 text-cyan-400" />}
+            defaultPosition={{ x: 200, y: 100 }}
+            defaultSize={{ width: 400, height: 500 }}
+            isVisible={true}
+            isMinimized={floatingWindows.aiTrader?.minimized}
+            zIndex={floatingWindows.aiTrader?.zIndex}
+            onFocus={() => focusWindow('aiTrader')}
+            onMinimize={() => minimizeWindow('aiTrader')}
+            onClose={() => closeWindow('aiTrader')}
+            accentColor="cyan"
+          >
             <AutoTrader 
               metaApiAccountId={account?.metaApiAccountId || null}
               mt5AccountId={account?.mt5AccountId || null}
               balance={balance}
               onTradeMarkersChange={setTradeMarkers}
             />
-          </div>
-          
-          {/* Active Positions */}
-          <div className="h-[200px] shrink-0 overflow-hidden">
+          </FloatingWindow>
+        )}
+
+        {!showTrades && floatingWindows.trades?.visible && (
+          <FloatingWindow
+            id="trades"
+            title="Trades & Positions"
+            icon={<Layers className="h-4 w-4 text-green-400" />}
+            defaultPosition={{ x: 250, y: 200 }}
+            defaultSize={{ width: 400, height: 350 }}
+            isVisible={true}
+            isMinimized={floatingWindows.trades?.minimized}
+            zIndex={floatingWindows.trades?.zIndex}
+            onFocus={() => focusWindow('trades')}
+            onMinimize={() => minimizeWindow('trades')}
+            onClose={() => closeWindow('trades')}
+            accentColor="green"
+          >
             <TradesPanel 
               metaApiAccountId={account?.metaApiAccountId || null}
               mt5AccountId={account?.mt5AccountId || null}
             />
-          </div>
-        </div>
-      </div>
+          </FloatingWindow>
+        )}
+
+        {!showManualExecution && floatingWindows.manualExecution?.visible && (
+          <FloatingWindow
+            id="manualExecution"
+            title="Manual Execution"
+            icon={<Monitor className="h-4 w-4 text-blue-400" />}
+            defaultPosition={{ x: 300, y: 250 }}
+            defaultSize={{ width: 450, height: 220 }}
+            isVisible={true}
+            isMinimized={floatingWindows.manualExecution?.minimized}
+            zIndex={floatingWindows.manualExecution?.zIndex}
+            onFocus={() => focusWindow('manualExecution')}
+            onMinimize={() => minimizeWindow('manualExecution')}
+            onClose={() => closeWindow('manualExecution')}
+            accentColor="blue"
+          >
+            <TradePanel 
+              metaApiAccountId={account?.metaApiAccountId || null}
+              mt5AccountId={account?.mt5AccountId || null}
+              selectedSymbol={symbol}
+            />
+          </FloatingWindow>
+        )}
+      </>
     );
   }
 

@@ -5,23 +5,26 @@ import { CryptoTradePanel } from '@/components/dashboard/CryptoTradePanel';
 import { CryptoPositions } from '@/components/dashboard/CryptoPositions';
 import { CryptoAutoTrader } from '@/components/dashboard/CryptoAutoTrader';
 import { KrakenExchange } from '@/components/dashboard/KrakenExchange';
+import { FloatingWindow } from '@/components/ui/FloatingWindow';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { 
   Bitcoin, Zap, TrendingUp, TrendingDown, Wifi, WifiOff, Bot, 
   BarChart3, Activity, Target, LineChart, Wallet, Settings,
-  ArrowUpRight, ArrowDownRight, Flame, Shield, Gauge, Clock
+  ArrowUpRight, ArrowDownRight, Flame, Shield, Gauge, Clock, Layers, Scan, Shapes, Monitor
 } from 'lucide-react';
 import { krakenApi } from '@/lib/api';
 import { useCryptoMarket, CRYPTO_SYMBOLS } from '@/contexts/MarketContext';
 import { useTradingData } from '@/hooks/useTradingData';
+import type { WindowVisibility } from '@/components/dashboard/ProSidebar';
 
 interface CryptoWorkspaceProps {
   viewMode?: 'desktop' | 'ios';
+  windowVisibility?: WindowVisibility;
 }
 
-export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) {
+export function CryptoWorkspace({ viewMode = 'desktop', windowVisibility }: CryptoWorkspaceProps) {
   const { symbol, setSymbol, account, setAccount } = useCryptoMarket();
   const { isConnected: wsConnected, getPrice } = useTradingData();
   const [activeTab, setActiveTab] = useState<string>('chart');
@@ -58,6 +61,11 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
   const totalUSD = balanceData?.totalUSD ?? 0;
   const currentPrice = getPrice(symbol);
   const currentSymbolData = CRYPTO_SYMBOLS.find(s => s.value === symbol);
+
+  const showChart = windowVisibility?.chart !== false;
+  const showAiTrader = windowVisibility?.aiTrader !== false;
+  const showTrades = windowVisibility?.trades !== false;
+  const showManualExecution = windowVisibility?.manualExecution !== false;
 
   if (isDesktop) {
     return (
@@ -203,27 +211,37 @@ export function CryptoWorkspace({ viewMode = 'desktop' }: CryptoWorkspaceProps) 
           </div>
           
           {/* Main Chart - Maximum Space */}
-          <div className="flex-1 min-h-[400px] pro-panel overflow-hidden chart-container-crypto">
-            <CryptoChart selectedSymbol={symbol} onSymbolChange={setSymbol} />
-          </div>
+          {showChart && (
+            <div className="flex-1 min-h-[400px] pro-panel overflow-hidden chart-container-crypto">
+              <CryptoChart selectedSymbol={symbol} onSymbolChange={setSymbol} />
+            </div>
+          )}
           
           {/* Trade & Positions Row - Compact */}
-          <div className="grid grid-cols-2 gap-2 h-40">
-            <CryptoTradePanel 
-              selectedSymbol={symbol}
-              krakenAccountId={account?.krakenAccountId}
-            />
-            <CryptoPositions krakenAccountId={account?.krakenAccountId} />
-          </div>
+          {(showManualExecution || showTrades) && (
+            <div className={`grid ${showManualExecution && showTrades ? 'grid-cols-2' : 'grid-cols-1'} gap-2 h-40`}>
+              {showManualExecution && (
+                <CryptoTradePanel 
+                  selectedSymbol={symbol}
+                  krakenAccountId={account?.krakenAccountId}
+                />
+              )}
+              {showTrades && (
+                <CryptoPositions krakenAccountId={account?.krakenAccountId} />
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right Sidebar - AI Trader */}
-        <div className="w-[360px] xl:w-[400px] flex flex-col gap-2 overflow-hidden">
-          <CryptoAutoTrader 
-            krakenAccountId={account?.krakenAccountId || null}
-            balance={totalUSD}
-          />
-        </div>
+        {showAiTrader && (
+          <div className="w-[360px] xl:w-[400px] flex flex-col gap-2 overflow-hidden">
+            <CryptoAutoTrader 
+              krakenAccountId={account?.krakenAccountId || null}
+              balance={totalUSD}
+            />
+          </div>
+        )}
       </div>
     );
   }
