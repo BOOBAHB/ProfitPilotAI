@@ -1075,6 +1075,45 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
     return { signal: null, confidence: Math.max(buyScore, sellScore), reason: 'No clear signal' };
   }, [activeMode, analyzeSMC, analyzeICT, analyzeWyckoff, analyzeElliottWave, analyzeCryptoVolatility, validateTrade]);
 
+  // ============ TRADE EXECUTION MUTATION (Must be defined before grid trading) ============
+  const executeTradeMutation = useMutation({
+    mutationFn: async (trade: { symbol: string; type: 'BUY' | 'SELL'; volume: number }) => {
+      if (!krakenAccountId) throw new Error('No Kraken account connected');
+      pendingTradesRef.current.add(trade.symbol);
+      return krakenApi.executeTrade({
+        krakenAccountId,
+        symbol: trade.symbol,
+        type: trade.type,
+        volume: trade.volume,
+        orderType: 'market',
+      });
+    },
+    onSuccess: (data, variables) => {
+      pendingTradesRef.current.delete(variables.symbol);
+      const price = getPrice(variables.symbol)?.bid || 0;
+      setTradesExecuted(prev => prev + 1);
+      setLastTradeTime(Date.now());
+      setModeStats(prev => ({
+        ...prev,
+        [activeMode]: { trades: prev[activeMode].trades + 1, profit: prev[activeMode].profit }
+      }));
+
+      const modeConfig = CRYPTO_TRADING_MODES[activeMode];
+      setAiDecision(`[${modeConfig.name}] EXECUTED: ${variables.type} ${variables.symbol}`);
+      toast({
+        title: `${modeConfig.name}: CRYPTO TRADE`,
+        description: `${variables.type} ${variables.symbol} @ $${price.toLocaleString()}`,
+        className: modeConfig.bgColor,
+      });
+      queryClient.invalidateQueries({ queryKey: ['kraken-balance'] });
+      queryClient.invalidateQueries({ queryKey: ['kraken-trades'] });
+    },
+    onError: (error: Error, variables) => {
+      pendingTradesRef.current.delete(variables.symbol);
+      setAiDecision(`REJECTED: ${error.message}`);
+    },
+  });
+
   // ============ BUY SELL BOT - GRID TRADING FUNCTIONS ============
 
   const initializeGrid = useCallback((symbol: string, currentPrice: number, direction: 'BUY' | 'SELL'): GridState => {
@@ -1393,44 +1432,6 @@ export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderP
 
     return () => clearInterval(gridInterval);
   }, [isEnabled, activeMode, krakenAccountId, isConnected, prices, gridStates, getPrice, analyzeSymbol, initializeGrid, executeGridTrade, analyzeGridRecovery, toast]);
-
-  const executeTradeMutation = useMutation({
-    mutationFn: async (trade: { symbol: string; type: 'BUY' | 'SELL'; volume: number }) => {
-      if (!krakenAccountId) throw new Error('No Kraken account connected');
-      pendingTradesRef.current.add(trade.symbol);
-      return krakenApi.executeTrade({
-        krakenAccountId,
-        symbol: trade.symbol,
-        type: trade.type,
-        volume: trade.volume,
-        orderType: 'market',
-      });
-    },
-    onSuccess: (data, variables) => {
-      pendingTradesRef.current.delete(variables.symbol);
-      const price = getPrice(variables.symbol)?.bid || 0;
-      setTradesExecuted(prev => prev + 1);
-      setLastTradeTime(Date.now());
-      setModeStats(prev => ({
-        ...prev,
-        [activeMode]: { trades: prev[activeMode].trades + 1, profit: prev[activeMode].profit }
-      }));
-
-      const modeConfig = CRYPTO_TRADING_MODES[activeMode];
-      setAiDecision(`[${modeConfig.name}] EXECUTED: ${variables.type} ${variables.symbol}`);
-      toast({
-        title: `${modeConfig.name}: CRYPTO TRADE`,
-        description: `${variables.type} ${variables.symbol} @ $${price.toLocaleString()}`,
-        className: modeConfig.bgColor,
-      });
-      queryClient.invalidateQueries({ queryKey: ['kraken-balance'] });
-      queryClient.invalidateQueries({ queryKey: ['kraken-trades'] });
-    },
-    onError: (error: Error, variables) => {
-      pendingTradesRef.current.delete(variables.symbol);
-      setAiDecision(`REJECTED: ${error.message}`);
-    },
-  });
 
   // ============ STANDARD TRADING LOOP (Skip for buysell mode - uses grid loop) ============
   useEffect(() => {
