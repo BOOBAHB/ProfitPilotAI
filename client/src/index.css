@@ -440,4 +440,143 @@
   .safe-right {
     padding-right: env(safe-area-inset-right);
   }
+  
+  .safe-all {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* iOS Touch Target Optimization - 44px minimum */
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+    @apply flex items-center justify-center;
+  }
+  
+  .touch-target-sm {
+    min-height: 36px;
+    min-width: 36px;
+  }
+  
+  .touch-target-lg {
+    min-height: 52px;
+    min-width: 52px;
+  }
+
+  /* iOS-optimized Button Styles */
+  .btn-ios {
+    min-height: 44px;
+    min-width: 44px;
+    @apply flex items-center justify-center rounded-xl font-medium transition-all duration-150;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  
+  .btn-ios:active {
+    transform: scale(0.97);
+    opacity: 0.9;
+  }
+
+  /* Professional Card Styles */
+  .pro-card {
+    @apply relative overflow-hidden rounded-2xl;
+    background: linear-gradient(145deg, hsl(var(--card)) 0%, hsla(var(--card), 0.9) 100%);
+    border: 1px solid hsla(var(--border), 0.5);
+    box-shadow: 0 4px 20px hsla(0, 0%, 0%, 0.1);
+  }
+  
+  .dark .pro-card {
+    box-shadow: 0 4px 30px hsla(0, 0%, 0%, 0.4), inset 0 1px 0 hsla(255, 255%, 255%, 0.05);
+  }
+
+  /* Status Ribbon */
+  .status-ribbon {
+    @apply flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium;
+    background: linear-gradient(135deg, hsla(var(--primary), 0.15), hsla(var(--primary), 0.1));
+    border: 1px solid hsla(var(--primary), 0.2);
+  }
+
+  /* Risk Alert Styles */
+  .risk-alert {
+    @apply flex items-center gap-2 p-3 rounded-xl text-sm;
+    background: linear-gradient(135deg, hsla(45, 93%, 47%, 0.1), hsla(45, 93%, 47%, 0.05));
+    border: 1px solid hsla(45, 93%, 47%, 0.2);
+  }
+  
+  .risk-alert-danger {
+    background: linear-gradient(135deg, hsla(0, 84%, 60%, 0.1), hsla(0, 84%, 60%, 0.05));
+    border: 1px solid hsla(0, 84%, 60%, 0.2);
+  }
+
+  /* Professional Input Styles */
+  .input-pro {
+    @apply w-full h-12 min-h-[44px] px-4 rounded-xl bg-secondary/50 border border-border/50;
+    @apply text-sm font-medium transition-all duration-200;
+    @apply focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  /* iOS Switch Enhancement */
+  .switch-ios {
+    @apply relative h-8 w-14 rounded-full transition-colors duration-200;
+  }
+
+  /* Responsive Grid for Trading */
+  .trading-grid {
+    @apply grid gap-4;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+  
+  @media (max-width: 768px) {
+    .trading-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Mobile-first Panel */
+  .mobile-panel {
+    @apply fixed bottom-0 left-0 right-0 z-50;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: linear-gradient(180deg, transparent 0%, hsl(var(--background)) 20%);
+  }
+
+  /* Floating Action Button */
+  .fab {
+    @apply fixed z-50 h-14 w-14 rounded-full shadow-lg;
+    @apply flex items-center justify-center;
+    @apply bg-primary text-primary-foreground;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    right: 1rem;
+  }
+
+  /* iOS Momentum Scrolling */
+  .scroll-ios {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  /* Prevent Text Selection on Touch */
+  .no-select {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* Glass Card - Professional */
+  .glass-card {
+    @apply relative overflow-hidden rounded-2xl;
+    background: linear-gradient(145deg, hsla(var(--card), 0.95) 0%, hsla(var(--card), 0.85) 100%);
+    backdrop-filter: blur(20px);
+    border: 1px solid hsla(var(--border), 0.5);
+  }
+  
+  .glass-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, hsla(255, 255%, 255%, 0.1), transparent);
+  }
 }
