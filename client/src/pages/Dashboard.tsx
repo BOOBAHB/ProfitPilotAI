@@ -6,7 +6,7 @@ import { SignalScanner } from "@/components/dashboard/SignalScanner";
 import { MetaTraderConnect } from "@/components/dashboard/MetaTraderConnect";
 import { PatternRecognition } from "@/components/dashboard/PatternRecognition";
 import { AccountPanel } from "@/components/dashboard/AccountPanel";
-import { PositionsPanel } from "@/components/dashboard/PositionsPanel";
+import { TradesPanel } from "@/components/dashboard/TradesPanel";
 import { AutoTrader } from "@/components/dashboard/AutoTrader";
 import { FloatingPositions } from "@/components/dashboard/FloatingPositions";
 import { FloatingTrade } from "@/components/dashboard/FloatingTrade";
@@ -598,10 +598,9 @@ export default function Dashboard() {
             onTradeMarkersChange={setTradeMarkers}
           />
           
-          <PositionsPanel 
+          <TradesPanel 
             metaApiAccountId={connectedAccount?.metaApiAccountId || null}
             mt5AccountId={connectedAccount?.mt5AccountId || null}
-            balance={accountInfo?.balance || 0}
           />
         </div>
       </main>
@@ -661,10 +660,9 @@ export default function Dashboard() {
           )}
           
           {mobileTab === 'positions' && (
-            <PositionsPanel 
+            <TradesPanel 
               metaApiAccountId={connectedAccount?.metaApiAccountId || null}
               mt5AccountId={connectedAccount?.mt5AccountId || null}
-              balance={accountInfo?.balance || 0}
             />
           )}
           
