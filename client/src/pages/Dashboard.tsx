@@ -2,14 +2,12 @@ import { useState, useEffect } from "react";
 import { ForexWorkspace } from "@/components/workspaces/ForexWorkspace";
 import { CryptoWorkspace } from "@/components/workspaces/CryptoWorkspace";
 import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
-import { FloatingPositions } from "@/components/dashboard/FloatingPositions";
-import { FloatingTrade } from "@/components/dashboard/FloatingTrade";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { 
   Sun, Moon, DollarSign, Bitcoin, Bot, Activity,
-  Monitor, Smartphone, Clock, Wifi, WifiOff, Bell
+  Monitor, Smartphone, Clock, Wifi, WifiOff
 } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
 import { useMarket, type MarketType } from "@/contexts/MarketContext";
@@ -20,8 +18,6 @@ type ViewMode = 'desktop' | 'ios';
 export default function Dashboard() {
   const { selectedMarket, setSelectedMarket, forexAiEnabled, cryptoAiEnabled } = useMarket();
   const [viewMode, setViewMode] = useState<ViewMode>('desktop');
-  const [showFloatingPositions, setShowFloatingPositions] = useState(false);
-  const [showFloatingTrade, setShowFloatingTrade] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const { isConnected } = useTradingData();
 
@@ -239,25 +235,6 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* Floating Components */}
-      {selectedMarket === 'forex' && (
-        <FloatingPositions 
-          isOpen={showFloatingPositions}
-          metaApiAccountId={null}
-          mt5AccountId={null}
-          onClose={() => setShowFloatingPositions(false)}
-        />
-      )}
-      
-      {selectedMarket === 'forex' && (
-        <FloatingTrade 
-          isOpen={showFloatingTrade}
-          metaApiAccountId={null}
-          mt5AccountId={null}
-          selectedSymbol="EURUSD"
-          onClose={() => setShowFloatingTrade(false)}
-        />
-      )}
     </div>
   );
 }

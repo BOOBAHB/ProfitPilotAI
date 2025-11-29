@@ -9,7 +9,7 @@ import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { krakenApi } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { useTradingData } from "@/hooks/useTradingData";
-import { CRYPTO_SYMBOLS } from "@/contexts/MarketContext";
+import { CRYPTO_SYMBOLS, useCryptoMarket } from "@/contexts/MarketContext";
 import { RSI, MACD, BollingerBands } from "technicalindicators";
 
 interface CryptoAutoTraderProps {
@@ -79,7 +79,7 @@ const CRYPTO_TRADING_MODES: Record<CryptoTradingMode, ModeConfig> = {
 };
 
 export function CryptoAutoTrader({ krakenAccountId, balance }: CryptoAutoTraderProps) {
-  const [isEnabled, setIsEnabled] = useState(false);
+  const { aiEnabled: isEnabled, setAiEnabled: setIsEnabled } = useCryptoMarket();
   const [mode, setMode] = useState<CryptoTradingMode>('momentum');
   const [riskPercent, setRiskPercent] = useState(2);
   const [trades, setTrades] = useState<CryptoTrade[]>([]);

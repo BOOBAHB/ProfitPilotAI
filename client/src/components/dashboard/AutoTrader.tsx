@@ -8,6 +8,7 @@ import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { tradeApi, mt5Api, riskApi } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { useTradingData } from "@/hooks/useTradingData";
+import { useForexMarket } from "@/contexts/MarketContext";
 
 // ============ PROFESSIONAL EA STRATEGY KNOWLEDGE ============
 // Smart Money Concepts (SMC) - Institutional Trading Logic
@@ -507,7 +508,7 @@ interface RiskAnalysisData {
 }
 
 export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMarkersChange }: AutoTraderProps) {
-  const [isEnabled, setIsEnabled] = useState(false);
+  const { aiEnabled: isEnabled, setAiEnabled: setIsEnabled } = useForexMarket();
   const [activeMode, setActiveMode] = useState<TradingMode>('ultimate');
   const [tradesExecuted, setTradesExecuted] = useState(0);
   const [tradeMarkers, setTradeMarkers] = useState<TradeMarker[]>([]);
