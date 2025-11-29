@@ -158,23 +158,25 @@ export default function Dashboard() {
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
 
-            {/* View Mode Toggle */}
-            <div className="hidden md:flex items-center gap-1 bg-secondary/50 p-1 rounded-lg">
+            {/* View Mode Toggle - Always visible */}
+            <div className="flex items-center gap-1 bg-secondary/50 p-1 rounded-lg">
               <Button
                 variant={viewMode === 'desktop' ? 'default' : 'ghost'}
                 size="icon"
-                className="h-7 w-7"
+                className="h-9 w-9 min-h-[44px] min-w-[44px]"
                 onClick={() => setViewMode('desktop')}
+                data-testid="view-mode-desktop"
               >
-                <Monitor className="h-3.5 w-3.5" />
+                <Monitor className="h-4 w-4" />
               </Button>
               <Button
                 variant={viewMode === 'ios' ? 'default' : 'ghost'}
                 size="icon"
-                className="h-7 w-7"
+                className="h-9 w-9 min-h-[44px] min-w-[44px]"
                 onClick={() => setViewMode('ios')}
+                data-testid="view-mode-ios"
               >
-                <Smartphone className="h-3.5 w-3.5" />
+                <Smartphone className="h-4 w-4" />
               </Button>
             </div>
             
@@ -210,30 +212,13 @@ export default function Dashboard() {
       </header>
 
       {/* Main Content - Workspaces */}
-      <main className="hidden md:flex p-4 lg:p-6">
+      <main className="flex p-4 lg:p-6">
         {selectedMarket === 'forex' ? (
-          <ForexWorkspace />
+          <ForexWorkspace viewMode={viewMode} />
         ) : (
-          <CryptoWorkspace />
+          <CryptoWorkspace viewMode={viewMode} />
         )}
       </main>
-
-      {/* Mobile View */}
-      <div className="md:hidden flex flex-col h-[calc(100vh-7rem)]">
-        {selectedMarket === 'forex' ? (
-          <div className="flex-1 p-4 overflow-auto">
-            <p className="text-center text-muted-foreground">
-              Forex trading is optimized for desktop view
-            </p>
-          </div>
-        ) : (
-          <div className="flex-1 p-4 overflow-auto">
-            <p className="text-center text-muted-foreground">
-              Crypto trading is optimized for desktop view
-            </p>
-          </div>
-        )}
-      </div>
 
     </div>
   );
