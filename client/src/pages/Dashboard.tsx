@@ -40,6 +40,8 @@ const TRADING_SYMBOLS = [
 type MobileTab = 'chart' | 'account' | 'positions' | 'ai';
 type ViewMode = 'desktop' | 'ios';
 
+import { type TradeMarker } from "@/components/dashboard/TradingChart";
+
 export default function Dashboard() {
   const [connectedAccount, setConnectedAccount] = useState<{
     metaApiAccountId: string;
@@ -50,6 +52,7 @@ export default function Dashboard() {
   const [viewMode, setViewMode] = useState<ViewMode>('desktop');
   const [showFloatingPositions, setShowFloatingPositions] = useState(false);
   const [showFloatingTrade, setShowFloatingTrade] = useState(false);
+  const [tradeMarkers, setTradeMarkers] = useState<TradeMarker[]>([]);
   const { theme, toggleTheme } = useTheme();
 
   const { data: accounts } = useQuery({
@@ -392,7 +395,7 @@ export default function Dashboard() {
           
           {/* Chart */}
           <div className="flex-1 min-h-[300px] rounded-xl overflow-hidden border border-border/50">
-            <TradingChart metaApiAccountId={connectedAccount?.metaApiAccountId} selectedSymbol={selectedSymbol} />
+            <TradingChart metaApiAccountId={connectedAccount?.metaApiAccountId} selectedSymbol={selectedSymbol} tradeMarkers={tradeMarkers} />
           </div>
           
           {/* Trade Panel */}
@@ -412,6 +415,7 @@ export default function Dashboard() {
             metaApiAccountId={connectedAccount?.metaApiAccountId || null}
             mt5AccountId={connectedAccount?.mt5AccountId || null}
             balance={accountInfo?.balance || 0}
+            onTradeMarkersChange={setTradeMarkers}
           />
           
           <PositionsPanel 
@@ -455,7 +459,7 @@ export default function Dashboard() {
           {mobileTab === 'chart' && (
             <div className="space-y-4">
               <div className="h-[280px] rounded-xl overflow-hidden border border-border/50">
-                <TradingChart metaApiAccountId={connectedAccount?.metaApiAccountId} selectedSymbol={selectedSymbol} />
+                <TradingChart metaApiAccountId={connectedAccount?.metaApiAccountId} selectedSymbol={selectedSymbol} tradeMarkers={tradeMarkers} />
               </div>
               <TradePanel 
                 metaApiAccountId={connectedAccount?.metaApiAccountId || null}
@@ -490,6 +494,7 @@ export default function Dashboard() {
                 metaApiAccountId={connectedAccount?.metaApiAccountId || null}
                 mt5AccountId={connectedAccount?.mt5AccountId || null}
                 balance={accountInfo?.balance || 0}
+                onTradeMarkersChange={setTradeMarkers}
               />
               <SignalScanner />
               <PatternRecognition />

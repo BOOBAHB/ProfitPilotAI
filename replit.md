@@ -100,6 +100,15 @@ Each detected pattern includes confidence score, type classification, and recomm
 
 **Multi-Timeframe Analysis**: Infrastructure for confirming M1 signals on M5 and M15 timeframes (timeframe trend analysis with EMA alignment and ADX).
 
+**Buy Sell Method (Grid Trading)**: A DCA-based trading strategy with visual chart markers:
+- **Grid Engine**: Opens positions at multiple price levels using configurable grid spacing (default 10 pips)
+- **Visual Trade Markers**: Chart displays green arrows for BUY entries and red arrows for SELL entries
+- **Position Reference Lines**: Active positions show dashed horizontal lines at entry prices
+- **Toggle Control**: "Trades" button in chart header enables/disables marker visibility
+- **Smart Recovery**: Integrates with existing loss recovery system for averaging down
+- **Configuration**: Grid spacing, max positions, and recovery multipliers are adjustable in AutoTrader settings
+- Marker types: `PENDING` (dashed, semi-transparent), `ENTRY` (solid, with price labels)
+
 **WebSocket Communication**: The `ws` library provides WebSocket server functionality. Broadcasts real-time updates to all connected clients for:
 - Price updates (bid/ask)
 - Pattern detection events

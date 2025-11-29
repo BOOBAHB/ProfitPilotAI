@@ -89,10 +89,13 @@ interface AdvancedRecoveryState {
   isProtected: boolean;
 }
 
+import { type TradeMarker } from "./TradingChart";
+
 interface AutoTraderProps {
   metaApiAccountId: string | null;
   mt5AccountId: string | null;
   balance: number;
+  onTradeMarkersChange?: (markers: TradeMarker[]) => void;
 }
 
 interface TradeMemory {
@@ -106,7 +109,7 @@ interface TradeMemory {
   mapped: boolean;
 }
 
-type TradingMode = 'ultimate' | 'quantum' | 'trend' | 'pattern' | 'momentum' | 'guardian';
+type TradingMode = 'ultimate' | 'quantum' | 'trend' | 'pattern' | 'momentum' | 'guardian' | 'buysell';
 
 interface RiskConfig {
   riskPercentPerTrade: number;
@@ -360,6 +363,39 @@ const TRADING_MODES: Record<TradingMode, ModeConfig> = {
       maxRecoveryLoss: 5.0,
     },
   },
+  buysell: {
+    name: "Buy Sell Method",
+    icon: <Layers className="w-4 h-4" />,
+    color: "text-cyan-400",
+    bgColor: "bg-gradient-to-r from-cyan-500/20 via-blue-500/20 to-purple-500/20 border-cyan-500/50",
+    description: "Grid Trading: Opens positions at multiple price levels with smart DCA recovery",
+    minConfidence: 90,
+    maxSpreadMultiplier: 2.5,
+    tradeIntervalMs: 8000,
+    takeProfitPips: 3,
+    maxPositionsPerSymbol: 8,
+    profitLockThreshold: 0.15,
+    maxLossThreshold: -3.00,
+    trailingStopPercent: 0.30,
+    requireTrendConfirm: false,
+    symbols: ALL_SYMBOLS,
+    aggression: 'aggressive' as const,
+    risk: {
+      riskPercentPerTrade: 0.5,
+      rewardRatio: 1.5,
+      useATRStops: true,
+      atrMultiplier: 0.8,
+      maxDailyLossPercent: 8,
+      minRiskRewardRatio: 1.0,
+    },
+    recovery: {
+      enabled: true,
+      maxRecoveryTrades: 10,
+      lotMultiplier: 1.2,
+      cooldownMs: 5000,
+      maxRecoveryLoss: 25.0,
+    },
+  },
 };
 
 const VOLATILITY_TP_TIERS = [
@@ -453,10 +489,11 @@ interface RiskAnalysisData {
   takeProfitDistance: number;
 }
 
-export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTraderProps) {
+export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMarkersChange }: AutoTraderProps) {
   const [isEnabled, setIsEnabled] = useState(false);
   const [activeMode, setActiveMode] = useState<TradingMode>('ultimate');
   const [tradesExecuted, setTradesExecuted] = useState(0);
+  const [tradeMarkers, setTradeMarkers] = useState<TradeMarker[]>([]);
   const [tradesWon, setTradesWon] = useState(0);
   const [tradesLost, setTradesLost] = useState(0);
   const [lastTradeTime, setLastTradeTime] = useState<number>(0);
@@ -473,6 +510,7 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     pattern: { trades: 0, profit: 0 },
     momentum: { trades: 0, profit: 0 },
     guardian: { trades: 0, profit: 0 },
+    buysell: { trades: 0, profit: 0 },
   });
 
   const [recoveryState, setRecoveryState] = useState<Record<TradingMode, RecoveryState>>({
@@ -482,7 +520,42 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     pattern: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
     momentum: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
     guardian: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
+    buysell: { isActive: false, consecutiveLosses: 0, totalLossToRecover: 0, recoveryTradesExecuted: 0, currentMultiplier: 1, lastLossTime: 0 },
   });
+
+  // ============ BUY SELL METHOD - GRID TRADING STATE ============
+  interface GridLevel {
+    price: number;
+    type: 'BUY' | 'SELL';
+    positionId: string | null;
+    status: 'PENDING' | 'ACTIVE' | 'CLOSED';
+    profit: number;
+    volume: number;
+    entryTime: number;
+  }
+
+  interface GridState {
+    symbol: string;
+    gridLevels: GridLevel[];
+    basePrice: number;
+    gridSpacing: number;
+    totalProfit: number;
+    averageEntryPrice: number;
+    isActive: boolean;
+    lastGridUpdate: number;
+  }
+
+  const [gridStates, setGridStates] = useState<Map<string, GridState>>(new Map());
+  const [buySellStats, setBuySellStats] = useState({
+    totalGridTrades: 0,
+    successfulRecoveries: 0,
+    averageRecoveryTime: 0,
+    maxDrawdown: 0,
+    profitFactor: 0,
+    gridsClosed: 0,
+  });
+  
+  const gridStateRef = useRef<Map<string, GridState>>(new Map());
 
   // ULTIMATE AI - Professional EA Knowledge State
   const [ultimateAnalysis, setUltimateAnalysis] = useState<{
@@ -575,18 +648,29 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       
       const price = prices.find(p => p.symbol === variables.symbol);
       const entryPrice = variables.type === 'BUY' ? price?.ask : price?.bid;
+      const tradeTime = Date.now();
       
-      const tradeId = `pending-${variables.symbol}-${Date.now()}`;
+      const tradeId = `pending-${variables.symbol}-${tradeTime}`;
       tradeMemoryRef.current.set(tradeId, {
         symbol: variables.symbol,
         type: variables.type,
         entryPrice: entryPrice || 0,
-        entryTime: Date.now(),
+        entryTime: tradeTime,
         positionId: null,
         peakProfit: 0,
         originMode: activeMode,
         mapped: false,
       });
+      
+      // Add trade marker for chart visualization
+      const newMarker: TradeMarker = {
+        type: variables.type,
+        price: entryPrice || 0,
+        time: tradeTime,
+        symbol: variables.symbol,
+        status: 'ENTRY',
+      };
+      setTradeMarkers(prev => [...prev.slice(-50), newMarker]); // Keep last 50 markers
       
       const modeConfig = TRADING_MODES[activeMode];
       setAiDecision(`[${modeConfig.name}] EXECUTED: ${variables.type} ${variables.symbol}`);
@@ -1350,6 +1434,302 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     }
   }, [getSymbolSpec, config]);
 
+  // ============ BUY SELL METHOD - GRID TRADING ENGINE ============
+  const initializeGrid = useCallback((symbol: string, currentPrice: number, direction: 'BUY' | 'SELL'): GridState => {
+    const spec = getSymbolSpec(symbol);
+    const gridSpacing = spec.pipSize * 5; // 5 pips between grid levels
+    const levels: GridLevel[] = [];
+    
+    // Create 4 levels in the direction + 2 counter levels for hedging
+    for (let i = 0; i < 4; i++) {
+      const levelPrice = direction === 'BUY' 
+        ? currentPrice - (gridSpacing * (i + 1)) 
+        : currentPrice + (gridSpacing * (i + 1));
+      
+      levels.push({
+        price: parseFloat(levelPrice.toFixed(spec.precision)),
+        type: direction,
+        positionId: null,
+        status: 'PENDING',
+        profit: 0,
+        volume: 0.01 * (1 + i * 0.2), // Increase volume on lower levels (DCA)
+        entryTime: 0,
+      });
+    }
+    
+    // Add 2 counter-trend levels for hedging
+    for (let i = 0; i < 2; i++) {
+      const hedgePrice = direction === 'BUY'
+        ? currentPrice + (gridSpacing * (i + 1) * 2)
+        : currentPrice - (gridSpacing * (i + 1) * 2);
+      
+      levels.push({
+        price: parseFloat(hedgePrice.toFixed(spec.precision)),
+        type: direction === 'BUY' ? 'SELL' : 'BUY',
+        positionId: null,
+        status: 'PENDING',
+        profit: 0,
+        volume: 0.01,
+        entryTime: 0,
+      });
+    }
+    
+    console.log(`[BUY SELL METHOD] Initialized grid for ${symbol} @ ${currentPrice} - ${levels.length} levels`);
+    
+    return {
+      symbol,
+      gridLevels: levels,
+      basePrice: currentPrice,
+      gridSpacing,
+      totalProfit: 0,
+      averageEntryPrice: currentPrice,
+      isActive: true,
+      lastGridUpdate: Date.now(),
+    };
+  }, [getSymbolSpec]);
+
+  const calculateAverageEntry = useCallback((gridLevels: GridLevel[]): { avgPrice: number; totalVolume: number } => {
+    const activePositions = gridLevels.filter(l => l.status === 'ACTIVE' && l.positionId);
+    if (activePositions.length === 0) return { avgPrice: 0, totalVolume: 0 };
+    
+    let totalCost = 0;
+    let totalVolume = 0;
+    
+    for (const pos of activePositions) {
+      totalCost += pos.price * pos.volume;
+      totalVolume += pos.volume;
+    }
+    
+    return {
+      avgPrice: totalVolume > 0 ? totalCost / totalVolume : 0,
+      totalVolume,
+    };
+  }, []);
+
+  const analyzeGridRecovery = useCallback((
+    symbol: string, 
+    gridState: GridState, 
+    currentPrice: number
+  ): { 
+    shouldCloseAll: boolean; 
+    shouldAddPosition: boolean; 
+    recoveryTarget: number;
+    unrealizedPnL: number;
+    flawDetected: boolean;
+    flawReason: string;
+  } => {
+    const spec = getSymbolSpec(symbol);
+    const activePositions = gridState.gridLevels.filter(l => l.status === 'ACTIVE');
+    
+    if (activePositions.length === 0) {
+      return { shouldCloseAll: false, shouldAddPosition: false, recoveryTarget: 0, unrealizedPnL: 0, flawDetected: false, flawReason: '' };
+    }
+    
+    // Calculate total unrealized P&L
+    let unrealizedPnL = 0;
+    for (const pos of activePositions) {
+      const priceDiff = pos.type === 'BUY' 
+        ? currentPrice - pos.price 
+        : pos.price - currentPrice;
+      const pnl = priceDiff * pos.volume * spec.contractSize;
+      unrealizedPnL += pnl;
+    }
+    
+    const { avgPrice, totalVolume } = calculateAverageEntry(gridState.gridLevels);
+    
+    // Recovery target: Average entry + small profit
+    const profitTarget = spec.pipSize * 2; // 2 pips profit
+    const isBuyGrid = activePositions[0].type === 'BUY';
+    const recoveryTarget = isBuyGrid ? avgPrice + profitTarget : avgPrice - profitTarget;
+    
+    // Close all if:
+    // 1. Price reached recovery target (profit)
+    // 2. We have profit across all positions
+    const hitRecoveryTarget = isBuyGrid 
+      ? currentPrice >= recoveryTarget 
+      : currentPrice <= recoveryTarget;
+    
+    // Flaw Protection: Detect dangerous market conditions
+    let flawDetected = false;
+    let flawReason = '';
+    
+    // Flaw 1: Too much drawdown (more than 10% of balance on grid)
+    const maxDrawdown = balance * 0.10;
+    if (unrealizedPnL < -maxDrawdown) {
+      flawDetected = true;
+      flawReason = `Excessive drawdown: $${Math.abs(unrealizedPnL).toFixed(2)}`;
+    }
+    
+    // Flaw 2: Price moved too far from base (grid no longer viable)
+    const maxDeviation = spec.pipSize * 50; // 50 pips max
+    const deviation = Math.abs(currentPrice - gridState.basePrice);
+    if (deviation > maxDeviation) {
+      flawDetected = true;
+      flawReason = `Price deviated ${(deviation / spec.pipSize).toFixed(0)} pips from grid base`;
+    }
+    
+    // Flaw 3: Too many active positions with all negative
+    if (activePositions.length >= 4 && activePositions.every(p => {
+      const pnl = p.type === 'BUY' ? currentPrice - p.price : p.price - currentPrice;
+      return pnl < 0;
+    })) {
+      flawDetected = true;
+      flawReason = 'All grid positions in drawdown - trend against us';
+    }
+    
+    // Should add position if price hit a pending grid level
+    const pendingLevels = gridState.gridLevels.filter(l => l.status === 'PENDING');
+    const shouldAddPosition = pendingLevels.some(level => {
+      const priceDiff = Math.abs(currentPrice - level.price);
+      return priceDiff < spec.pipSize * 0.5; // Within 0.5 pips of level
+    });
+    
+    return {
+      shouldCloseAll: hitRecoveryTarget && unrealizedPnL > 0,
+      shouldAddPosition: !flawDetected && shouldAddPosition,
+      recoveryTarget,
+      unrealizedPnL,
+      flawDetected,
+      flawReason,
+    };
+  }, [getSymbolSpec, calculateAverageEntry, balance]);
+
+  const executeGridTrade = useCallback(async (
+    symbol: string,
+    level: GridLevel,
+    gridState: GridState
+  ) => {
+    if (!metaApiAccountId || !mt5AccountId || level.status !== 'PENDING') return null;
+    
+    const spec = getSymbolSpec(symbol);
+    const price = prices.find(p => p.symbol === symbol);
+    if (!price) return null;
+    
+    const entryPrice = level.type === 'BUY' ? price.ask : price.bid;
+    
+    // Grid TP/SL: Tight TP for quick profits, wide SL for grid recovery
+    const tpDistance = spec.pipSize * config.takeProfitPips;
+    const slDistance = spec.pipSize * 30; // Wide SL - grid manages risk
+    
+    const takeProfit = level.type === 'BUY'
+      ? parseFloat((entryPrice + tpDistance).toFixed(spec.precision))
+      : parseFloat((entryPrice - tpDistance).toFixed(spec.precision));
+    
+    const stopLoss = level.type === 'BUY'
+      ? parseFloat((entryPrice - slDistance).toFixed(spec.precision))
+      : parseFloat((entryPrice + slDistance).toFixed(spec.precision));
+    
+    console.log(`[BUY SELL METHOD] Executing grid ${level.type} ${symbol} @ ${entryPrice} | Vol: ${level.volume}`);
+    
+    try {
+      await executeTradeMutation.mutateAsync({
+        symbol,
+        type: level.type,
+        volume: level.volume,
+        stopLoss,
+        takeProfit,
+      });
+      
+      setBuySellStats(prev => ({
+        ...prev,
+        totalGridTrades: prev.totalGridTrades + 1,
+      }));
+      
+      return {
+        ...level,
+        positionId: 'pending-grid',
+        status: 'ACTIVE' as const,
+        entryTime: Date.now(),
+      };
+    } catch (error) {
+      console.error(`[BUY SELL METHOD] Grid trade failed:`, error);
+      return null;
+    }
+  }, [metaApiAccountId, mt5AccountId, prices, getSymbolSpec, config, executeTradeMutation]);
+
+  const closeGridPositions = useCallback(async (symbol: string, gridState: GridState) => {
+    if (!metaApiAccountId) return;
+    
+    const activePositions = gridState.gridLevels.filter(l => l.status === 'ACTIVE' && l.positionId);
+    
+    for (const level of activePositions) {
+      const matchingPosition = positions.find(p => 
+        p.symbol === symbol && 
+        Math.abs(p.openPrice - level.price) < getSymbolSpec(symbol).pipSize * 2
+      );
+      
+      if (matchingPosition) {
+        try {
+          await closePositionMutation.mutateAsync(matchingPosition.id);
+          console.log(`[BUY SELL METHOD] Closed grid position ${matchingPosition.id}`);
+        } catch (error) {
+          console.error(`[BUY SELL METHOD] Failed to close position:`, error);
+        }
+      }
+    }
+    
+    setBuySellStats(prev => ({
+      ...prev,
+      gridsClosed: prev.gridsClosed + 1,
+      successfulRecoveries: prev.successfulRecoveries + 1,
+    }));
+    
+    // Remove grid state after closing
+    setGridStates(prev => {
+      const newMap = new Map(prev);
+      newMap.delete(symbol);
+      return newMap;
+    });
+    
+    toast({
+      title: "BUY SELL METHOD: GRID CLOSED",
+      description: `${symbol} grid recovered and closed profitably!`,
+      className: "bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border-cyan-500/50",
+    });
+  }, [metaApiAccountId, positions, getSymbolSpec, closePositionMutation, toast]);
+
+  // Export trade markers for chart display
+  const getTradeMarkers = useCallback(() => {
+    const markers: { time: number; price: number; type: 'BUY' | 'SELL'; status: 'ENTRY' | 'EXIT' | 'PENDING'; symbol: string }[] = [];
+    
+    // Add active position markers
+    for (const position of positions) {
+      markers.push({
+        time: new Date(position.openTime).getTime(),
+        price: position.openPrice,
+        type: position.type === 'POSITION_TYPE_BUY' ? 'BUY' : 'SELL',
+        status: 'ENTRY',
+        symbol: position.symbol,
+      });
+    }
+    
+    // Add grid level markers for buy sell method
+    gridStates.forEach((gridState, symbol) => {
+      for (const level of gridState.gridLevels) {
+        markers.push({
+          time: level.entryTime || Date.now(),
+          price: level.price,
+          type: level.type,
+          status: level.status === 'ACTIVE' ? 'ENTRY' : level.status === 'CLOSED' ? 'EXIT' : 'PENDING',
+          symbol,
+        });
+      }
+    });
+    
+    // Add from trade memory
+    tradeMemoryRef.current.forEach((trade, key) => {
+      markers.push({
+        time: trade.entryTime,
+        price: trade.entryPrice,
+        type: trade.type,
+        status: 'ENTRY',
+        symbol: trade.symbol,
+      });
+    });
+    
+    return markers;
+  }, [positions, gridStates]);
+
   const shouldEnterTrade = useCallback((symbol: string, action: 'BUY' | 'SELL', confidence: number): { canTrade: boolean; reason: string } => {
     const recovery = currentRecoveryRef.current;
     const isRecovering = recovery.isActive && config.recovery.enabled;
@@ -1529,6 +1909,13 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
       priceHistoryRef.current.set(price.symbol, history);
     });
   }, [prices]);
+
+  // Sync trade markers with parent component
+  useEffect(() => {
+    if (onTradeMarkersChange) {
+      onTradeMarkersChange(tradeMarkers);
+    }
+  }, [tradeMarkers, onTradeMarkersChange]);
 
   const findOrMapTradeMemory = useCallback((
     positionId: string, 
@@ -1712,6 +2099,119 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance }: AutoTrad
     const totalProfit = positions.reduce((sum, p) => sum + (p.profit || 0), 0);
     setCurrentProfit(totalProfit);
   }, [isEnabled, metaApiAccountId, positions, closePositionMutation, toast, activeMode, findOrMapTradeMemory, triggerRecoveryMode, resetRecoveryMode, recoveryState]);
+
+  // ============ BUY SELL METHOD - GRID TRADING LOOP ============
+  useEffect(() => {
+    if (!isEnabled || activeMode !== 'buysell' || !metaApiAccountId || !mt5AccountId) return;
+    if (!isConnected || prices.length === 0) return;
+
+    const processBuySellMethod = async () => {
+      for (const symbol of config.symbols.slice(0, 5)) { // Focus on top 5 symbols
+        const price = prices.find(p => p.symbol === symbol);
+        if (!price) continue;
+
+        const currentPrice = (price.bid + price.ask) / 2;
+        let gridState = gridStates.get(symbol);
+
+        // Initialize grid if signal detected and no active grid
+        if (!gridState) {
+          const priceHistory = priceHistoryRef.current.get(symbol) || [];
+          if (priceHistory.length < 10) continue;
+
+          // Simple trend detection for grid direction
+          const recent = priceHistory.slice(-10);
+          const trend = recent[recent.length - 1] - recent[0];
+          const direction: 'BUY' | 'SELL' = trend > 0 ? 'BUY' : 'SELL';
+
+          // Only start a grid if there's a clear signal
+          const latestSignal = signals.find(s => s.symbol === symbol);
+          if (latestSignal && latestSignal.confidence >= config.minConfidence) {
+            gridState = initializeGrid(symbol, currentPrice, latestSignal.action);
+            setGridStates(prev => new Map(prev).set(symbol, gridState!));
+            gridStateRef.current.set(symbol, gridState);
+
+            setAiStatus(`[BUY SELL METHOD] Grid initialized for ${symbol} @ ${currentPrice.toFixed(5)}`);
+            toast({
+              title: "BUY SELL METHOD: GRID STARTED",
+              description: `${symbol} grid with ${gridState.gridLevels.length} levels`,
+              className: "bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border-cyan-500/50",
+            });
+
+            // Execute first grid trade immediately
+            const firstLevel = gridState.gridLevels.find(l => l.status === 'PENDING');
+            if (firstLevel) {
+              const result = await executeGridTrade(symbol, firstLevel, gridState);
+              if (result) {
+                gridState.gridLevels = gridState.gridLevels.map(l => 
+                  l.price === firstLevel.price ? result : l
+                );
+                setGridStates(prev => new Map(prev).set(symbol, gridState!));
+              }
+            }
+          }
+          continue;
+        }
+
+        // Analyze existing grid
+        const analysis = analyzeGridRecovery(symbol, gridState, currentPrice);
+
+        // Display grid status
+        const activeCount = gridState.gridLevels.filter(l => l.status === 'ACTIVE').length;
+        const { avgPrice, totalVolume } = calculateAverageEntry(gridState.gridLevels);
+        
+        setAiStatus(`[BUY SELL METHOD] ${symbol}: ${activeCount} positions | Avg: ${avgPrice.toFixed(5)} | PnL: $${analysis.unrealizedPnL.toFixed(2)}${analysis.flawDetected ? ' | FLAW!' : ''}`);
+
+        // Flaw detected - close everything
+        if (analysis.flawDetected) {
+          console.log(`[BUY SELL METHOD] Flaw detected on ${symbol}: ${analysis.flawReason}`);
+          setAiDecision(`FLAW: ${analysis.flawReason}`);
+          toast({
+            title: "BUY SELL METHOD: FLAW DETECTED",
+            description: `${symbol}: ${analysis.flawReason}`,
+            variant: "destructive",
+          });
+          await closeGridPositions(symbol, gridState);
+          continue;
+        }
+
+        // Close all for profit recovery
+        if (analysis.shouldCloseAll) {
+          console.log(`[BUY SELL METHOD] Recovery complete on ${symbol}! Closing all positions.`);
+          await closeGridPositions(symbol, gridState);
+          continue;
+        }
+
+        // Add new grid position
+        if (analysis.shouldAddPosition) {
+          const pendingLevel = gridState.gridLevels.find(l => {
+            if (l.status !== 'PENDING') return false;
+            const priceDiff = Math.abs(currentPrice - l.price);
+            const spec = getSymbolSpec(symbol);
+            return priceDiff < spec.pipSize * 0.5;
+          });
+
+          if (pendingLevel) {
+            const result = await executeGridTrade(symbol, pendingLevel, gridState);
+            if (result) {
+              gridState.gridLevels = gridState.gridLevels.map(l => 
+                l.price === pendingLevel.price ? result : l
+              );
+              gridState.averageEntryPrice = avgPrice;
+              gridState.lastGridUpdate = Date.now();
+              setGridStates(prev => new Map(prev).set(symbol, gridState!));
+              gridStateRef.current.set(symbol, gridState);
+            }
+          }
+        }
+      }
+    };
+
+    // Run grid processing every 5 seconds
+    const interval = setInterval(processBuySellMethod, 5000);
+    processBuySellMethod(); // Run immediately
+
+    return () => clearInterval(interval);
+  }, [isEnabled, activeMode, metaApiAccountId, mt5AccountId, isConnected, prices, config, signals, gridStates, initializeGrid, analyzeGridRecovery, executeGridTrade, closeGridPositions, calculateAverageEntry, getSymbolSpec, toast]);
 
   useEffect(() => {
     if (!isEnabled || !mt5AccountId || !metaApiAccountId) {

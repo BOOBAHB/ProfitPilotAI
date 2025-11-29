@@ -1,14 +1,22 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine, Line, ComposedChart, Legend } from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine, Line, ComposedChart, Legend, Scatter, Cell, ReferenceArea, ReferenceDot } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Maximize2, TrendingUp, TrendingDown, Activity, CandlestickChart, Wifi, WifiOff, BarChart3 } from "lucide-react";
+import { Maximize2, TrendingUp, TrendingDown, Activity, CandlestickChart, Wifi, WifiOff, BarChart3, ArrowUpCircle, ArrowDownCircle } from "lucide-react";
 import { useTradingData } from "@/hooks/useTradingData";
 import { useQuery } from "@tanstack/react-query";
 import { mt5Api } from "@/lib/api";
 import { RSI, MACD, BollingerBands, SMA, EMA } from "technicalindicators";
+
+export interface TradeMarker {
+  time: number;
+  price: number;
+  type: 'BUY' | 'SELL';
+  status: 'ENTRY' | 'EXIT' | 'PENDING';
+  symbol: string;
+}
 
 interface ChartDataPoint {
   time: string;
@@ -28,6 +36,9 @@ interface ChartDataPoint {
   bb_lower?: number;
   sma20?: number;
   ema9?: number;
+  buyMarker?: number;
+  sellMarker?: number;
+  markerStatus?: 'ENTRY' | 'EXIT' | 'PENDING';
 }
 
 const SYMBOLS = [
@@ -47,13 +58,15 @@ const TIMEFRAMES = [
 interface TradingChartProps {
   metaApiAccountId?: string | null;
   selectedSymbol?: string;
+  tradeMarkers?: TradeMarker[];
 }
 
-export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartProps = {}) {
+export function TradingChart({ metaApiAccountId, selectedSymbol, tradeMarkers = [] }: TradingChartProps = {}) {
   const [symbolIndex, setSymbolIndex] = useState(0);
   const [timeframe, setTimeframe] = useState('1m');
   const [activeIndicator, setActiveIndicator] = useState<'rsi' | 'macd' | null>('rsi');
   const [isMounted, setIsMounted] = useState(false);
+  const [showMarkers, setShowMarkers] = useState(true);
   const { getPrice, patterns, isConnected, hasReceivedData } = useTradingData();
   
   useEffect(() => {
@@ -75,6 +88,11 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
     staleTime: 25000,
   });
 
+  // Filter trade markers for current symbol
+  const symbolMarkers = useMemo(() => {
+    return tradeMarkers.filter(m => m.symbol === symbol);
+  }, [tradeMarkers, symbol]);
+
   // Calculate technical indicators - NO DEMO DATA, only real MT5 data
   const chartData = useMemo<ChartDataPoint[]>(() => {
     if (!candleData || candleData.length === 0) {
@@ -82,19 +100,32 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
       return [];
     }
 
-    const formattedData: ChartDataPoint[] = candleData.map((candle: any) => ({
-      time: new Date(candle.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      timestamp: new Date(candle.time).getTime(),
-      price: (candle.open + candle.close) / 2,
-      open: candle.open,
-      high: candle.high,
-      low: candle.low,
-      close: candle.close,
-      pattern: null
-    }));
+    const formattedData: ChartDataPoint[] = candleData.map((candle: any) => {
+      const candleTime = new Date(candle.time).getTime();
+      
+      // Find matching trade markers for this candle
+      const matchingMarker = symbolMarkers.find(m => {
+        const timeDiff = Math.abs(m.time - candleTime);
+        return timeDiff < 60000; // Within 1 minute
+      });
+      
+      return {
+        time: new Date(candle.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        timestamp: candleTime,
+        price: (candle.open + candle.close) / 2,
+        open: candle.open,
+        high: candle.high,
+        low: candle.low,
+        close: candle.close,
+        pattern: null,
+        buyMarker: matchingMarker?.type === 'BUY' ? matchingMarker.price : undefined,
+        sellMarker: matchingMarker?.type === 'SELL' ? matchingMarker.price : undefined,
+        markerStatus: matchingMarker?.status,
+      };
+    });
 
     return calculateIndicators(formattedData);
-  }, [candleData, symbol]);
+  }, [candleData, symbol, symbolMarkers]);
 
   function calculateIndicators(data: ChartDataPoint[]): ChartDataPoint[] {
     if (data.length < 14) return data;
@@ -232,6 +263,16 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
               onClick={() => setActiveIndicator(activeIndicator === 'macd' ? null : 'macd')}
             >
               MACD
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className={`h-8 text-[10px] px-2 ${showMarkers ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/50' : 'text-muted-foreground'}`}
+              onClick={() => setShowMarkers(!showMarkers)}
+              data-testid="toggle-markers"
+            >
+              <Activity className="h-3 w-3 mr-1" />
+              Trades
             </Button>
           </div>
         </div>
@@ -374,6 +415,89 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
                 fill="url(#colorPrice)" 
                 isAnimationActive={false}
               />
+
+              {/* Trade Markers - Buy Entries (Green arrows up) */}
+              {showMarkers && (
+                <Scatter
+                  dataKey="buyMarker"
+                  fill="#22c55e"
+                  shape={(props: any) => {
+                    const { cx, cy, payload } = props;
+                    if (payload?.buyMarker === undefined || cx === undefined || cy === undefined) return <g />;
+                    const isPending = payload?.markerStatus === 'PENDING';
+                    return (
+                      <g>
+                        <polygon
+                          points={`${cx},${cy - 10} ${cx - 6},${cy + 2} ${cx + 6},${cy + 2}`}
+                          fill={isPending ? "rgba(34, 197, 94, 0.4)" : "#22c55e"}
+                          stroke={isPending ? "rgba(34, 197, 94, 0.6)" : "#16a34a"}
+                          strokeWidth={isPending ? 1 : 2}
+                          strokeDasharray={isPending ? "3 2" : "0"}
+                        />
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={3}
+                          fill="#22c55e"
+                          stroke="#fff"
+                          strokeWidth={1}
+                        />
+                      </g>
+                    );
+                  }}
+                  isAnimationActive={false}
+                />
+              )}
+
+              {/* Trade Markers - Sell Entries (Red arrows down) */}
+              {showMarkers && (
+                <Scatter
+                  dataKey="sellMarker"
+                  fill="#ef4444"
+                  shape={(props: any) => {
+                    const { cx, cy, payload } = props;
+                    if (payload?.sellMarker === undefined || cx === undefined || cy === undefined) return <g />;
+                    const isPending = payload?.markerStatus === 'PENDING';
+                    return (
+                      <g>
+                        <polygon
+                          points={`${cx},${cy + 10} ${cx - 6},${cy - 2} ${cx + 6},${cy - 2}`}
+                          fill={isPending ? "rgba(239, 68, 68, 0.4)" : "#ef4444"}
+                          stroke={isPending ? "rgba(239, 68, 68, 0.6)" : "#dc2626"}
+                          strokeWidth={isPending ? 1 : 2}
+                          strokeDasharray={isPending ? "3 2" : "0"}
+                        />
+                        <circle
+                          cx={cx}
+                          cy={cy}
+                          r={3}
+                          fill="#ef4444"
+                          stroke="#fff"
+                          strokeWidth={1}
+                        />
+                      </g>
+                    );
+                  }}
+                  isAnimationActive={false}
+                />
+              )}
+
+              {/* Active Position Reference Lines */}
+              {showMarkers && symbolMarkers.filter(m => m.status === 'ENTRY').slice(-3).map((marker, idx) => (
+                <ReferenceLine
+                  key={`ref-${marker.time}-${idx}`}
+                  y={marker.price}
+                  stroke={marker.type === 'BUY' ? 'rgba(34, 197, 94, 0.6)' : 'rgba(239, 68, 68, 0.6)'}
+                  strokeDasharray="5 5"
+                  strokeWidth={1}
+                  label={{
+                    value: `${marker.type} @ ${marker.price.toFixed(5)}`,
+                    position: 'insideRight',
+                    fill: marker.type === 'BUY' ? '#22c55e' : '#ef4444',
+                    fontSize: 9,
+                  }}
+                />
+              ))}
             </ComposedChart>
           </ResponsiveContainer>
         )}
@@ -466,6 +590,18 @@ export function TradingChart({ metaApiAccountId, selectedSymbol }: TradingChartP
               <div className="w-1.5 h-1.5 rounded-full bg-purple-500" />
               BB
             </span>
+            {showMarkers && symbolMarkers.length > 0 && (
+              <>
+                <span className="flex items-center gap-1">
+                  <ArrowUpCircle className="w-3 h-3 text-green-500" />
+                  Buy ({symbolMarkers.filter(m => m.type === 'BUY').length})
+                </span>
+                <span className="flex items-center gap-1">
+                  <ArrowDownCircle className="w-3 h-3 text-red-500" />
+                  Sell ({symbolMarkers.filter(m => m.type === 'SELL').length})
+                </span>
+              </>
+            )}
             <span className="flex items-center gap-1">
               <div className="w-1.5 h-1.5 rounded-full bg-orange-500" />
               SMA
