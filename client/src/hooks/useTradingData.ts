@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, startTransition } from 'react';
 import { tradingWS, WebSocketMessage } from '@/lib/websocket';
 
 export interface PriceData {
@@ -99,6 +99,29 @@ export function useTradingData() {
   const [hasReceivedData, setHasReceivedData] = useState(false);
   const [lastUpdateTime, setLastUpdateTime] = useState<Date | null>(null);
   const mountedRef = useRef(true);
+  
+  // LIGHTNING FAST: RAF-batched price updates for 60fps smooth rendering
+  const pricesRef = useRef<Map<string, PriceData>>(new Map());
+  const pendingPricesRef = useRef<Map<string, PriceData>>(new Map());
+  const rafIdRef = useRef<number | null>(null);
+  
+  // Flush pending prices to state at display refresh rate (60fps)
+  const flushPrices = useCallback(() => {
+    if (!mountedRef.current) return;
+    
+    // Merge pending into canonical prices ref
+    pendingPricesRef.current.forEach((price, symbol) => {
+      pricesRef.current.set(symbol, price);
+    });
+    pendingPricesRef.current.clear();
+    
+    // Update React state with fresh Map (triggers render)
+    startTransition(() => {
+      setPrices(new Map(pricesRef.current));
+    });
+    
+    rafIdRef.current = null;
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -117,17 +140,19 @@ export function useTradingData() {
       
       switch (message.type) {
         case 'PRICE_UPDATE':
-          setPrices(prev => {
-            const newPrices = new Map(prev);
-            newPrices.set(message.symbol, {
-              symbol: message.symbol,
-              bid: message.bid,
-              ask: message.ask,
-              time: message.time,
-              source: message.source || 'metaapi',
-            });
-            return newPrices;
+          // LIGHTNING FAST: Batch ticks, render at 60fps for smooth visuals
+          pendingPricesRef.current.set(message.symbol, {
+            symbol: message.symbol,
+            bid: message.bid,
+            ask: message.ask,
+            time: message.time,
+            source: message.source || 'metaapi',
           });
+          
+          // Schedule flush at next animation frame (if not already scheduled)
+          if (rafIdRef.current === null) {
+            rafIdRef.current = requestAnimationFrame(flushPrices);
+          }
           break;
 
         case 'PATTERN_DETECTED':
@@ -219,8 +244,13 @@ export function useTradingData() {
       mountedRef.current = false;
       unsubscribeConnection();
       unsubscribe();
+      // Cancel any pending price flush
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
     };
-  }, []);
+  }, [flushPrices]);
 
   const getPrice = useCallback((symbol: string) => prices.get(symbol), [prices]);
   
