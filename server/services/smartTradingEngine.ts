@@ -474,25 +474,36 @@ class SmartTradingEngine {
     let tpMultiplier = 1.5;
     let slMultiplier = 1.0;
 
-    if (marketRegime.regime === 'TRENDING') {
-      tpMultiplier = 2.5;
-    } else if (marketRegime.regime === 'RANGING') {
+    // ADAPTIVE TP BASED ON CONFIDENCE - Higher confidence = tighter TP for quick profits
+    if (confidence >= 0.80) {
+      tpMultiplier = 0.8; // High confidence - take quick profits
+    } else if (confidence >= 0.70) {
+      tpMultiplier = 1.0;
+    } else if (confidence >= 0.60) {
       tpMultiplier = 1.2;
+    }
+
+    if (marketRegime.regime === 'TRENDING') {
+      tpMultiplier *= 1.5; // Extend a bit in trends
+    } else if (marketRegime.regime === 'RANGING') {
+      tpMultiplier *= 0.9; // Quick profits in ranges
       slMultiplier = 0.7;
     } else if (marketRegime.regime === 'VOLATILE') {
-      tpMultiplier = 2.0;
+      tpMultiplier *= 0.85; // Quick profits in volatile
       slMultiplier = 1.3;
     }
 
-    if (indicators.confluenceScore >= 5) tpMultiplier *= 1.3;
-    if (!isOptimalSession) tpMultiplier *= 0.8;
-    if (this.config.aggressiveMode) tpMultiplier *= 1.2;
+    // Strong confluence = take profits faster
+    if (indicators.confluenceScore >= 5) tpMultiplier *= 0.9;
+    if (!isOptimalSession) tpMultiplier *= 0.85;
+    if (this.config.aggressiveMode) tpMultiplier *= 0.9; // Aggressive = quick profits
 
     let takeProfitPips = Math.round(atr * pipMultiplier * tpMultiplier);
     let stopLossPips = Math.round(atr * pipMultiplier * slMultiplier);
 
-    const minTP = isGold ? 30 : isSilver ? 8 : 8;
-    const maxTP = isGold ? 800 : isSilver ? 150 : 80;
+    // Tighter ranges for quick profit capture
+    const minTP = isGold ? 25 : isSilver ? 5 : 5;
+    const maxTP = isGold ? 400 : isSilver ? 80 : 40;
     const minSL = isGold ? 20 : isSilver ? 4 : 5;
     const maxSL = isGold ? 400 : isSilver ? 80 : 40;
 

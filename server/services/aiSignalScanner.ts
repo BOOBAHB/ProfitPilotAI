@@ -385,7 +385,8 @@ class AISignalScanner {
             atr,
             indicators,
             marketRegime,
-            tradingSession.isOptimal
+            tradingSession.isOptimal,
+            pattern.confidence // Pass pattern confidence for adaptive TP
           );
 
           const grade = this.calculateTradeGrade(
@@ -437,7 +438,8 @@ class AISignalScanner {
             atr,
             indicators,
             marketRegime,
-            tradingSession.isOptimal
+            tradingSession.isOptimal,
+            confidence // Pass calculated confidence for adaptive TP
           );
 
           const grade = this.calculateTradeGrade(
@@ -563,7 +565,8 @@ class AISignalScanner {
     atr: number,
     indicators: IndicatorConfluence,
     regime: MarketRegime,
-    isOptimalSession: boolean
+    isOptimalSession: boolean,
+    patternConfidence: number = 0.6
   ): AdaptiveRiskParams {
     const isGold = symbol.includes('XAU');
     const isSilver = symbol.includes('XAG');
@@ -572,36 +575,61 @@ class AISignalScanner {
     let pipMultiplier = isGold ? 10 : isSilver ? 100 : isJPY ? 100 : 10000;
     let atrPips = atr * pipMultiplier;
     
+    // Adaptive TP based on signal confidence - high confidence = tighter TP for quick profits
     let tpMultiplier = 1.5;
     let slMultiplier = 1.0;
     
+    // ADAPTIVE TP BASED ON PATTERN CONFIDENCE
+    // Higher confidence = we're more certain, so use tighter TP to lock in quick profits
+    // Lower confidence = wider TP to let winners run if we're less sure
+    if (patternConfidence >= 0.80) {
+      // Very high confidence - tight TP for quick profit capture
+      tpMultiplier = 0.8; // Quick 8-pip scalp on majors
+    } else if (patternConfidence >= 0.70) {
+      // High confidence - moderate TP
+      tpMultiplier = 1.0;
+    } else if (patternConfidence >= 0.60) {
+      // Good confidence - standard TP
+      tpMultiplier = 1.2;
+    } else {
+      // Lower confidence - wider TP, let it run
+      tpMultiplier = 1.5;
+    }
+    
+    // Adjust for market regime
     if (regime.regime === 'TRENDING') {
-      tpMultiplier = 2.0;
+      // In trends, let winners run a bit more
+      tpMultiplier *= 1.3;
       slMultiplier = 1.0;
     } else if (regime.regime === 'RANGING') {
-      tpMultiplier = 1.2;
+      // In ranges, take profits quickly at range boundaries
+      tpMultiplier *= 0.9;
       slMultiplier = 0.8;
     } else if (regime.regime === 'VOLATILE') {
-      tpMultiplier = 1.8;
+      // In volatile markets, quick profits are safer
+      tpMultiplier *= 0.85;
       slMultiplier = 1.2;
     }
 
+    // Strong confluence = tighter TP to lock in profits faster
     if (indicators.confluenceScore >= 5) {
-      tpMultiplier *= 1.2;
+      tpMultiplier *= 0.9; // Very strong signal - take profit quickly
     } else if (indicators.confluenceScore >= 4) {
-      tpMultiplier *= 1.1;
+      tpMultiplier *= 0.95;
     }
 
+    // Off-session trades need tighter TPs
     if (!isOptimalSession) {
-      tpMultiplier *= 0.8;
+      tpMultiplier *= 0.85;
       slMultiplier *= 1.1;
     }
 
     let takeProfitPips = Math.round(atrPips * tpMultiplier);
     let stopLossPips = Math.round(atrPips * slMultiplier);
     
-    const minTP = isGold ? 50 : isSilver ? 10 : 10;
-    const maxTP = isGold ? 500 : isSilver ? 100 : 50;
+    // Tighter ranges for quick profit capture
+    const minTP = isGold ? 30 : isSilver ? 5 : 5;  // Lower min for quick scalps
+    const maxTP = isGold ? 300 : isSilver ? 60 : 30; // Lower max for profit locking
     const minSL = isGold ? 30 : isSilver ? 5 : 8;
     const maxSL = isGold ? 300 : isSilver ? 50 : 30;
     
