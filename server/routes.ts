@@ -4,14 +4,10 @@ import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
 import { getMetaApiService, hasMetaApiToken } from "./services/metaapi";
 import { patternRecognitionService } from "./services/patternRecognition";
-import { insertMt5AccountSchema, insertTradeSchema, insertKrakenAccountSchema } from "@shared/schema";
+import { insertMt5AccountSchema, insertTradeSchema } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
 import { metaApiCache } from "./services/metaapiCache";
 import { MetaApiStreamService, type TickData } from "./services/metaapiStream";
-import { getBinanceStream, isCryptoSymbol, BinanceStreamService } from "./services/binanceStream";
-import { getKrakenTrading } from "./services/krakenTrading";
-import { getExchangeRouter } from "./services/exchangeRouter";
-import { encrypt, decrypt } from "./utils/encryption";
 
 // Store active WebSocket connections
 const wsClients = new Set<WebSocket>();
@@ -23,7 +19,6 @@ let simulatedDataInterval: NodeJS.Timeout | null = null;
 let simulatedPatternInterval: NodeJS.Timeout | null = null;
 let marketDataStreamCleanup: (() => void) | null = null;
 let metaApiStreamService: MetaApiStreamService | null = null;
-let binanceStreamService: BinanceStreamService | null = null;
 let useWebSocketStreaming = true; // ENABLED - Now using Socket.IO v2 client for MetaAPI compatibility
 
 export async function registerRoutes(
@@ -359,37 +354,29 @@ export async function registerRoutes(
       const metaApi = getMetaApiService();
       const symbols = await metaApi.getSymbols(metaApiAccountId);
       
-      // Categorize symbols
-      const cryptoSymbols = symbols.filter((s: string) => 
-        s.includes('BTC') || s.includes('ETH') || s.includes('LTC') || s.includes('XRP') ||
-        s.includes('ADA') || s.includes('DOT') || s.includes('SOL') || s.includes('DOGE') ||
-        s.includes('BNB') || s.includes('LINK') || s.includes('UNI') || s.includes('AVAX') ||
-        s.includes('MATIC') || s.includes('ATOM') || s.includes('XLM') || s.includes('ALGO') ||
-        s.includes('NEAR') || s.includes('APT') || s.includes('ARB') || s.includes('OP') ||
-        s.includes('SHIB') || s.includes('PEPE') || s.includes('FLOKI') || s.includes('BCH') ||
-        s.includes('EOS') || s.includes('TRX') || s.includes('XMR') || s.includes('ETC') ||
-        s.includes('FIL') || s.includes('VET') || s.includes('SAND') || s.includes('MANA') ||
-        s.includes('AXS') || s.includes('FTM') || s.includes('INJ') || s.includes('RUNE')
-      );
-      
+      // Categorize symbols - Forex and CFD only
       const forexSymbols = symbols.filter((s: string) => 
-        (s.length === 6 && !cryptoSymbols.includes(s)) ||
         s.includes('EUR') || s.includes('GBP') || s.includes('JPY') || s.includes('CHF') ||
-        s.includes('AUD') || s.includes('CAD') || s.includes('NZD')
-      ).filter((s: string) => !cryptoSymbols.includes(s) && !s.includes('XAU') && !s.includes('XAG'));
+        s.includes('AUD') || s.includes('CAD') || s.includes('NZD') || s.includes('USD')
+      ).filter((s: string) => !s.includes('XAU') && !s.includes('XAG'));
       
       const metalSymbols = symbols.filter((s: string) => 
         s.includes('XAU') || s.includes('XAG') || s.includes('GOLD') || s.includes('SILVER')
       );
+
+      const indexSymbols = symbols.filter((s: string) =>
+        s.includes('US30') || s.includes('US100') || s.includes('SPX') || s.includes('NAS') ||
+        s.includes('DAX') || s.includes('FTSE') || s.includes('JP225') || s.includes('UK100')
+      );
       
       res.json({
         total: symbols.length,
-        crypto: cryptoSymbols,
-        forex: forexSymbols.slice(0, 30), // Limit to top 30
+        forex: forexSymbols.slice(0, 30),
         metals: metalSymbols,
-        cryptoCount: cryptoSymbols.length,
+        indices: indexSymbols,
         forexCount: forexSymbols.length,
-        metalsCount: metalSymbols.length
+        metalsCount: metalSymbols.length,
+        indicesCount: indexSymbols.length
       });
     } catch (error: any) {
       console.error("Get symbols error:", error);
@@ -1066,10 +1053,9 @@ export async function registerRoutes(
         console.log('[Real-Time] Using WebSocket streaming for zero latency');
         // Still run pattern analysis on interval
         const metaApi = getMetaApiService();
-        // Forex priority, then major crypto for pattern analysis
-        const forexSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'];
-        const cryptoSymbols = ['BTCUSD', 'ETHUSD', 'LTCUSD', 'SOLUSD', 'ADAUSD', 'DOTUSD', 'BCHUSD', 'EOSUSD', 'DOGUSD', 'XLMUSD'];
-        const symbols = [...forexSymbols, ...cryptoSymbols];
+        // Forex and CFD symbols for pattern analysis
+        const forexSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'USDCAD', 'USDCHF', 'NZDUSD', 'XAGUSD'];
+        const symbols = forexSymbols;
         
         const patternInterval = setInterval(async () => {
           for (const symbol of symbols) {
@@ -1102,10 +1088,9 @@ export async function registerRoutes(
 
     try {
       const metaApi = getMetaApiService();
-      // Priority symbols for fast polling - Forex first, then major crypto
-      const forexSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY'];
-      const cryptoSymbols = ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'ADAUSD', 'DOTUSD', 'DOGEUSD', 'LINKUSD', 'AVAXUSD', 'MATICUSD'];
-      const symbols = [...forexSymbols, ...cryptoSymbols];
+      // Priority symbols for fast polling - Forex and CFD only
+      const forexSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'USDCAD', 'USDCHF', 'NZDUSD', 'XAGUSD'];
+      const symbols = forexSymbols;
 
       // Poll for prices every 15 seconds (was 5s) to reduce API calls
       const pollPrices = async () => {
@@ -1469,380 +1454,6 @@ export async function registerRoutes(
     console.log('Started simulated data stream for demo mode');
   }
 
-  // Start Kraken 24/7 crypto streaming (works even when forex markets closed)
-  async function startCryptoStreaming() {
-    try {
-      console.log('[Kraken] Starting 24/7 crypto price streaming...');
-      binanceStreamService = getBinanceStream();
-      
-      // Set up price callback to broadcast to all clients
-      binanceStreamService.onPrice((price) => {
-        broadcast({
-          type: "CRYPTO_PRICE_UPDATE",
-          symbol: price.symbol,
-          bid: price.bid,
-          ask: price.ask,
-          price: price.price,
-          time: price.time,
-          source: 'kraken',
-          realtime: true
-        });
-        
-        // Also broadcast as regular PRICE_UPDATE for compatibility
-        broadcast({
-          type: "PRICE_UPDATE",
-          symbol: price.symbol,
-          bid: price.bid,
-          ask: price.ask,
-          time: price.time,
-          source: 'kraken',
-          realtime: true
-        });
-      });
-
-      await binanceStreamService.connect();
-      console.log('[Kraken] ✓ 24/7 crypto streaming active!');
-      return true;
-    } catch (error) {
-      console.error('[Kraken] Failed to start streaming:', error);
-      return false;
-    }
-  }
-
-  // ======== KRAKEN TRADING ROUTES ========
-
-  // Get Kraken trading service status
-  app.get("/api/kraken/status", (req, res) => {
-    const krakenTrading = getKrakenTrading();
-    res.json({
-      configured: krakenTrading.isConfigured(),
-      connected: krakenTrading.getConnectionStatus(),
-      supportedSymbols: krakenTrading.getSupportedSymbols()
-    });
-  });
-
-  // Connect Kraken account with API credentials
-  app.post("/api/kraken/connect", async (req, res) => {
-    try {
-      const validation = insertKrakenAccountSchema.safeParse(req.body);
-      if (!validation.success) {
-        return res.status(400).json({ 
-          error: fromZodError(validation.error).message 
-        });
-      }
-
-      const { userId, nickname, apiKey, apiSecret } = validation.data;
-      
-      // Validate credentials with Kraken
-      const krakenTrading = getKrakenTrading();
-      krakenTrading.setCredentials(apiKey, apiSecret);
-      
-      const isValid = await krakenTrading.validateCredentials();
-      if (!isValid) {
-        return res.status(401).json({ 
-          error: "Invalid Kraken API credentials. Please check your API key and secret." 
-        });
-      }
-
-      // Get initial balance
-      const balanceData = await krakenTrading.getBalance();
-
-      // Save to database with encrypted API secret
-      const krakenAccount = await storage.createKrakenAccount({
-        userId,
-        nickname: nickname || "Kraken Account",
-        apiKey,
-        apiSecret: encrypt(apiSecret)
-      });
-
-      await storage.updateKrakenAccountConnection(krakenAccount.id, true, balanceData.totalUSD);
-
-      res.json({ 
-        success: true, 
-        accountId: krakenAccount.id,
-        balance: balanceData.totalUSD,
-        balances: balanceData.balances
-      });
-    } catch (error: any) {
-      console.error("Kraken connection error:", error);
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Get Kraken accounts for user
-  app.get("/api/kraken/accounts", async (req, res) => {
-    try {
-      const { userId } = req.query;
-      if (!userId) {
-        return res.status(400).json({ error: "userId is required" });
-      }
-
-      const accounts = await storage.getKrakenAccountsByUserId(userId as string);
-      res.json(accounts);
-    } catch (error: any) {
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Disconnect Kraken account
-  app.delete("/api/kraken/disconnect/:accountId", async (req, res) => {
-    try {
-      const { accountId } = req.params;
-      
-      await storage.deleteKrakenAccount(accountId);
-      
-      res.json({ success: true, message: "Kraken account disconnected successfully" });
-    } catch (error: any) {
-      console.error("Kraken disconnect error:", error);
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Get Kraken balance
-  app.get("/api/kraken/balance/:accountId", async (req, res) => {
-    try {
-      const { accountId } = req.params;
-      
-      const account = await storage.getKrakenAccount(accountId);
-      if (!account) {
-        return res.status(404).json({ error: "Kraken account not found" });
-      }
-
-      const krakenTrading = getKrakenTrading();
-      krakenTrading.setCredentials(account.apiKey, decrypt(account.apiSecret));
-      
-      const balanceData = await krakenTrading.getBalance();
-      
-      // Update last balance in database
-      await storage.updateKrakenAccountBalance(accountId, balanceData.totalUSD);
-
-      res.json(balanceData);
-    } catch (error: any) {
-      console.error("Get Kraken balance error:", error);
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Get Kraken open orders
-  app.get("/api/kraken/orders/:accountId", async (req, res) => {
-    try {
-      const { accountId } = req.params;
-      
-      const account = await storage.getKrakenAccount(accountId);
-      if (!account) {
-        return res.status(404).json({ error: "Kraken account not found" });
-      }
-
-      const krakenTrading = getKrakenTrading();
-      krakenTrading.setCredentials(account.apiKey, decrypt(account.apiSecret));
-      
-      const orders = await krakenTrading.getOpenOrders();
-      res.json(orders);
-    } catch (error: any) {
-      console.error("Get Kraken orders error:", error);
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Get Kraken trade history
-  app.get("/api/kraken/trades/:accountId", async (req, res) => {
-    try {
-      const { accountId } = req.params;
-      const limit = parseInt(req.query.limit as string) || 50;
-      
-      const account = await storage.getKrakenAccount(accountId);
-      if (!account) {
-        return res.status(404).json({ error: "Kraken account not found" });
-      }
-
-      const krakenTrading = getKrakenTrading();
-      krakenTrading.setCredentials(account.apiKey, decrypt(account.apiSecret));
-      
-      const trades = await krakenTrading.getTradeHistory(limit);
-      res.json(trades);
-    } catch (error: any) {
-      console.error("Get Kraken trades error:", error);
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Execute trade on Kraken
-  app.post("/api/kraken/trade", async (req, res) => {
-    try {
-      const { krakenAccountId, symbol, type, volume, orderType, price, stopLoss, takeProfit } = req.body;
-
-      if (!krakenAccountId || !symbol || !type || !volume) {
-        return res.status(400).json({ error: "Missing required fields: krakenAccountId, symbol, type, volume" });
-      }
-
-      const account = await storage.getKrakenAccount(krakenAccountId);
-      if (!account) {
-        return res.status(404).json({ error: "Kraken account not found" });
-      }
-
-      const krakenTrading = getKrakenTrading();
-      krakenTrading.setCredentials(account.apiKey, decrypt(account.apiSecret));
-
-      // Check if symbol is supported
-      if (!krakenTrading.isSymbolSupported(symbol)) {
-        return res.status(400).json({ 
-          error: `Symbol ${symbol} is not supported on Kraken`,
-          supportedSymbols: krakenTrading.getSupportedSymbols()
-        });
-      }
-
-      let result;
-      const oType = orderType || 'market';
-      
-      if (oType === 'market') {
-        result = await krakenTrading.placeMarketOrder({
-          symbol,
-          type: type.toLowerCase(),
-          volume: parseFloat(volume)
-        });
-      } else if (oType === 'limit' && price) {
-        result = await krakenTrading.placeLimitOrder({
-          symbol,
-          type: type.toLowerCase(),
-          volume: parseFloat(volume),
-          price: parseFloat(price)
-        });
-      } else if (oType === 'stop-loss' && stopLoss) {
-        result = await krakenTrading.placeStopLossOrder({
-          symbol,
-          type: type.toLowerCase(),
-          volume: parseFloat(volume),
-          stopPrice: parseFloat(stopLoss)
-        });
-      } else if (oType === 'take-profit' && takeProfit) {
-        result = await krakenTrading.placeTakeProfitOrder({
-          symbol,
-          type: type.toLowerCase(),
-          volume: parseFloat(volume),
-          takeProfitPrice: parseFloat(takeProfit)
-        });
-      } else {
-        return res.status(400).json({ error: "Invalid order type or missing price/stopLoss/takeProfit" });
-      }
-
-      // Save trade to database
-      const krakenTrade = await storage.createKrakenTrade({
-        krakenAccountId,
-        txid: result.orderId,
-        symbol,
-        type: type.toLowerCase(),
-        orderType: oType,
-        volume: volume.toString(),
-        price: price?.toString() || "0",
-        cost: "0",
-        fee: "0",
-        status: "open"
-      });
-
-      // Broadcast trade execution
-      broadcast({
-        type: "KRAKEN_TRADE_EXECUTED",
-        trade: krakenTrade,
-        exchange: 'kraken'
-      });
-
-      res.json({ success: true, trade: krakenTrade, result });
-    } catch (error: any) {
-      console.error("Kraken trade execution error:", error);
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // Cancel Kraken order
-  app.post("/api/kraken/cancel-order", async (req, res) => {
-    try {
-      const { krakenAccountId, orderId } = req.body;
-
-      if (!krakenAccountId || !orderId) {
-        return res.status(400).json({ error: "Missing krakenAccountId or orderId" });
-      }
-
-      const account = await storage.getKrakenAccount(krakenAccountId);
-      if (!account) {
-        return res.status(404).json({ error: "Kraken account not found" });
-      }
-
-      const krakenTrading = getKrakenTrading();
-      krakenTrading.setCredentials(account.apiKey, decrypt(account.apiSecret));
-      
-      const result = await krakenTrading.cancelOrder(orderId);
-
-      broadcast({
-        type: "KRAKEN_ORDER_CANCELLED",
-        orderId,
-        exchange: 'kraken'
-      });
-
-      res.json({ success: true, ...result });
-    } catch (error: any) {
-      console.error("Cancel Kraken order error:", error);
-      res.status(500).json({ error: error.message });
-    }
-  });
-
-  // ======== EXCHANGE ROUTER ROUTES ========
-
-  // Get exchange router status
-  app.get("/api/exchange/status", (req, res) => {
-    const router = getExchangeRouter();
-    res.json(router.getStatus());
-  });
-
-  // Route a symbol to the best exchange
-  app.get("/api/exchange/route/:symbol", (req, res) => {
-    const { symbol } = req.params;
-    const router = getExchangeRouter();
-    res.json(router.routeSymbol(symbol));
-  });
-
-  // Get routing table for multiple symbols
-  app.post("/api/exchange/routing-table", (req, res) => {
-    const { symbols } = req.body;
-    if (!symbols || !Array.isArray(symbols)) {
-      return res.status(400).json({ error: "symbols array is required" });
-    }
-    const router = getExchangeRouter();
-    res.json(router.getRoutingTable(symbols));
-  });
-
-  // Set preferred exchange
-  app.post("/api/exchange/preference", (req, res) => {
-    const { exchange, autoRouting } = req.body;
-    const router = getExchangeRouter();
-    
-    if (exchange) {
-      router.setPreferredExchange(exchange);
-    }
-    if (autoRouting !== undefined) {
-      router.setAutoRouting(autoRouting);
-    }
-    
-    res.json(router.getStatus());
-  });
-
-  // API endpoint to get Binance stream status
-  app.get("/api/binance/status", (req, res) => {
-    if (binanceStreamService) {
-      res.json(binanceStreamService.getStatus());
-    } else {
-      res.json({ connected: false, symbols: [], lastUpdate: null });
-    }
-  });
-
-  // API endpoint to get all current Binance prices
-  app.get("/api/binance/prices", (req, res) => {
-    if (binanceStreamService) {
-      res.json(binanceStreamService.getAllPrices());
-    } else {
-      res.json([]);
-    }
-  });
-
   // Check for any existing connected accounts and start real streaming
   async function checkExistingConnections() {
     try {
@@ -1861,9 +1472,6 @@ export async function registerRoutes(
       startSimulatedDataStream();
     }
   }
-
-  // Start CoinCap crypto streaming first (always available 24/7)
-  startCryptoStreaming();
 
   // Check for existing connections on startup
   checkExistingConnections();

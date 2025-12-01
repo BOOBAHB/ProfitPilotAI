@@ -569,14 +569,8 @@ export class PatternRecognitionService {
     return { rsi, macd, bollinger, stochastic, adx, confluenceScore, direction };
   }
 
-  // Trading session filter - Best times to trade
-  // Crypto symbols override: always optimal (24/7 markets)
+  // Trading session filter - Best times to trade for Forex/CFD
   isOptimalTradingSession(symbol?: string): TradingSession {
-    // Crypto symbols trade 24/7 - always optimal
-    if (symbol && this.isCryptoSymbol(symbol)) {
-      return { isOptimal: true, session: 'Crypto 24/7', reason: 'Crypto markets trade 24/7' };
-    }
-
     const now = new Date();
     const utcHour = now.getUTCHours();
 
@@ -595,14 +589,6 @@ export class PatternRecognitionService {
     }
 
     return { isOptimal: false, session: 'Off-hours', reason: 'Low liquidity, avoid trading' };
-  }
-
-  // Check if symbol is a cryptocurrency
-  isCryptoSymbol(symbol: string): boolean {
-    const cryptoPatterns = ['BTC', 'ETH', 'LTC', 'XRP', 'SOL', 'ADA', 'DOG', 'DOT', 'LINK', 
-      'AVAX', 'MATIC', 'BNB', 'ATOM', 'XLM', 'SHIB', 'PEPE', 'BCH', 'EOS', 'NEO', 'ALGO',
-      'NEAR', 'APT', 'ARB', 'OP', 'FLOKI', 'UNI', 'AAVE', 'TRX', 'XMR', 'ETC'];
-    return cryptoPatterns.some(pattern => symbol.toUpperCase().includes(pattern));
   }
 
   // ============ MULTI-TIMEFRAME ANALYSIS ============

@@ -1,6 +1,6 @@
 # Overview
 
-This is a Quantum AI Trader application - an automated trading platform that integrates with MetaTrader 5 for executing forex and cryptocurrency trades. The application features real-time market data streaming, AI-powered pattern recognition for detecting candlestick patterns, automated trade signal generation, and live trade execution capabilities. Built as a full-stack TypeScript application with React frontend and Express backend, it provides a futuristic dashboard interface for monitoring trading performance, analyzing patterns, and managing MT5 account connections. Now includes simulated profit withdrawal functionality via e-transfer request system for prototype compliance.
+This is a Quantum AI Trader application - an automated Forex/CFD trading platform that integrates with MetaTrader 5 for executing trades. The application features real-time market data streaming, AI-powered pattern recognition for detecting candlestick patterns, automated trade signal generation, and live trade execution capabilities. Built as a full-stack TypeScript application with React frontend and Express backend, it provides a futuristic dashboard interface for monitoring trading performance, analyzing patterns, and managing MT5 account connections. Includes simulated profit withdrawal functionality via e-transfer request system for prototype compliance. **IMPORTANT: This application is strictly Forex/CFD only - all cryptocurrency functionality has been removed per user requirement.**
 
 # User Preferences
 
@@ -92,21 +92,11 @@ Each detected pattern includes confidence score, type classification, and recomm
 
 **Trade Quality Grading**: Scores trades from A to F based on pattern confidence, indicator confluence, trading session, and market regime. Only A and B grade trades are executed.
 
-**Trading Session Filter**: Prioritizes optimal trading times:
+**Trading Session Filter**: Prioritizes optimal trading times for Forex/CFD:
 - London-NY Overlap (13:00-17:00 UTC) - Highest liquidity
 - London Session (08:00-17:00 UTC) - Good for European pairs
 - New York Session (13:00-22:00 UTC) - Good for USD pairs
 - Asian Session - Lower volatility, JPY pairs only
-- Crypto markets trade 24/7 with no session restrictions
-
-**Cryptocurrency Trading Integration**: Full crypto market coverage via MT5 broker:
-- **Major Crypto**: BTCUSD, ETHUSD, LTCUSD, XRPUSD, BCHUSD
-- **DeFi Tokens**: ADAUSD, DOTUSD, SOLUSD, AVAXUSD, MATICUSD, LINKUSD, UNIUSD, AAVEUSD
-- **Meme Coins**: DOGEUSD, SHIBUSD, PEPEUSD, FLOKIUSD
-- **Layer 1 Chains**: BNBUSD, ATOMUSD, NEOUSD, EOSUSD, ALGOUSD, NEARUSD, APTOUSD, ARBUSD, OPUSD
-- **CryptoMarket Panel**: Dedicated dashboard component with category filtering (Major, DeFi, L1, Meme), live prices, and click-to-chart selection
-- **Staggered Subscriptions**: Crypto symbols subscribe with delays to avoid API rate limits
-- **24/7 Trading**: Crypto pairs bypass forex session filters for round-the-clock trading
 
 **Multi-Timeframe Analysis**: Infrastructure for confirming M1 signals on M5 and M15 timeframes (timeframe trend analysis with EMA alignment and ADX).
 
@@ -119,30 +109,12 @@ Each detected pattern includes confidence score, type classification, and recomm
 - **Configuration**: Grid spacing, max positions, and recovery multipliers are adjustable in AutoTrader settings
 - Marker types: `PENDING` (dashed, semi-transparent), `ENTRY` (solid, with price labels)
 
-**Dual Price Streaming Architecture**: The system uses two WebSocket streaming sources for comprehensive market coverage:
-- **MetaAPI WebSocket**: Primary source for forex and MT5 crypto CFD prices. Provides execution-ready prices for actual trading. Uses Socket.IO v2 for real-time streaming with automatic subscription management.
-- **Kraken WebSocket**: Secondary 24/7 crypto price streaming (`server/services/binanceStream.ts`). Provides live crypto prices even when forex markets are closed (weekends/holidays). No authentication required for public ticker data.
-- **Source Tracking**: Each price update includes a `source` field ('metaapi' or 'kraken') allowing the frontend to distinguish price origins and display appropriate indicators.
-
-**Kraken Trading Integration**: Full Kraken exchange integration for spot cryptocurrency trading:
-- **Kraken REST API**: (`server/services/krakenTrading.ts`) Authenticated trading via HMAC-SHA512 signed requests. Supports market, limit, stop-loss, and take-profit orders.
-- **Supported Pairs**: BTCUSD, ETHUSD, SOLUSD, ADAUSD, DOTUSD, LINKUSD, AVAXUSD, DOGEUSD, SHIBUSD, LTCUSD, BCHUSD, XRPUSD, ATOMUSD, XLMUSD, EOSUSD, UNIUSD, AAVEUSD
-- **Symbol Mapping**: Automatic conversion between standard format (BTCUSD) and Kraken format (XXBTZUSD, XDG for DOGE)
-- **Account Management**: Store multiple Kraken accounts per user, track balances, view order/trade history
-- **Database Schema**: `krakenAccounts` and `krakenTrades` tables for persistent storage
-
-**Exchange Router Service**: (`server/services/exchangeRouter.ts`) Intelligent trade routing between MetaAPI and Kraken:
-- **Auto-Routing**: Automatically selects the best exchange based on symbol type and market hours
-- **Weekend Trading**: Routes crypto trades to Kraken when forex markets are closed (Friday 22:00 UTC - Sunday 22:00 UTC)
-- **Forex Protection**: Blocks forex trades when markets are closed with clear error messages
-- **Manual Override**: Users can set preferred exchange and disable auto-routing
-- **Market Session Detection**: Identifies current trading session (Asian, London, NY, Overlap) for optimal timing
-- **API Endpoints**: `/api/exchange/status`, `/api/exchange/route/:symbol`, `/api/exchange/preference`
-- **Crypto Pairs via Kraken**: BTC, ETH, SOL, ADA, DOT, LINK, AVAX, DOGE (XDG), SHIB, LTC, BCH, XRP, ATOM, XLM with USD pairs.
+**Real-Time Price Streaming**: MetaAPI WebSocket provides tick-by-tick market data for Forex/CFD symbols:
+- **MetaAPI WebSocket**: Primary source for forex and CFD prices. Provides execution-ready prices for actual trading. Uses Socket.IO v2 for real-time streaming with automatic subscription management.
+- **Supported Symbols**: EURUSD, GBPUSD, USDJPY, AUDUSD, XAUUSD, EURGBP, EURJPY, GBPJPY, USDCHF, NZDUSD, USDCAD, XAGUSD
 
 **WebSocket Communication**: The `ws` library provides WebSocket server functionality. Broadcasts real-time updates to all connected clients for:
-- Price updates (bid/ask) with source tracking
-- Crypto price updates from Kraken (CRYPTO_PRICE_UPDATE message type)
+- Price updates (bid/ask)
 - Pattern detection events
 - Trade signal generation
 - Trade execution confirmations

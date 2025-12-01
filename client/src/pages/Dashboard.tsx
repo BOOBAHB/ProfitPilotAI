@@ -1,17 +1,15 @@
 import { useState, useEffect, useCallback } from "react";
 import { ForexWorkspace } from "@/components/workspaces/ForexWorkspace";
-import { CryptoWorkspace } from "@/components/workspaces/CryptoWorkspace";
 import { NotificationCenter } from "@/components/dashboard/NotificationCenter";
 import { ProSidebar, type WindowVisibility } from "@/components/dashboard/ProSidebar";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { 
-  Sun, Moon, DollarSign, Bitcoin, Bot, Activity,
+  Sun, Moon, DollarSign, Bot, Activity,
   Monitor, Smartphone, Clock, Wifi, WifiOff, TrendingUp,
-  BarChart3, Zap, Shield, Menu, PanelLeftClose, PanelLeft
+  BarChart3, Zap, Shield, PanelLeftClose, PanelLeft
 } from "lucide-react";
 import { useTheme } from "@/hooks/useTheme";
-import { useMarket, type MarketType } from "@/contexts/MarketContext";
+import { useMarket } from "@/contexts/MarketContext";
 import { useTradingData } from "@/hooks/useTradingData";
 
 type ViewMode = 'desktop' | 'ios';
@@ -28,7 +26,7 @@ const DEFAULT_WINDOW_VISIBILITY: WindowVisibility = {
 const STORAGE_KEY = 'quantum-window-visibility';
 
 export default function Dashboard() {
-  const { selectedMarket, setSelectedMarket, forexAiEnabled, cryptoAiEnabled } = useMarket();
+  const { forexAiEnabled } = useMarket();
   const [viewMode, setViewMode] = useState<ViewMode>('desktop');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
@@ -143,7 +141,7 @@ export default function Dashboard() {
                     QUANTUM AI
                   </h1>
                   <p className="text-[9px] text-muted-foreground uppercase tracking-widest">
-                    Terminal
+                    Forex Terminal
                   </p>
                 </div>
               </div>
@@ -151,47 +149,19 @@ export default function Dashboard() {
               {/* Divider */}
               <div className="hidden md:block h-6 w-px bg-border/50 mx-1" />
 
-              {/* Market Selector - Compact Pills */}
+              {/* Market Badge */}
               <div className="hidden md:flex items-center">
-                <div className="flex bg-secondary/40 rounded-lg p-0.5 gap-0.5">
-                  <button
-                    onClick={() => setSelectedMarket('forex')}
-                    className={`
-                      flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium text-xs transition-all duration-200
-                      ${selectedMarket === 'forex' 
-                        ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white shadow-sm' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
-                      }
-                    `}
-                    data-testid="market-tab-forex"
-                  >
-                    <DollarSign className="h-3.5 w-3.5" />
-                    <span>Forex</span>
+                <div className="flex bg-gradient-to-r from-cyan-500/20 to-blue-500/20 rounded-lg px-3 py-1.5 border border-cyan-500/30">
+                  <div className="flex items-center gap-1.5">
+                    <DollarSign className="h-3.5 w-3.5 text-cyan-400" />
+                    <span className="text-xs font-semibold text-cyan-400">Forex & CFD Trading</span>
                     {forexAiEnabled && (
-                      <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-green-500/20 text-green-400 text-[9px] font-bold">
+                      <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-green-500/20 text-green-400 text-[9px] font-bold ml-1">
                         <Zap className="h-2 w-2" />
+                        AI
                       </span>
                     )}
-                  </button>
-                  <button
-                    onClick={() => setSelectedMarket('crypto')}
-                    className={`
-                      flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium text-xs transition-all duration-200
-                      ${selectedMarket === 'crypto' 
-                        ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-sm' 
-                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary/60'
-                      }
-                    `}
-                    data-testid="market-tab-crypto"
-                  >
-                    <Bitcoin className="h-3.5 w-3.5" />
-                    <span>Crypto</span>
-                    {cryptoAiEnabled && (
-                      <span className="flex items-center gap-0.5 px-1 py-0.5 rounded bg-green-500/20 text-green-400 text-[9px] font-bold">
-                        <Zap className="h-2 w-2" />
-                      </span>
-                    )}
-                  </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -206,25 +176,18 @@ export default function Dashboard() {
               </div>
 
               {/* Market Session */}
-              {selectedMarket === 'forex' ? (
-                <div className={`
-                  flex items-center gap-1.5 px-2 py-1 rounded-md
-                  ${marketStatus.forexOpen 
-                    ? 'bg-cyan-500/10 border border-cyan-500/20' 
-                    : 'bg-red-500/10 border border-red-500/20'
-                  }
-                `}>
-                  <div className={`h-1.5 w-1.5 rounded-full ${marketStatus.forexOpen ? 'bg-cyan-400' : 'bg-red-400'}`} />
-                  <span className={`text-xs font-semibold ${marketStatus.forexOpen ? 'text-cyan-400' : 'text-red-400'}`}>
-                    {marketStatus.session}
-                  </span>
-                </div>
-              ) : (
-                <div className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-orange-500/10 border border-orange-500/20">
-                  <div className="h-1.5 w-1.5 rounded-full bg-orange-400" />
-                  <span className="text-xs font-semibold text-orange-400">24/7</span>
-                </div>
-              )}
+              <div className={`
+                flex items-center gap-1.5 px-2 py-1 rounded-md
+                ${marketStatus.forexOpen 
+                  ? 'bg-cyan-500/10 border border-cyan-500/20' 
+                  : 'bg-red-500/10 border border-red-500/20'
+                }
+              `}>
+                <div className={`h-1.5 w-1.5 rounded-full ${marketStatus.forexOpen ? 'bg-cyan-400' : 'bg-red-400'}`} />
+                <span className={`text-xs font-semibold ${marketStatus.forexOpen ? 'text-cyan-400' : 'text-red-400'}`}>
+                  {marketStatus.session}
+                </span>
+              </div>
               
               {/* Connection */}
               <div className={`
@@ -288,48 +251,21 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Mobile Market Tabs */}
+          {/* Mobile Market Badge */}
           <div className="md:hidden px-3 pb-2">
-            <div className="flex bg-secondary/40 rounded-lg p-0.5 gap-0.5">
-              <button
-                onClick={() => setSelectedMarket('forex')}
-                className={`
-                  flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-md font-medium text-xs transition-all
-                  ${selectedMarket === 'forex' 
-                    ? 'bg-gradient-to-r from-cyan-500 to-blue-500 text-white' 
-                    : 'text-muted-foreground'
-                  }
-                `}
-              >
-                <DollarSign className="h-3.5 w-3.5" />
-                Forex
+            <div className="flex bg-gradient-to-r from-cyan-500/20 to-blue-500/20 rounded-lg px-3 py-2 border border-cyan-500/30">
+              <div className="flex items-center gap-1.5 w-full justify-center">
+                <DollarSign className="h-3.5 w-3.5 text-cyan-400" />
+                <span className="text-xs font-semibold text-cyan-400">Forex & CFD Trading</span>
                 {forexAiEnabled && <Zap className="h-2.5 w-2.5 text-green-400" />}
-              </button>
-              <button
-                onClick={() => setSelectedMarket('crypto')}
-                className={`
-                  flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-md font-medium text-xs transition-all
-                  ${selectedMarket === 'crypto' 
-                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white' 
-                    : 'text-muted-foreground'
-                  }
-                `}
-              >
-                <Bitcoin className="h-3.5 w-3.5" />
-                Crypto
-                {cryptoAiEnabled && <Zap className="h-2.5 w-2.5 text-green-400" />}
-              </button>
+              </div>
             </div>
           </div>
         </header>
 
-        {/* Main Content - Workspaces */}
+        {/* Main Content - Forex Workspace Only */}
         <main className="p-3 lg:p-4">
-          {selectedMarket === 'forex' ? (
-            <ForexWorkspace viewMode={viewMode} windowVisibility={windowVisibility} />
-          ) : (
-            <CryptoWorkspace viewMode={viewMode} windowVisibility={windowVisibility} />
-          )}
+          <ForexWorkspace viewMode={viewMode} windowVisibility={windowVisibility} />
         </main>
       </div>
     </div>

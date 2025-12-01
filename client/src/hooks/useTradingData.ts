@@ -74,7 +74,6 @@ export function useTradingData() {
       
       switch (message.type) {
         case 'PRICE_UPDATE':
-        case 'CRYPTO_PRICE_UPDATE':
           setPrices(prev => {
             const newPrices = new Map(prev);
             newPrices.set(message.symbol, {
