@@ -177,6 +177,30 @@ class AISignalScanner {
 
       for (const position of positions) {
         try {
+          // QUICK PROFIT TAKING: Close any trade with $0.10 to $1.00+ profit
+          const profit = position.profit || 0;
+          if (profit >= 0.10) {
+            console.log(`[Quick Profit] 💰 Taking profit on ${position.symbol}: $${profit.toFixed(2)}`);
+            try {
+              await metaApi.closePosition(this.metaApiAccountId, position.id);
+              console.log(`[Quick Profit] ✅ Closed ${position.symbol} with $${profit.toFixed(2)} profit!`);
+              smartTradingEngine.closeTrade(position.id, profit);
+              this.activePositions.delete(position.id);
+              
+              if (this.onTradeExecutedCallback) {
+                this.onTradeExecutedCallback({
+                  type: 'QUICK_PROFIT',
+                  position,
+                  reason: `Quick profit take: $${profit.toFixed(2)}`,
+                  profit: profit
+                });
+              }
+              continue; // Skip to next position
+            } catch (closeError) {
+              console.error('[Quick Profit] Error closing:', closeError);
+            }
+          }
+
           // Get fresh candles for indicators
           const candles = await metaApi.getCandles(this.metaApiAccountId, position.symbol, '1m', undefined, 50);
           if (!candles || candles.length < 30) continue;
