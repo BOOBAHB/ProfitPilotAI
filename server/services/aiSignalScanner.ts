@@ -68,14 +68,14 @@ class AISignalScanner {
   private metaApiAccountId: string | null = null;
   private accountBalance: number = 0;
   private autoExecute: boolean = false;
-  private maxDailyTrades: number = 50; // Increased for more aggressive trading
+  private maxDailyTrades: number = Number.MAX_SAFE_INTEGER; // Unlimited daily trades
   private dailyTradeCount: number = 0;
   private lastTradeDate: string = '';
   private activePositions: Map<string, PositionTracker> = new Map();
   private smartConfig: Partial<SmartTradeConfig> = {
     maxPositionsPerSymbol: 3,
     maxTotalPositions: 15,
-    maxDailyTrades: 50,
+    maxDailyTrades: Number.MAX_SAFE_INTEGER,
     useTrailingStop: true,
     usePartialClose: true,
     useDCA: true,
