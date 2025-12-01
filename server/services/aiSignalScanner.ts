@@ -332,9 +332,12 @@ class AISignalScanner {
     }
 
     const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
+    
+    // XAUUSD mode requires 95% confidence, normal mode uses 55%
+    const minConfidence = this.xauusdScalpingMode ? 0.95 : MIN_CONFIDENCE_THRESHOLD;
 
     console.log('[AI Scanner] ═══════════════════════════════════════');
-    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING' : 'full market', 'scan at', new Date().toISOString());
+    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING (95% conf required)' : 'full market', 'scan at', new Date().toISOString());
     
     // Stagger requests to avoid rate limits (100ms between symbols)
     for (let i = 0; i < activeSymbols.length; i++) {
@@ -345,10 +348,19 @@ class AISignalScanner {
         this.lastScanResults.set(symbol, result);
         
         for (const signal of result.signals) {
-          // Allow A, B, C grades for aggressive trading
-          const isValidGrade = signal.grade === 'A' || signal.grade === 'B' || signal.grade === 'C';
-          const meetsThreshold = signal.confidence >= MIN_CONFIDENCE_THRESHOLD && 
+          // XAUUSD mode: Only A grade allowed with 95% confidence
+          // Normal mode: A, B, C grades allowed with 55% confidence
+          const isValidGrade = this.xauusdScalpingMode 
+            ? signal.grade === 'A' 
+            : (signal.grade === 'A' || signal.grade === 'B' || signal.grade === 'C');
+          
+          const meetsThreshold = signal.confidence >= minConfidence && 
                                  signal.confluenceScore >= MIN_CONFLUENCE_SCORE;
+          
+          // Extra validation for XAUUSD mode - must be gold symbol
+          if (this.xauusdScalpingMode && signal.symbol !== 'XAUUSD') {
+            continue; // Skip non-gold signals in gold-only mode
+          }
           
           if (meetsThreshold && isValidGrade) {
             const emoji = signal.action === 'BUY' ? '🟢' : '🔴';
@@ -368,6 +380,9 @@ class AISignalScanner {
             if (this.autoExecute && this.canExecuteTrade(signal.symbol)) {
               await this.executeSignal(signal);
             }
+          } else if (this.xauusdScalpingMode && signal.symbol === 'XAUUSD') {
+            // Log rejected XAUUSD signals in gold mode for transparency
+            console.log(`[AI Scanner] ⏸️ XAUUSD signal rejected - Conf:${(signal.confidence * 100).toFixed(0)}% (need 95%), Grade:${signal.grade} (need A)`);
           }
         }
       } catch (error) {
@@ -813,8 +828,25 @@ class AISignalScanner {
   private async executeSignal(signal: TradeSignal): Promise<void> {
     if (!this.metaApiAccountId || signal.executed) return;
 
+    // SAFEGUARD: In XAUUSD mode, only allow gold trades with 95%+ confidence
+    if (this.xauusdScalpingMode) {
+      if (signal.symbol !== 'XAUUSD') {
+        console.log('[AI Scanner] ⛔ Blocked non-XAUUSD trade in Gold-Only mode:', signal.symbol);
+        return;
+      }
+      if (signal.confidence < 0.95) {
+        console.log(`[AI Scanner] ⛔ XAUUSD trade blocked - confidence ${(signal.confidence * 100).toFixed(0)}% < 95% required`);
+        return;
+      }
+      if (signal.grade !== 'A') {
+        console.log(`[AI Scanner] ⛔ XAUUSD trade blocked - grade ${signal.grade} (need A grade)`);
+        return;
+      }
+    }
+
     try {
-      console.log('[AI Scanner] 🚀 Executing trade:', signal.symbol, signal.action);
+      console.log('[AI Scanner] 🚀 Executing trade:', signal.symbol, signal.action, 
+        this.xauusdScalpingMode ? '(GOLD MODE - 95% conf)' : '');
       
       const metaApi = getMetaApiService();
       
