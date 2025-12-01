@@ -66,6 +66,26 @@ const RECOVERY_SPACING_GOLD = 1.50; // Gold: wait for $1.50 adverse move before 
 const RECOVERY_SPACING_FOREX = 0.0012; // Forex: wait for 12 pips adverse move
 const RECOVERY_LOT_MULTIPLIERS = [1.0, 1.3, 1.7]; // Geometric scaling for recovery lots
 
+// FAST DIP REVERSAL CONFIGURATION - 10x counter-trade on momentum reversal
+const FAST_DIP_REVERSAL_MULTIPLIER = 10; // 10x lot size for reversal trades
+const FAST_DIP_MIN_PROFIT = 1.00; // Minimum profit on SELL before triggering reversal
+const FAST_DIP_GOLD_MIN_PROFIT = 2.00; // Higher threshold for gold
+const FAST_DIP_QUICK_PROFIT_TARGET = 1.50; // Quick profit target for reversal
+const FAST_DIP_MAX_HOLD_SECONDS = 90; // Maximum 90 seconds hold for reversal
+const FAST_DIP_STOP_LOSS = 1.50; // Max loss on reversal trade
+const FAST_DIP_COOLDOWN_MS = 60000; // 60 second cooldown between reversals
+
+interface FastDipReversalState {
+  symbol: string;
+  originalSellId: string;
+  reversalBuyId: string | null;
+  reversalLotSize: number;
+  reversalEntryPrice: number;
+  reversalOpenTime: Date;
+  isActive: boolean;
+  lastReversalTime: Date;
+}
+
 interface RecoveryState {
   symbol: string;
   originalPositionId: string;
@@ -101,6 +121,7 @@ class AISignalScanner {
   private activePositions: Map<string, PositionTracker> = new Map();
   private xauusdScalpingMode: boolean = false; // XAUUSD-only scalping mode
   private recoveryStates: Map<string, RecoveryState> = new Map(); // Safe Mode Recovery tracking
+  private fastDipReversals: Map<string, FastDipReversalState> = new Map(); // Fast Dip Reversal tracking
   private smartConfig: Partial<SmartTradeConfig> = {
     maxPositionsPerSymbol: 3,
     maxTotalPositions: 25, // Maximum 25 positions open at a time
@@ -385,6 +406,20 @@ class AISignalScanner {
           const indicators = patternRecognitionService.getIndicatorConfluence(formattedCandles);
           const marketRegime = patternRecognitionService.detectMarketRegime(formattedCandles);
 
+          // ═══════════════════════════════════════════════════════════════
+          // FAST DIP REVERSAL - 10x BUY when SELL is profiting from fast dip
+          // ═══════════════════════════════════════════════════════════════
+          const positionType = position.type === 'POSITION_TYPE_BUY' ? 'BUY' : 'SELL';
+          if (positionType === 'SELL' && profit > 0) {
+            const reversalResult = await this.evaluateFastDipReversal(position, metaApi, formattedCandles, indicators);
+            if (reversalResult.actionTaken) {
+              console.log(`[Fast Dip] ${reversalResult.action} on ${position.symbol}: ${reversalResult.reason}`);
+            }
+          }
+          
+          // Also check and manage active reversal positions
+          await this.manageActiveReversals(metaApi);
+
           // Create position tracker
           const tracker: PositionTracker = {
             symbol: position.symbol,
@@ -632,6 +667,209 @@ class AISignalScanner {
     if (this.recoveryStates.has(symbol)) {
       console.log(`[Safe Mode] ✅ Clearing recovery state for ${symbol} - positions recovered`);
       this.recoveryStates.delete(symbol);
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // FAST DIP REVERSAL SYSTEM
+  // When SELL is profiting from a fast dip, open 10x BUY to catch the bounce
+  // ═══════════════════════════════════════════════════════════════════════════
+  private async evaluateFastDipReversal(
+    position: any,
+    metaApi: any,
+    candles: Candle[],
+    indicators: IndicatorConfluence
+  ): Promise<{ actionTaken: boolean; action: string; reason: string }> {
+    const symbol = position.symbol;
+    const profit = position.profit || 0;
+    const currentPrice = position.currentPrice;
+    const lotSize = position.volume || 0.01;
+    
+    const isGold = symbol.includes('XAU');
+    const isSilver = symbol.includes('XAG');
+    
+    // Check if we already have an active reversal for this symbol
+    const existingReversal = this.fastDipReversals.get(symbol);
+    if (existingReversal?.isActive) {
+      return { actionTaken: false, action: 'ACTIVE', reason: 'Reversal already active for this symbol' };
+    }
+    
+    // Check cooldown
+    if (existingReversal && Date.now() - existingReversal.lastReversalTime.getTime() < FAST_DIP_COOLDOWN_MS) {
+      return { actionTaken: false, action: 'COOLDOWN', reason: 'Reversal cooldown active' };
+    }
+    
+    // Minimum profit threshold - SELL must be profiting well
+    const minProfit = isGold ? FAST_DIP_GOLD_MIN_PROFIT : FAST_DIP_MIN_PROFIT;
+    if (profit < minProfit) {
+      return { actionTaken: false, action: 'LOW_PROFIT', reason: `SELL profit $${profit.toFixed(2)} below $${minProfit} threshold` };
+    }
+    
+    // Detect if the dip is slowing/reversing - look for bullish signals
+    const lastCandles = candles.slice(-5);
+    const recentLows = lastCandles.map(c => c.low);
+    const recentCloses = lastCandles.map(c => c.close);
+    
+    // Check for higher lows (dip slowing)
+    let higherLows = 0;
+    for (let i = 1; i < recentLows.length; i++) {
+      if (recentLows[i] > recentLows[i-1]) higherLows++;
+    }
+    
+    // Check for bullish close pattern (closes higher than opens)
+    let bullishCandles = 0;
+    for (const candle of lastCandles.slice(-3)) {
+      if (candle.close > candle.open) bullishCandles++;
+    }
+    
+    // Check RSI for oversold bounce
+    const rsiOversold = indicators.rsi.value < 35;
+    const macdRising = indicators.macd.histogram > -0.0001; // MACD starting to rise
+    
+    // Need at least 2 signals of reversal
+    const reversalSignals = (higherLows >= 2 ? 1 : 0) + 
+                           (bullishCandles >= 2 ? 1 : 0) + 
+                           (rsiOversold ? 1 : 0) + 
+                           (macdRising ? 1 : 0);
+    
+    if (reversalSignals < 2) {
+      return { actionTaken: false, action: 'NO_REVERSAL', reason: `Only ${reversalSignals}/2 reversal signals detected` };
+    }
+    
+    // Calculate 10x reversal lot size (capped for safety)
+    const reversalLotSize = Math.min(
+      lotSize * FAST_DIP_REVERSAL_MULTIPLIER,
+      isGold ? 1.0 : 0.5  // Max 1.0 lot for gold, 0.5 for forex
+    );
+    
+    // Execute the reversal BUY
+    try {
+      console.log(`[Fast Dip] 🔄 Opening 10x REVERSAL BUY on ${symbol}: ${reversalLotSize} lots (original SELL: ${lotSize})`);
+      
+      const tradeResult = await metaApi.executeTrade(
+        this.metaApiAccountId!,
+        symbol,
+        'BUY',
+        reversalLotSize
+      );
+      
+      if (tradeResult && tradeResult.positionId) {
+        // Track the reversal
+        this.fastDipReversals.set(symbol, {
+          symbol,
+          originalSellId: position.id,
+          reversalBuyId: tradeResult.positionId,
+          reversalLotSize,
+          reversalEntryPrice: currentPrice,
+          reversalOpenTime: new Date(),
+          isActive: true,
+          lastReversalTime: new Date()
+        });
+        
+        if (this.onTradeExecutedCallback) {
+          this.onTradeExecutedCallback({
+            type: 'FAST_DIP_REVERSAL',
+            symbol,
+            lotSize: reversalLotSize,
+            reason: `10x reversal BUY to catch bounce (${reversalSignals} signals)`,
+            originalSellProfit: profit
+          });
+        }
+        
+        return {
+          actionTaken: true,
+          action: 'REVERSAL_OPENED',
+          reason: `10x BUY opened: ${reversalLotSize} lots at ${currentPrice.toFixed(isGold ? 2 : 5)}`
+        };
+      }
+    } catch (error) {
+      console.error('[Fast Dip] Reversal trade failed:', error);
+      return { actionTaken: false, action: 'TRADE_FAILED', reason: 'Reversal trade execution failed' };
+    }
+    
+    return { actionTaken: false, action: 'NONE', reason: 'No action taken' };
+  }
+
+  // Manage active reversal positions - quick profit taking and stop loss
+  private async manageActiveReversals(metaApi: any): Promise<void> {
+    for (const [symbol, reversal] of Array.from(this.fastDipReversals.entries())) {
+      if (!reversal.isActive || !reversal.reversalBuyId) continue;
+      
+      try {
+        // Get current position info
+        const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
+        const reversalPosition = positions?.find((p: any) => p.id === reversal.reversalBuyId);
+        
+        if (!reversalPosition) {
+          // Position was closed (manually or by SL/TP)
+          console.log(`[Fast Dip] ✅ Reversal position ${symbol} no longer open - clearing state`);
+          reversal.isActive = false;
+          this.fastDipReversals.set(symbol, reversal);
+          continue;
+        }
+        
+        const profit = reversalPosition.profit || 0;
+        const holdTimeSeconds = (Date.now() - reversal.reversalOpenTime.getTime()) / 1000;
+        const isGold = symbol.includes('XAU');
+        
+        let shouldClose = false;
+        let closeReason = '';
+        
+        // Quick profit target - close immediately with any decent profit
+        if (profit >= FAST_DIP_QUICK_PROFIT_TARGET) {
+          shouldClose = true;
+          closeReason = `Quick profit target hit: +$${profit.toFixed(2)}`;
+        }
+        // Even small profit after 30 seconds - take it
+        else if (profit >= 0.50 && holdTimeSeconds >= 30) {
+          shouldClose = true;
+          closeReason = `Securing quick profit: +$${profit.toFixed(2)} in ${holdTimeSeconds.toFixed(0)}s`;
+        }
+        // Any profit after 60 seconds - close
+        else if (profit > 0 && holdTimeSeconds >= 60) {
+          shouldClose = true;
+          closeReason = `Time limit profit: +$${profit.toFixed(2)} in ${holdTimeSeconds.toFixed(0)}s`;
+        }
+        // Max hold time exceeded - close regardless
+        else if (holdTimeSeconds >= FAST_DIP_MAX_HOLD_SECONDS) {
+          shouldClose = true;
+          closeReason = `Max hold time ${FAST_DIP_MAX_HOLD_SECONDS}s exceeded: P&L $${profit.toFixed(2)}`;
+        }
+        // Stop loss hit
+        else if (profit <= -FAST_DIP_STOP_LOSS) {
+          shouldClose = true;
+          closeReason = `Reversal stop loss hit: -$${Math.abs(profit).toFixed(2)}`;
+        }
+        
+        if (shouldClose) {
+          console.log(`[Fast Dip] 💰 Closing reversal ${symbol}: ${closeReason}`);
+          try {
+            await metaApi.closePosition(this.metaApiAccountId, reversal.reversalBuyId);
+            console.log(`[Fast Dip] ✅ Reversal closed: ${symbol} P&L: $${profit.toFixed(2)}`);
+            
+            reversal.isActive = false;
+            this.fastDipReversals.set(symbol, reversal);
+            
+            await this.createJournalEntry(reversalPosition, `Fast Dip Reversal: ${closeReason}`);
+            
+            if (this.onTradeExecutedCallback) {
+              this.onTradeExecutedCallback({
+                type: 'FAST_DIP_CLOSE',
+                symbol,
+                reason: closeReason,
+                profit
+              });
+            }
+          } catch (closeError) {
+            console.error('[Fast Dip] Error closing reversal:', closeError);
+          }
+        } else {
+          // Log status
+          console.log(`[Fast Dip] 📊 ${symbol} reversal: $${profit.toFixed(2)} held ${holdTimeSeconds.toFixed(0)}s (target: $${FAST_DIP_QUICK_PROFIT_TARGET})`);
+        }
+      } catch (error) {
+        console.error('[Fast Dip] Error managing reversal:', error);
+      }
     }
   }
 
