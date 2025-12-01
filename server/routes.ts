@@ -1012,7 +1012,7 @@ export async function registerRoutes(
         // Get account balance for position sizing
         try {
           const metaApi = getMetaApiService();
-          const accountInfo = await metaApi.getAccountInfo(metaApiAccountId);
+          const accountInfo = await metaApi.getAccountInformation(metaApiAccountId);
           if (accountInfo?.balance) {
             aiSignalScanner.setAccountBalance(accountInfo.balance);
           }

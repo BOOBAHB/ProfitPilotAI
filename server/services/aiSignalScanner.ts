@@ -57,6 +57,7 @@ class AISignalScanner {
   private scanInterval: NodeJS.Timeout | null = null;
   private signalHistory: TradeSignal[] = [];
   private lastScanResults: Map<string, ScanResult> = new Map();
+  private lastPrices: Map<string, { bid: number; ask: number; time: Date }> = new Map();
   private onSignalCallback: ((signal: TradeSignal) => void) | null = null;
   private onTradeExecutedCallback: ((trade: any) => void) | null = null;
   private metaApiAccountId: string | null = null;
@@ -202,6 +203,15 @@ class AISignalScanner {
         time: new Date(c.time),
         volume: c.tickVolume || 0
       }));
+
+      // Cache the last price for trade execution (avoid rate limits)
+      const lastCandle = candles[candles.length - 1];
+      const spread = lastCandle.spread ? lastCandle.spread * 0.00001 : 0.0001;
+      this.lastPrices.set(symbol, {
+        bid: lastCandle.close,
+        ask: lastCandle.close + spread,
+        time: new Date(lastCandle.time)
+      });
 
       const patternAnalysis = patternRecognitionService.analyzeWithContext(formattedCandles);
       const indicators = patternRecognitionService.getIndicatorConfluence(formattedCandles);
@@ -507,53 +517,70 @@ class AISignalScanner {
       let lotSize = (balance * riskPercent) / (signal.adaptiveSL * pipValue);
       lotSize = Math.max(0.01, Math.min(0.5, Math.round(lotSize * 100) / 100));
 
-      const result = await metaApi.executeTrade(this.metaApiAccountId, {
+      // Use cached price to avoid rate limits
+      const cachedPrice = this.lastPrices.get(signal.symbol);
+      if (!cachedPrice) {
+        console.log('[AI Scanner] No cached price for', signal.symbol, '- skipping trade');
+        return;
+      }
+      
+      const currentPrice = signal.action === 'BUY' ? cachedPrice.ask : cachedPrice.bid;
+      const slOffset = signal.adaptiveSL * pipDivisor;
+      const tpOffset = signal.adaptiveTP * pipDivisor;
+      
+      const stopLoss = signal.action === 'BUY' 
+        ? currentPrice - slOffset 
+        : currentPrice + slOffset;
+      const takeProfit = signal.action === 'BUY' 
+        ? currentPrice + tpOffset 
+        : currentPrice - tpOffset;
+
+      // Execute trade with correct method signature
+      const result = await metaApi.executeTrade(
+        this.metaApiAccountId,
+        signal.symbol,
+        signal.action,
+        lotSize,
+        stopLoss,
+        takeProfit
+      );
+
+      // If we get here without throwing, trade was successful
+      signal.executed = true;
+      this.dailyTradeCount++;
+      
+      console.log('[AI Scanner] ✅ Trade executed:', {
         symbol: signal.symbol,
-        actionType: signal.action,
-        volume: lotSize,
-        stopLoss: signal.adaptiveSL * pipDivisor,
-        takeProfit: signal.adaptiveTP * pipDivisor,
-        comment: `AI-${signal.grade}-${signal.pattern.substring(0, 10)}`
+        action: signal.action,
+        lot: lotSize,
+        tp: signal.adaptiveTP,
+        sl: signal.adaptiveSL,
+        orderId: result.orderId,
+        price: result.price
       });
 
-      if (result.success) {
-        signal.executed = true;
-        this.dailyTradeCount++;
-        
-        console.log('[AI Scanner] ✅ Trade executed:', {
+      if (this.onTradeExecutedCallback) {
+        this.onTradeExecutedCallback({
+          signal,
+          result,
+          lotSize
+        });
+      }
+
+      try {
+        await storage.createTrade({
+          mt5AccountId: this.metaApiAccountId,
           symbol: signal.symbol,
-          action: signal.action,
-          lot: lotSize,
-          tp: signal.adaptiveTP,
-          sl: signal.adaptiveSL,
+          type: signal.action,
+          volume: lotSize.toString(),
+          openPrice: result.price?.toString() || currentPrice.toString(),
+          stopLoss: stopLoss.toString(),
+          takeProfit: takeProfit.toString(),
+          status: 'OPEN',
           orderId: result.orderId
         });
-
-        if (this.onTradeExecutedCallback) {
-          this.onTradeExecutedCallback({
-            signal,
-            result,
-            lotSize
-          });
-        }
-
-        try {
-          await storage.createTrade({
-            mt5AccountId: this.metaApiAccountId,
-            symbol: signal.symbol,
-            type: signal.action,
-            volume: lotSize.toString(),
-            entryPrice: result.price?.toString() || '0',
-            stopLoss: (signal.adaptiveSL * pipDivisor).toString(),
-            takeProfit: (signal.adaptiveTP * pipDivisor).toString(),
-            status: 'OPEN',
-            orderId: result.orderId
-          });
-        } catch (dbError) {
-          console.error('[AI Scanner] Failed to save trade to database:', dbError);
-        }
-      } else {
-        console.error('[AI Scanner] Trade execution failed:', result.error);
+      } catch (dbError) {
+        console.error('[AI Scanner] Failed to save trade to database:', dbError);
       }
     } catch (error) {
       console.error('[AI Scanner] Error executing trade:', error);
