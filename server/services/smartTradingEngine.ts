@@ -569,8 +569,28 @@ class SmartTradingEngine {
     const direction = position.type === 'BUY' ? 1 : -1;
     const profitPips = (priceDiff * direction) / pipDivisor;
     position.profitPips = profitPips;
+    
+    // SMART TAKE PROFIT: Close at small profit to lock in gains
+    // For regular pairs: 3+ pips profit, Gold: 15+ pips, Silver: 5+ pips
+    const quickProfitTarget = isGold ? 15 : isSilver ? 5 : 3;
+    if (profitPips >= quickProfitTarget) {
+      decision.shouldClose = true;
+      decision.closePercent = 100;
+      decision.reason = `Smart TP: ${profitPips.toFixed(1)} pips profit (target: ${quickProfitTarget})`;
+      console.log(`[SmartEngine] 💰 Taking profit on ${position.symbol}: ${profitPips.toFixed(1)} pips`);
+      return decision;
+    }
+    
+    // Also close if dollar profit is $0.10 or more
+    if (position.profit >= 0.10) {
+      decision.shouldClose = true;
+      decision.closePercent = 100;
+      decision.reason = `Dollar profit target: $${position.profit.toFixed(2)}`;
+      console.log(`[SmartEngine] 💵 Taking profit on ${position.symbol}: $${position.profit.toFixed(2)}`);
+      return decision;
+    }
 
-    if (profitPips >= this.config.breakEvenPips && !position.hasBreakEven) {
+    if (profitPips >= 5 && !position.hasBreakEven) {
       decision.moveToBreakeven = true;
       const newSL = position.type === 'BUY' 
         ? position.openPrice + (2 * pipDivisor)
@@ -580,9 +600,9 @@ class SmartTradingEngine {
       console.log(`[SmartEngine] Moving ${position.symbol} to breakeven at ${profitPips.toFixed(1)} pips profit`);
     }
 
-    if (this.config.useTrailingStop && profitPips >= this.config.trailingStopPips) {
+    if (this.config.useTrailingStop && profitPips >= 5) {
       decision.activateTrailing = true;
-      const trailDistance = this.config.trailingStopPips * pipDivisor;
+      const trailDistance = 3 * pipDivisor; // Tight trailing stop
       const newTrailingSL = position.type === 'BUY'
         ? currentPrice - trailDistance
         : currentPrice + trailDistance;
@@ -596,35 +616,20 @@ class SmartTradingEngine {
       }
     }
 
-    if (this.config.usePartialClose && !position.partialClosed && profitPips >= this.config.breakEvenPips * 1.5) {
-      decision.shouldClose = true;
-      decision.closePercent = this.config.partialClosePercent;
-      decision.reason = `Partial close at ${profitPips.toFixed(1)} pips profit - locking ${this.config.partialClosePercent}%`;
-      position.partialClosed = true;
-      return decision;
-    }
-
-    const targetProfit = isGold ? 80 : isSilver ? 15 : 20;
-    if (profitPips >= targetProfit * 2) {
-      decision.shouldClose = true;
-      decision.closePercent = 100;
-      decision.reason = `Excellent profit: ${profitPips.toFixed(1)} pips (2x target)`;
-      return decision;
-    }
-
     const reversingSignal = this.detectReversalSignal(position, indicators, marketRegime);
-    if (reversingSignal && profitPips > 5) {
+    if (reversingSignal && profitPips > 2) {
       decision.shouldClose = true;
       decision.closePercent = 100;
       decision.reason = `Reversal detected: ${reversingSignal}`;
       return decision;
     }
 
+    // Close stale trades faster
     const holdingMinutes = (Date.now() - position.openTime.getTime()) / 60000;
-    if (holdingMinutes > 180 && profitPips > 0 && profitPips < 5) {
+    if (holdingMinutes > 30 && profitPips > 0) {
       decision.shouldClose = true;
       decision.closePercent = 100;
-      decision.reason = `Stale trade after ${holdingMinutes.toFixed(0)} minutes with minimal profit`;
+      decision.reason = `Locking profit after ${holdingMinutes.toFixed(0)} min: ${profitPips.toFixed(1)} pips`;
       return decision;
     }
 
