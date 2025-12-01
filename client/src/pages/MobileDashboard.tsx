@@ -179,7 +179,7 @@ export default function MobileDashboard() {
         await aiScannerApi.start({
           metaApiAccountId,
           autoExecute: true,
-          maxDailyTrades: 10,
+          maxDailyTrades: Number.MAX_SAFE_INTEGER,
         });
         setAiEnabled(true);
         toast({
@@ -320,7 +320,7 @@ export default function MobileDashboard() {
                     <h3 className="font-semibold">AI Trading</h3>
                     <p className="text-xs text-muted-foreground">
                       {aiScannerStatus?.isRunning 
-                        ? `Active • ${aiScannerStatus.dailyTradeCount}/${aiScannerStatus.maxDailyTrades} trades` 
+                        ? `Active • ${aiScannerStatus.dailyTradeCount} trades (Unlimited)` 
                         : 'Disabled'}
                     </p>
                   </div>
@@ -758,7 +758,7 @@ export default function MobileDashboard() {
                   <Activity className="h-6 w-6 mx-auto mb-2 text-primary" />
                   <p className="text-[10px] text-muted-foreground uppercase">Daily Trades</p>
                   <p className="text-2xl font-bold mono-nums">
-                    {aiScannerStatus.dailyTradeCount}/{aiScannerStatus.maxDailyTrades}
+                    {aiScannerStatus.dailyTradeCount} (Unlimited)
                   </p>
                 </Card>
                 <Card className="glass-panel p-4 text-center">
