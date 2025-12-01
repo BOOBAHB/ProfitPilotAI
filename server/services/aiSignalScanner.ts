@@ -51,10 +51,10 @@ const FOREX_SYMBOLS = [
 ];
 
 // Faster scanning for more opportunities
-const SCAN_INTERVAL_MS = 30000; // 30 seconds for faster detection
-const POSITION_MONITOR_INTERVAL_MS = 15000; // 15 seconds for position monitoring
-const MIN_CONFIDENCE_THRESHOLD = 0.55; // Lower threshold for more signals
-const MIN_CONFLUENCE_SCORE = 2; // Lower for more aggressive trading
+const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
+const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
+const MIN_CONFIDENCE_THRESHOLD = 0.50; // Very low threshold for maximum signals
+const MIN_CONFLUENCE_SCORE = 1; // Minimal score for aggressive trading
 
 class AISignalScanner {
   private isRunning = false;
@@ -274,12 +274,16 @@ class AISignalScanner {
         this.lastScanResults.set(symbol, result);
         
         for (const signal of result.signals) {
-          if (signal.confidence >= MIN_CONFIDENCE_THRESHOLD && 
-              signal.confluenceScore >= MIN_CONFLUENCE_SCORE &&
-              (signal.grade === 'A' || signal.grade === 'B')) {
-            
-            console.log('[AI Scanner] 🎯 SIGNAL:', signal.symbol, signal.action, 
-              'Grade:', signal.grade, 'Conf:', (signal.confidence * 100).toFixed(1) + '%');
+          // Allow A, B, C grades for aggressive trading
+          const isValidGrade = signal.grade === 'A' || signal.grade === 'B' || signal.grade === 'C';
+          const meetsThreshold = signal.confidence >= MIN_CONFIDENCE_THRESHOLD && 
+                                 signal.confluenceScore >= MIN_CONFLUENCE_SCORE;
+          
+          if (meetsThreshold && isValidGrade) {
+            const emoji = signal.action === 'BUY' ? '🟢' : '🔴';
+            console.log(`[AI Scanner] ${emoji} SIGNAL: ${signal.symbol} ${signal.action}`,
+              `Grade:${signal.grade} Conf:${(signal.confidence * 100).toFixed(0)}%`,
+              `Pattern:${signal.pattern.substring(0, 20)}`);
             
             this.signalHistory.unshift(signal);
             if (this.signalHistory.length > 100) {
@@ -362,9 +366,16 @@ class AISignalScanner {
       };
 
       result.patterns = patternAnalysis.patterns.map(p => p.pattern);
+      
+      // Log detected patterns
+      if (patternAnalysis.patterns.length > 0) {
+        console.log(`[AI Scanner] ${symbol} - Detected ${patternAnalysis.patterns.length} patterns:`, 
+          patternAnalysis.patterns.map(p => `${p.pattern}(${(p.confidence*100).toFixed(0)}%)`).join(', '));
+      }
 
       for (const pattern of patternAnalysis.patterns) {
-        if (pattern.confidence >= 0.5) {
+        // Lower threshold for more aggressive pattern trading
+        if (pattern.confidence >= 0.45 && pattern.type !== 'NEUTRAL') {
           const adaptiveRisk = this.calculateAdaptiveRisk(
             symbol,
             pattern.type === 'BULLISH' ? 'BUY' : 'SELL',
@@ -407,11 +418,14 @@ class AISignalScanner {
         }
       }
 
+      // Also generate signals from indicator confluence (even without patterns)
       if (result.signals.length === 0 && indicators.confluenceScore >= MIN_CONFLUENCE_SCORE) {
         const isStrongDirection = indicators.direction === 'STRONG_BUY' || indicators.direction === 'STRONG_SELL';
+        const hasDirection = indicators.direction !== 'NEUTRAL';
         const isBuyDirection = indicators.direction === 'STRONG_BUY' || indicators.direction === 'BUY';
         
-        if (isStrongDirection || (tradingSession.isOptimal && indicators.confluenceScore >= 4)) {
+        // More lenient - generate signals for any direction with confluence
+        if (isStrongDirection || hasDirection || (tradingSession.isOptimal && indicators.confluenceScore >= 2)) {
           const action = isBuyDirection ? 'BUY' : 'SELL';
           const confidence = Math.min(0.85, 0.5 + (indicators.confluenceScore * 0.07));
           
