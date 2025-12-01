@@ -59,6 +59,7 @@ const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position mana
 const MIN_CONFIDENCE_THRESHOLD = 0.95; // 95% confidence required for AI trading
 const XAUUSD_MODE_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for Gold-only mode
 const MIN_CONFLUENCE_SCORE = 3; // Require at least 3 indicators in agreement for stronger signals
+const XAUUSD_MODE_CONFLUENCE_SCORE = 4; // Stricter: require 4+ indicators for Gold mode
 
 // SAFE MODE RECOVERY CONFIGURATION
 const MAX_LOSS_PER_SYMBOL = 5.00; // Maximum $5 loss per symbol before hard stop
@@ -194,11 +195,13 @@ class AISignalScanner {
     this.xauusdScalpingMode = enabled;
     console.log('[AI Scanner] XAUUSD Scalping Mode:', enabled ? 'ENABLED - Only trading GOLD' : 'DISABLED - All symbols');
     if (enabled) {
-      console.log('[AI Scanner] 🥇 GOLD MODE FEATURES:');
-      console.log('[AI Scanner]   - 98% Confidence Required');
+      console.log('[AI Scanner] 🥇 GOLD MODE - STRICT & CONSERVATIVE:');
+      console.log('[AI Scanner]   - 98% Confidence Required (STRICT)');
+      console.log('[AI Scanner]   - 4+ Indicator Confluence Required (STRICT)');
+      console.log('[AI Scanner]   - Only A-Grade Signals Accepted');
+      console.log('[AI Scanner]   - Conservative Take Profit (quick lock-in)');
       console.log('[AI Scanner]   - 10x Profit Multiplier: ACTIVE (triggers at $1.13+ profit)');
       console.log('[AI Scanner]   - 10x Recovery System: ACTIVE (DCA with $5 max loss)');
-      console.log('[AI Scanner]   - Only A-Grade Signals Accepted');
     }
   }
 
@@ -1185,11 +1188,12 @@ class AISignalScanner {
 
     const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
     
-    // XAUUSD mode requires 98% confidence, normal mode requires 95%
+    // XAUUSD mode requires 98% confidence + 4 confluence, normal mode requires 95% + 3 confluence
     const minConfidence = this.xauusdScalpingMode ? XAUUSD_MODE_CONFIDENCE_THRESHOLD : MIN_CONFIDENCE_THRESHOLD;
+    const minConfluence = this.xauusdScalpingMode ? XAUUSD_MODE_CONFLUENCE_SCORE : MIN_CONFLUENCE_SCORE;
 
     console.log('[AI Scanner] ═══════════════════════════════════════');
-    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING (98% conf)' : 'full market scan (95% conf)', 'at', new Date().toISOString());
+    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? `XAUUSD SCALPING (98% conf, ${minConfluence}+ confluence)` : 'full market scan (95% conf)', 'at', new Date().toISOString());
     
     // Stagger requests to avoid rate limits (100ms between symbols)
     for (let i = 0; i < activeSymbols.length; i++) {
@@ -1200,14 +1204,14 @@ class AISignalScanner {
         this.lastScanResults.set(symbol, result);
         
         for (const signal of result.signals) {
-          // XAUUSD mode: Only A grade allowed with 95% confidence
+          // XAUUSD mode: Only A grade allowed with 98% confidence + 4 confluence (STRICT)
           // Normal mode: Only A and B grades allowed (reject C, D, F for smarter trading)
           const isValidGrade = this.xauusdScalpingMode 
             ? signal.grade === 'A' 
             : (signal.grade === 'A' || signal.grade === 'B');
           
           const meetsThreshold = signal.confidence >= minConfidence && 
-                                 signal.confluenceScore >= MIN_CONFLUENCE_SCORE;
+                                 signal.confluenceScore >= minConfluence;
           
           // Extra validation for XAUUSD mode - must be gold symbol
           if (this.xauusdScalpingMode && signal.symbol !== 'XAUUSD') {
@@ -1514,27 +1518,29 @@ class AISignalScanner {
     let tpMultiplier = 1.5;
     let slMultiplier = 1.0;
     
-    // GOLD MODE SPECIAL HANDLING - 95% confidence = aggressive profit targets
-    if (isGold && this.xauusdScalpingMode && patternConfidence >= 0.95) {
-      // Ultra-high confidence gold signal - maximize profit potential
-      // Use momentum-based TP: let winners run with trailing stop
-      tpMultiplier = 2.5; // Larger TP target for big moves
-      slMultiplier = 0.8; // Tighter SL for 95% confidence signals
+    // GOLD MODE SPECIAL HANDLING - 98% confidence = CONSERVATIVE profit targets
+    if (isGold && this.xauusdScalpingMode && patternConfidence >= 0.98) {
+      // Ultra-high confidence gold signal - CONSERVATIVE quick profits
+      // Lock in profits quickly rather than chasing big moves
+      tpMultiplier = 1.0; // Conservative TP for guaranteed profits
+      slMultiplier = 1.2; // Wider SL to avoid being stopped out
       
-      // Further boost based on market regime
+      // Adjust based on market regime - always stay conservative
       if (regime.regime === 'TRENDING') {
-        tpMultiplier = 3.0; // Let it run in trends
+        tpMultiplier = 1.2; // Slightly wider in trends but still conservative
       } else if (regime.regime === 'VOLATILE') {
-        tpMultiplier = 2.0; // Quick scalp in volatile
-        slMultiplier = 1.0;
+        tpMultiplier = 0.8; // Very quick scalp in volatile - lock profit fast
+        slMultiplier = 1.5; // Wider SL in volatile conditions
+      } else if (regime.regime === 'RANGING') {
+        tpMultiplier = 0.9; // Quick range scalp
       }
       
-      // Confluence boost for gold
+      // Strong confluence = take profit even faster
       if (indicators.confluenceScore >= 5) {
-        tpMultiplier *= 1.2; // Strong confluence = bigger targets
+        tpMultiplier *= 0.85; // Very strong signal - take profit quickly
       }
       
-      console.log('[AI Scanner] 🥇 GOLD MODE: High-confidence TP multiplier:', tpMultiplier.toFixed(2));
+      console.log('[AI Scanner] 🥇 GOLD MODE (CONSERVATIVE): TP multiplier:', tpMultiplier.toFixed(2));
     }
     // ADAPTIVE TP BASED ON PATTERN CONFIDENCE (normal mode)
     // Higher confidence = we're more certain, so use tighter TP to lock in quick profits
