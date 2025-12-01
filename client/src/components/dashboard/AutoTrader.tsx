@@ -529,6 +529,24 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
     guardian: { trades: 0, profit: 0 },
     buysell: { trades: 0, profit: 0 },
   });
+  const [xauusdMode, setXauusdMode] = useState(false);
+  
+  const toggleXauusdMode = async (enabled: boolean) => {
+    try {
+      const response = await fetch('/api/ai-scanner/xauusd-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled })
+      });
+      const data = await response.json();
+      if (data.success) {
+        setXauusdMode(enabled);
+        console.log('[AutoTrader] XAUUSD Mode:', enabled ? 'ON - Gold Only' : 'OFF - All Symbols');
+      }
+    } catch (error) {
+      console.error('[AutoTrader] Failed to toggle XAUUSD mode:', error);
+    }
+  };
 
   // ============ TAB VISIBILITY HANDLING - KEEP TRADING WHEN TAB SWITCHES ============
   const isEnabledRef = useRef(isEnabled);
@@ -3245,6 +3263,24 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
             onCheckedChange={setIsEnabled}
             disabled={!canEnable}
             data-testid="auto-trade-toggle"
+          />
+        </div>
+
+        {/* XAUUSD Scalping Mode Toggle */}
+        <div className={`flex items-center justify-between p-3 rounded border ${xauusdMode ? 'bg-yellow-500/20 border-yellow-500/40' : 'bg-muted/50 border-border'}`}>
+          <div className="flex items-center gap-2">
+            <Crown className={`h-5 w-5 ${xauusdMode ? 'text-yellow-500' : 'text-muted-foreground'}`} />
+            <div>
+              <p className={`text-sm font-medium ${xauusdMode ? 'text-yellow-500' : 'text-muted-foreground'}`}>GOLD SCALPING</p>
+              <p className="text-xs text-muted-foreground">
+                {xauusdMode ? 'XAUUSD Only Mode' : 'All symbols active'}
+              </p>
+            </div>
+          </div>
+          <Switch
+            checked={xauusdMode}
+            onCheckedChange={toggleXauusdMode}
+            data-testid="xauusd-mode-toggle"
           />
         </div>
 

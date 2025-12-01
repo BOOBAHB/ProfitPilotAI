@@ -1051,6 +1051,18 @@ export async function registerRoutes(
     });
   });
 
+  // Toggle XAUUSD Scalping Mode
+  app.post("/api/ai-scanner/xauusd-mode", (req, res) => {
+    const { enabled } = req.body;
+    aiSignalScanner.setXauusdScalpingMode(enabled === true);
+    res.json({ 
+      success: true, 
+      message: enabled ? 'XAUUSD Scalping Mode ENABLED - Only trading Gold' : 'XAUUSD Mode DISABLED - All symbols active',
+      xauusdScalpingMode: aiSignalScanner.isXauusdScalpingMode(),
+      status: aiSignalScanner.getStatus()
+    });
+  });
+
   // Get signal history
   app.get("/api/ai-scanner/signals", (req, res) => {
     const signals = aiSignalScanner.getSignalHistory();

@@ -50,6 +50,8 @@ const FOREX_SYMBOLS = [
   'USDCHF', 'NZDUSD', 'USDCAD', 'XAGUSD'
 ];
 
+const XAUUSD_ONLY = ['XAUUSD'];
+
 // Faster scanning for more opportunities
 const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
 const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
@@ -72,6 +74,7 @@ class AISignalScanner {
   private dailyTradeCount: number = 0;
   private lastTradeDate: string = '';
   private activePositions: Map<string, PositionTracker> = new Map();
+  private xauusdScalpingMode: boolean = false; // XAUUSD-only scalping mode
   private smartConfig: Partial<SmartTradeConfig> = {
     maxPositionsPerSymbol: 3,
     maxTotalPositions: 15,
@@ -111,6 +114,15 @@ class AISignalScanner {
     this.maxDailyTrades = max;
   }
 
+  setXauusdScalpingMode(enabled: boolean) {
+    this.xauusdScalpingMode = enabled;
+    console.log('[AI Scanner] XAUUSD Scalping Mode:', enabled ? 'ENABLED - Only trading GOLD' : 'DISABLED - All symbols');
+  }
+
+  isXauusdScalpingMode(): boolean {
+    return this.xauusdScalpingMode;
+  }
+
   updateSmartConfig(config: Partial<SmartTradeConfig>) {
     this.smartConfig = { ...this.smartConfig, ...config };
     smartTradingEngine.updateConfig(this.smartConfig);
@@ -123,9 +135,12 @@ class AISignalScanner {
       return;
     }
 
+    const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
+    
     console.log('[AI Scanner] Starting SMART AI Signal Scanner...');
-    console.log('[AI Scanner] Monitoring symbols:', FOREX_SYMBOLS.join(', '));
-    console.log('[AI Scanner] Mode: AGGRESSIVE with Multi-Position Support');
+    console.log('[AI Scanner] Mode:', this.xauusdScalpingMode ? 'XAUUSD SCALPING ONLY' : 'ALL SYMBOLS');
+    console.log('[AI Scanner] Monitoring symbols:', activeSymbols.join(', '));
+    console.log('[AI Scanner] Strategy: AGGRESSIVE with Multi-Position Support');
     console.log('[AI Scanner] Max positions per symbol:', this.smartConfig.maxPositionsPerSymbol);
     console.log('[AI Scanner] Max daily trades:', this.maxDailyTrades);
     
@@ -316,12 +331,14 @@ class AISignalScanner {
       this.lastTradeDate = today;
     }
 
+    const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
+
     console.log('[AI Scanner] ═══════════════════════════════════════');
-    console.log('[AI Scanner] Running full market scan at', new Date().toISOString());
+    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING' : 'full market', 'scan at', new Date().toISOString());
     
     // Stagger requests to avoid rate limits (100ms between symbols)
-    for (let i = 0; i < FOREX_SYMBOLS.length; i++) {
-      const symbol = FOREX_SYMBOLS[i];
+    for (let i = 0; i < activeSymbols.length; i++) {
+      const symbol = activeSymbols[i];
       try {
         if (i > 0) await new Promise(resolve => setTimeout(resolve, 100)); // Rate limit protection
         const result = await this.scanSymbol(symbol);
@@ -989,6 +1006,7 @@ class AISignalScanner {
     return {
       isRunning: this.isRunning,
       autoExecute: this.autoExecute,
+      xauusdScalpingMode: this.xauusdScalpingMode,
       dailyTradeCount: this.dailyTradeCount,
       maxDailyTrades: this.maxDailyTrades,
       activeSignals: this.signalHistory.filter(s => !s.executed).length,
@@ -996,7 +1014,6 @@ class AISignalScanner {
       lastScanTime: this.lastScanResults.size > 0 
         ? Array.from(this.lastScanResults.values())[0]?.scannedAt 
         : null,
-      // Smart engine stats
       smartEngine: {
         config: this.smartConfig,
         dailyStats: smartStats,
@@ -1008,7 +1025,8 @@ class AISignalScanner {
           dca: this.smartConfig.useDCA,
           gridTrading: this.smartConfig.useGridTrading,
           aggressiveMode: this.smartConfig.aggressiveMode,
-          scalpingMode: this.smartConfig.scalpingMode
+          scalpingMode: this.smartConfig.scalpingMode,
+          xauusdOnly: this.xauusdScalpingMode
         }
       }
     };
