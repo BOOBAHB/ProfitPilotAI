@@ -56,7 +56,7 @@ const XAUUSD_ONLY = ['XAUUSD'];
 // Faster scanning for more opportunities
 const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
 const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
-const MIN_CONFIDENCE_THRESHOLD = 0.55; // Balanced threshold for aggressive yet filtered signals
+const MIN_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for regular AI trading
 const MIN_CONFLUENCE_SCORE = 2; // Require at least 2 indicators in agreement
 
 class AISignalScanner {
@@ -87,7 +87,7 @@ class AISignalScanner {
     useGridTrading: true,
     aggressiveMode: true,
     scalpingMode: true,
-    riskPerTrade: 0.02
+    riskPerTrade: 0.03  // 3% risk per trade
   };
 
   setSignalCallback(callback: (signal: TradeSignal) => void) {
