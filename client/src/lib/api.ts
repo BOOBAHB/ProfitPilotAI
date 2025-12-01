@@ -386,6 +386,38 @@ export interface JournalInsights {
   needsImprovement: { key: string; type: string; winRate: number; suggestion: string }[];
 }
 
+export interface AIImprovementReport {
+  overallScore: number;
+  overallGrade: string;
+  tradingStyle: string;
+  behavioralPatterns: Array<{
+    pattern: string;
+    type: 'strength' | 'weakness' | 'neutral';
+    description: string;
+    suggestion?: string;
+  }>;
+  topImprovements: Array<{
+    area: string;
+    priority: 'high' | 'medium' | 'low';
+    currentValue: string;
+    targetValue: string;
+    actionSteps: string[];
+  }>;
+  weeklyGoals: string[];
+  riskProfile: {
+    type: string;
+    assessment: string;
+    recommendation: string;
+  };
+  tradingPatternAnalysis: {
+    mostProfitableTime: string;
+    leastProfitableTime: string;
+    bestSymbols: string[];
+    avoidSymbols: string[];
+    optimalHoldTime: string;
+  };
+}
+
 export const journalApi = {
   getEntries: (mt5AccountId: string, limit?: number, category?: string) => {
     const params = new URLSearchParams();
@@ -402,6 +434,9 @@ export const journalApi = {
   
   getInsights: (mt5AccountId: string) => 
     request<JournalInsights>(`/journal/${mt5AccountId}/insights`),
+  
+  getAIReport: (mt5AccountId: string) =>
+    request<AIImprovementReport>(`/journal/${mt5AccountId}/ai-report`),
   
   getEntry: (entryId: string) => 
     request<JournalEntry>(`/journal/entry/${entryId}`),

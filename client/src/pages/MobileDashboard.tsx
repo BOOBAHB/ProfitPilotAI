@@ -17,7 +17,7 @@ import {
   Home, PieChart, Clock, User, Menu, AlertTriangle,
   Check, Loader2, Crown, BookOpen, Award, Lightbulb
 } from "lucide-react";
-import { mt5Api, tradeApi, aiScannerApi, journalApi, type AIScannerStatus, type JournalEntry, type JournalStats, type JournalInsights } from "@/lib/api";
+import { mt5Api, tradeApi, aiScannerApi, journalApi, type AIScannerStatus, type JournalEntry, type JournalStats, type JournalInsights, type AIImprovementReport } from "@/lib/api";
 
 type MobileTab = 'home' | 'positions' | 'trade' | 'ai' | 'journal' | 'account';
 
@@ -118,6 +118,13 @@ export default function MobileDashboard() {
     queryFn: () => mt5AccountId ? journalApi.getInsights(mt5AccountId) : null,
     enabled: !!mt5AccountId && activeTab === 'journal',
     refetchInterval: 60000,
+  });
+
+  const { data: aiReport } = useQuery<AIImprovementReport>({
+    queryKey: ['journal-ai-report', mt5AccountId],
+    queryFn: () => mt5AccountId ? journalApi.getAIReport(mt5AccountId) : null,
+    enabled: !!mt5AccountId && activeTab === 'journal',
+    refetchInterval: 120000,
   });
 
   const closePositionMutation = useMutation({
@@ -1150,6 +1157,30 @@ export default function MobileDashboard() {
               <h2 className="text-lg font-semibold">Trade Journal</h2>
             </div>
             
+            {/* AI Score Card */}
+            {aiReport && aiReport.overallGrade !== 'N/A' && (
+              <Card className="glass-panel p-4 bg-gradient-to-br from-primary/10 to-chart-2/10 border-primary/30">
+                <div className="flex items-center justify-between mb-3">
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase">AI Performance Score</p>
+                    <p className="text-3xl font-bold text-primary">{aiReport.overallScore}</p>
+                  </div>
+                  <div className={`text-4xl font-bold ${
+                    aiReport.overallGrade.startsWith('A') ? 'text-primary' :
+                    aiReport.overallGrade.startsWith('B') ? 'text-blue-500' :
+                    aiReport.overallGrade.startsWith('C') ? 'text-yellow-500' :
+                    'text-destructive'
+                  }`}>
+                    {aiReport.overallGrade}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="text-xs">{aiReport.tradingStyle}</Badge>
+                  <Badge variant="outline" className="text-xs">{aiReport.riskProfile.type}</Badge>
+                </div>
+              </Card>
+            )}
+            
             {/* Journal Stats Summary */}
             {journalStats && (
               <div className="grid grid-cols-3 gap-2">
@@ -1172,8 +1203,96 @@ export default function MobileDashboard() {
               </div>
             )}
 
-            {/* AI Insights */}
-            {journalInsights && (journalInsights.bestPerformers.length > 0 || journalInsights.needsImprovement.length > 0) && (
+            {/* AI Behavioral Patterns */}
+            {aiReport && aiReport.behavioralPatterns.length > 0 && (
+              <Card className="glass-panel p-4">
+                <h3 className="font-semibold mb-3 flex items-center gap-2">
+                  <Lightbulb className="h-4 w-4 text-yellow-500" />
+                  AI Trading Analysis
+                </h3>
+                <div className="space-y-2">
+                  {aiReport.behavioralPatterns.map((pattern, idx) => (
+                    <div key={idx} className={`flex items-start gap-2 p-2 rounded-lg ${
+                      pattern.type === 'strength' ? 'bg-primary/10 border border-primary/20' :
+                      pattern.type === 'weakness' ? 'bg-orange-500/10 border border-orange-500/20' :
+                      'bg-muted/50 border border-muted'
+                    }`}>
+                      {pattern.type === 'strength' ? (
+                        <Award className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                      ) : pattern.type === 'weakness' ? (
+                        <AlertTriangle className="h-4 w-4 text-orange-500 shrink-0 mt-0.5" />
+                      ) : (
+                        <Lightbulb className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                      )}
+                      <div>
+                        <p className={`text-sm font-medium ${
+                          pattern.type === 'strength' ? 'text-primary' :
+                          pattern.type === 'weakness' ? 'text-orange-500' :
+                          'text-foreground'
+                        }`}>{pattern.pattern}</p>
+                        <p className="text-xs text-muted-foreground">{pattern.description}</p>
+                        {pattern.suggestion && (
+                          <p className="text-xs text-primary mt-1 italic">{pattern.suggestion}</p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
+            {/* Weekly Goals */}
+            {aiReport && aiReport.weeklyGoals.length > 0 && (
+              <Card className="glass-panel p-4">
+                <h3 className="font-semibold mb-3 flex items-center gap-2">
+                  <Target className="h-4 w-4 text-chart-2" />
+                  Weekly Goals
+                </h3>
+                <div className="space-y-2">
+                  {aiReport.weeklyGoals.map((goal, idx) => (
+                    <div key={idx} className="flex items-center gap-2 p-2 rounded-lg bg-chart-2/10 border border-chart-2/20">
+                      <ChevronRight className="h-4 w-4 text-chart-2 shrink-0" />
+                      <p className="text-sm">{goal}</p>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
+            {/* Best Patterns */}
+            {aiReport && aiReport.tradingPatternAnalysis && (
+              <Card className="glass-panel p-4">
+                <h3 className="font-semibold mb-3 flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4 text-primary" />
+                  Your Best Trading Patterns
+                </h3>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <div className="p-2 rounded-lg bg-secondary/30">
+                    <p className="text-[10px] text-muted-foreground uppercase">Best Time</p>
+                    <p className="font-medium">{aiReport.tradingPatternAnalysis.mostProfitableTime}</p>
+                  </div>
+                  <div className="p-2 rounded-lg bg-secondary/30">
+                    <p className="text-[10px] text-muted-foreground uppercase">Optimal Hold</p>
+                    <p className="font-medium">{aiReport.tradingPatternAnalysis.optimalHoldTime}</p>
+                  </div>
+                  {aiReport.tradingPatternAnalysis.bestSymbols.length > 0 && (
+                    <div className="p-2 rounded-lg bg-primary/10 col-span-2">
+                      <p className="text-[10px] text-muted-foreground uppercase">Best Symbols</p>
+                      <p className="font-medium text-primary">{aiReport.tradingPatternAnalysis.bestSymbols.join(', ')}</p>
+                    </div>
+                  )}
+                  {aiReport.tradingPatternAnalysis.avoidSymbols.length > 0 && (
+                    <div className="p-2 rounded-lg bg-destructive/10 col-span-2">
+                      <p className="text-[10px] text-muted-foreground uppercase">Avoid These</p>
+                      <p className="font-medium text-destructive">{aiReport.tradingPatternAnalysis.avoidSymbols.join(', ')}</p>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            )}
+
+            {/* Legacy AI Insights */}
+            {journalInsights && (journalInsights.bestPerformers.length > 0 || journalInsights.needsImprovement.length > 0) && !aiReport && (
               <Card className="glass-panel p-4">
                 <h3 className="font-semibold mb-3 flex items-center gap-2">
                   <Lightbulb className="h-4 w-4 text-yellow-500" />

@@ -808,6 +808,19 @@ export async function registerRoutes(
     }
   });
 
+  // AI Improvement Report - Comprehensive trade analysis with suggestions
+  app.get("/api/journal/:mt5AccountId/ai-report", async (req, res) => {
+    try {
+      const { mt5AccountId } = req.params;
+      const { journalAnalysis } = await import("./services/journalAnalysis");
+      const report = await journalAnalysis.generateAIImprovementReport(mt5AccountId);
+      res.json(report);
+    } catch (error: any) {
+      console.error("Get AI improvement report error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Close a position
   app.post("/api/mt5/close-position", async (req, res) => {
     try {
