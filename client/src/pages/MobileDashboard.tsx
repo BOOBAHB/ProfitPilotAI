@@ -38,7 +38,14 @@ interface Position {
 
 export default function MobileDashboard() {
   const { aiEnabled, setAiEnabled, account, setAccount } = useForexMarket();
-  const { prices, isConnected } = useTradingData();
+  const { 
+    prices, 
+    isConnected, 
+    positions: wsPositions, 
+    accountInfo: wsAccountInfo,
+    aiSignals: wsAiSignals,
+    lastUpdateTime 
+  } = useTradingData();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
@@ -352,13 +359,18 @@ export default function MobileDashboard() {
     }
   }, [aiScannerStatus, metaApiAccountId, setAiEnabled, refetchAiStatus, toast]);
 
-  const positionsList = positions?.positions || [];
+  // Use real-time WebSocket positions when available, fallback to API query
+  const positionsList: Position[] = (wsPositions && wsPositions.length > 0) 
+    ? wsPositions as Position[]
+    : (positions?.positions || []);
   const totalProfit = positionsList.reduce((sum: number, p: Position) => sum + (p.profit || 0), 0);
   const profitablePositions = positionsList.filter((p: Position) => p.profit > 0);
   const readyToClosePositions = positionsList.filter((p: Position) => meetsVariableProfitThreshold(p));
-  const balance = accountInfo?.balance || 0;
-  const equity = accountInfo?.equity || 0;
-  const freeMargin = accountInfo?.freeMargin || 0;
+  
+  // Use real-time account info when available
+  const balance = wsAccountInfo?.balance || accountInfo?.balance || 0;
+  const equity = wsAccountInfo?.equity || accountInfo?.equity || 0;
+  const freeMargin = wsAccountInfo?.freeMargin || accountInfo?.freeMargin || 0;
 
   const currentPrice = prices.find(p => p.symbol === selectedSymbol);
   const spread = currentPrice ? ((currentPrice.ask - currentPrice.bid) * 10000).toFixed(1) : '0.0';

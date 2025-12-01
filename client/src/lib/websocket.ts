@@ -3,7 +3,11 @@ export type WebSocketMessage =
   | { type: 'PATTERN_DETECTED'; symbol: string; pattern: string; patternType: 'BULLISH' | 'BEARISH' | 'NEUTRAL'; confidence: number }
   | { type: 'TRADE_SIGNAL'; symbol: string; action: 'BUY' | 'SELL'; confidence: number; pattern: string }
   | { type: 'TRADE_EXECUTED'; trade: any }
-  | { type: 'TRADE_CLOSED'; trade: { symbol: string; type: string; volume: number; closePrice: number; profit: number } };
+  | { type: 'TRADE_CLOSED'; trade: { symbol: string; type: string; volume: number; closePrice: number; profit: number } }
+  | { type: 'POSITIONS_UPDATE'; positions: any[]; realtime?: boolean }
+  | { type: 'ACCOUNT_UPDATE'; balance: number; equity: number; margin: number; freeMargin: number; profit: number; realtime?: boolean }
+  | { type: 'AI_SIGNAL'; signal: { id: string; symbol: string; action: 'BUY' | 'SELL'; confidence: number; confluenceScore: number; pattern: string; grade: string; adaptiveTP: number; adaptiveSL: number; probability: number; riskRewardRatio: number; reason: string; timestamp: string } }
+  | { type: 'POSITION_CLOSED'; positionId: string };
 
 type MessageHandler = (message: WebSocketMessage) => void;
 type ConnectionHandler = (connected: boolean) => void;
