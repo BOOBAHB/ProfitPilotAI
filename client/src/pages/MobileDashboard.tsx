@@ -15,11 +15,11 @@ import {
   Wallet, LineChart, Power, ArrowUpCircle, ArrowDownCircle,
   X, ChevronUp, ChevronDown, Zap, Shield, Target,
   Home, PieChart, Clock, User, Menu, AlertTriangle,
-  Check, Loader2, Crown
+  Check, Loader2, Crown, BookOpen, Award, Lightbulb
 } from "lucide-react";
-import { mt5Api, tradeApi, aiScannerApi, type AIScannerStatus } from "@/lib/api";
+import { mt5Api, tradeApi, aiScannerApi, journalApi, type AIScannerStatus, type JournalEntry, type JournalStats, type JournalInsights } from "@/lib/api";
 
-type MobileTab = 'home' | 'positions' | 'trade' | 'ai' | 'account';
+type MobileTab = 'home' | 'positions' | 'trade' | 'ai' | 'journal' | 'account';
 
 interface Position {
   id: string;
@@ -90,6 +90,27 @@ export default function MobileDashboard() {
     queryKey: ['ai-scanner-status'],
     queryFn: aiScannerApi.getStatus,
     refetchInterval: 5000,
+  });
+
+  const { data: journalEntries, refetch: refetchJournal } = useQuery({
+    queryKey: ['journal-entries', mt5AccountId],
+    queryFn: () => mt5AccountId ? journalApi.getEntries(mt5AccountId, 20) : [],
+    enabled: !!mt5AccountId && activeTab === 'journal',
+    refetchInterval: 30000,
+  });
+
+  const { data: journalStats } = useQuery({
+    queryKey: ['journal-stats', mt5AccountId],
+    queryFn: () => mt5AccountId ? journalApi.getStats(mt5AccountId, 30) : null,
+    enabled: !!mt5AccountId && activeTab === 'journal',
+    refetchInterval: 60000,
+  });
+
+  const { data: journalInsights } = useQuery({
+    queryKey: ['journal-insights', mt5AccountId],
+    queryFn: () => mt5AccountId ? journalApi.getInsights(mt5AccountId) : null,
+    enabled: !!mt5AccountId && activeTab === 'journal',
+    refetchInterval: 60000,
   });
 
   const closePositionMutation = useMutation({
@@ -208,6 +229,7 @@ export default function MobileDashboard() {
       } else if (metaApiAccountId) {
         await aiScannerApi.start({
           metaApiAccountId,
+          dbAccountId: mt5AccountId || undefined,
           autoExecute: true,
           maxDailyTrades: Number.MAX_SAFE_INTEGER,
         });
@@ -870,6 +892,126 @@ export default function MobileDashboard() {
           </div>
         )}
 
+        {activeTab === 'journal' && (
+          <div className="p-4 space-y-4">
+            <div className="flex items-center gap-2 mb-2">
+              <BookOpen className="h-5 w-5 text-primary" />
+              <h2 className="text-lg font-semibold">Trade Journal</h2>
+            </div>
+            
+            {/* Journal Stats Summary */}
+            {journalStats && (
+              <div className="grid grid-cols-3 gap-2">
+                <Card className="glass-panel p-3 text-center">
+                  <p className="text-[10px] text-muted-foreground uppercase">Win Rate</p>
+                  <p className={`text-lg font-bold ${journalStats.winRate >= 50 ? 'text-primary' : 'text-destructive'}`}>
+                    {journalStats.winRate.toFixed(1)}%
+                  </p>
+                </Card>
+                <Card className="glass-panel p-3 text-center">
+                  <p className="text-[10px] text-muted-foreground uppercase">Trades</p>
+                  <p className="text-lg font-bold mono-nums">{journalStats.totalTrades}</p>
+                </Card>
+                <Card className="glass-panel p-3 text-center">
+                  <p className="text-[10px] text-muted-foreground uppercase">Profit</p>
+                  <p className={`text-lg font-bold mono-nums ${journalStats.totalProfit >= 0 ? 'text-primary' : 'text-destructive'}`}>
+                    ${journalStats.totalProfit.toFixed(0)}
+                  </p>
+                </Card>
+              </div>
+            )}
+
+            {/* AI Insights */}
+            {journalInsights && (journalInsights.bestPerformers.length > 0 || journalInsights.needsImprovement.length > 0) && (
+              <Card className="glass-panel p-4">
+                <h3 className="font-semibold mb-3 flex items-center gap-2">
+                  <Lightbulb className="h-4 w-4 text-yellow-500" />
+                  AI Insights
+                </h3>
+                <div className="space-y-3">
+                  {journalInsights.bestPerformers.slice(0, 2).map((item, idx) => (
+                    <div key={idx} className="flex items-start gap-2 p-2 rounded-lg bg-primary/10 border border-primary/20">
+                      <Award className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-sm font-medium text-primary">{item.key}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {item.winRate.toFixed(0)}% win rate | ${item.profit.toFixed(2)} profit
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                  {journalInsights.needsImprovement.slice(0, 1).map((item, idx) => (
+                    <div key={idx} className="flex items-start gap-2 p-2 rounded-lg bg-orange-500/10 border border-orange-500/20">
+                      <AlertTriangle className="h-4 w-4 text-orange-500 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-sm font-medium text-orange-500">{item.key}</p>
+                        <p className="text-xs text-muted-foreground">{item.suggestion}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+
+            {/* Recent Trades */}
+            <Card className="glass-panel p-4">
+              <h3 className="font-semibold mb-3 flex items-center gap-2">
+                <Activity className="h-4 w-4 text-primary" />
+                Recent Trades
+              </h3>
+              <ScrollArea className="h-[300px]">
+                {journalEntries && journalEntries.length > 0 ? (
+                  <div className="space-y-2">
+                    {journalEntries.map((entry: JournalEntry) => (
+                      <div key={entry.id} className="p-3 rounded-lg bg-secondary/30 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <Badge variant={entry.tradeType === 'BUY' ? 'default' : 'destructive'} className="text-[10px]">
+                              {entry.tradeType}
+                            </Badge>
+                            <span className="font-medium">{entry.symbol}</span>
+                            {entry.gradeScore && (
+                              <Badge variant="outline" className={`text-[10px] ${
+                                entry.gradeScore === 'A' ? 'border-primary text-primary' :
+                                entry.gradeScore === 'B' ? 'border-blue-500 text-blue-500' :
+                                entry.gradeScore === 'C' ? 'border-yellow-500 text-yellow-500' :
+                                'border-muted-foreground'
+                              }`}>
+                                {entry.gradeScore}
+                              </Badge>
+                            )}
+                          </div>
+                          {entry.profit && (
+                            <span className={`font-bold mono-nums text-sm ${parseFloat(entry.profit) >= 0 ? 'text-primary' : 'text-destructive'}`}>
+                              {parseFloat(entry.profit) >= 0 ? '+' : ''}${parseFloat(entry.profit).toFixed(2)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                          <span>{entry.category || 'Unknown'} | {entry.tradingSession || '-'}</span>
+                          <span>{new Date(entry.entryTime).toLocaleDateString()}</span>
+                        </div>
+                        {entry.aiSuggestion && (
+                          <p className="text-xs text-muted-foreground italic bg-muted/50 p-2 rounded">
+                            <Lightbulb className="h-3 w-3 inline mr-1 text-yellow-500" />
+                            {entry.aiSuggestion}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <BookOpen className="h-12 w-12 mx-auto mb-2 opacity-20" />
+                    <p className="text-sm">No trades recorded yet</p>
+                    <p className="text-xs mt-1">Trades will appear here after AI closes positions</p>
+                  </div>
+                )}
+              </ScrollArea>
+            </Card>
+          </div>
+        )}
+
         {activeTab === 'account' && (
           <div className="p-4 space-y-4">
             <div className="flex items-center gap-2 mb-2">
@@ -953,10 +1095,11 @@ export default function MobileDashboard() {
         <div className="flex items-center justify-around py-2">
           {[
             { id: 'home' as MobileTab, icon: Home, label: 'Home' },
-            { id: 'positions' as MobileTab, icon: Activity, label: 'Positions', badge: positionsList.length || undefined },
+            { id: 'positions' as MobileTab, icon: Activity, label: 'Pos', badge: positionsList.length || undefined },
             { id: 'trade' as MobileTab, icon: Target, label: 'Trade' },
             { id: 'ai' as MobileTab, icon: Zap, label: 'AI', active: aiScannerStatus?.isRunning },
-            { id: 'account' as MobileTab, icon: User, label: 'Account' },
+            { id: 'journal' as MobileTab, icon: BookOpen, label: 'Journal' },
+            { id: 'account' as MobileTab, icon: User, label: 'Me' },
           ].map((tab) => (
             <button
               key={tab.id}

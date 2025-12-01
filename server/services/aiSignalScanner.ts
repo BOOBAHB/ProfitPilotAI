@@ -2,6 +2,7 @@ import { patternRecognitionService, type Candle, type IndicatorConfluence, type 
 import { getMetaApiService, hasMetaApiToken } from './metaapi';
 import { storage } from '../storage';
 import { smartTradingEngine, type TradeOpportunity, type PositionTracker, type SmartTradeConfig } from './smartTradingEngine';
+import { journalAnalysis } from './journalAnalysis';
 
 export interface TradeSignal {
   id: string;
@@ -68,6 +69,7 @@ class AISignalScanner {
   private onSignalCallback: ((signal: TradeSignal) => void) | null = null;
   private onTradeExecutedCallback: ((trade: any) => void) | null = null;
   private metaApiAccountId: string | null = null;
+  private dbAccountId: string | null = null; // Database mt5_accounts.id for journal entries
   private accountBalance: number = 0;
   private autoExecute: boolean = false;
   private maxDailyTrades: number = Number.MAX_SAFE_INTEGER; // Unlimited daily trades
@@ -101,6 +103,11 @@ class AISignalScanner {
     console.log('[AI Scanner] MetaAPI account set:', accountId);
   }
 
+  setDbAccountId(accountId: string) {
+    this.dbAccountId = accountId;
+    console.log('[AI Scanner] Database account ID set for journal entries');
+  }
+
   setAccountBalance(balance: number) {
     this.accountBalance = balance;
   }
@@ -121,6 +128,36 @@ class AISignalScanner {
 
   isXauusdScalpingMode(): boolean {
     return this.xauusdScalpingMode;
+  }
+
+  private async createJournalEntry(position: any, reason: string): Promise<void> {
+    if (!this.dbAccountId) {
+      console.log('[Journal] No database account ID set, skipping journal entry');
+      return;
+    }
+
+    try {
+      const tradeData = {
+        positionId: position.id || position.positionId,
+        symbol: position.symbol,
+        tradeType: position.type?.includes('BUY') ? 'BUY' as const : 'SELL' as const,
+        volume: position.volume || position.lotSize || 0.01,
+        entryPrice: position.openPrice,
+        exitPrice: position.currentPrice,
+        stopLoss: position.stopLoss,
+        takeProfit: position.takeProfit,
+        profit: position.profit,
+        entryTime: position.openTime ? new Date(position.openTime) : new Date(),
+        exitTime: new Date(),
+        patternName: reason,
+        marketCondition: 'UNKNOWN'
+      };
+
+      await journalAnalysis.createJournalEntry(this.dbAccountId, tradeData);
+      console.log('[Journal] Created entry for', position.symbol, 'Profit:', position.profit?.toFixed(2));
+    } catch (error) {
+      console.error('[Journal] Error creating entry:', error);
+    }
   }
 
   updateSmartConfig(config: Partial<SmartTradeConfig>) {
@@ -229,6 +266,8 @@ class AISignalScanner {
               smartTradingEngine.closeTrade(position.id, profit);
               this.activePositions.delete(position.id);
               
+              await this.createJournalEntry(position, `Quick profit take: $${profit.toFixed(2)}`);
+              
               if (this.onTradeExecutedCallback) {
                 this.onTradeExecutedCallback({
                   type: 'QUICK_PROFIT',
@@ -297,6 +336,8 @@ class AISignalScanner {
               console.log('[Smart Monitor] ✅ Position closed:', position.symbol, 'Profit:', position.profit);
               smartTradingEngine.closeTrade(position.id, position.profit);
               this.activePositions.delete(position.id);
+              
+              await this.createJournalEntry(position, exitDecision.reason || 'Smart exit');
               
               if (this.onTradeExecutedCallback) {
                 this.onTradeExecutedCallback({

@@ -291,6 +291,7 @@ export const aiScannerApi = {
   
   start: (config: {
     metaApiAccountId?: string;
+    dbAccountId?: string;
     autoExecute?: boolean;
     maxDailyTrades?: number;
   }) => request<{ success: boolean; message: string; status: AIScannerStatus }>('/ai-scanner/start', {
@@ -325,4 +326,89 @@ export const aiScannerApi = {
     method: 'POST',
     body: JSON.stringify(config),
   }),
+};
+
+// Trade Journal API
+export interface JournalEntry {
+  id: string;
+  mt5AccountId: string;
+  positionId: string;
+  symbol: string;
+  tradeType: string;
+  volume: string;
+  entryPrice: string;
+  exitPrice: string | null;
+  stopLoss: string | null;
+  takeProfit: string | null;
+  profit: string | null;
+  pips: string | null;
+  holdingTimeMinutes: number | null;
+  category: string | null;
+  setupType: string | null;
+  marketCondition: string | null;
+  tradingSession: string | null;
+  riskRewardRatio: string | null;
+  riskPercent: string | null;
+  confidenceScore: string | null;
+  gradeScore: string | null;
+  aiCategory: string | null;
+  aiStrengths: string | null;
+  aiWeaknesses: string | null;
+  aiSuggestion: string | null;
+  aiSentiment: string | null;
+  userNotes: string | null;
+  tags: string | null;
+  entryTime: string;
+  exitTime: string | null;
+  analyzedAt: string | null;
+  createdAt: string;
+}
+
+export interface JournalStats {
+  totalTrades: number;
+  winningTrades: number;
+  losingTrades: number;
+  winRate: number;
+  totalProfit: number;
+  avgProfit: number;
+  avgHoldingTime: number;
+  bestTrade: number;
+  worstTrade: number;
+  avgRiskReward: number;
+  profitFactor: number;
+  byCategory: Record<string, { count: number; winRate: number; profit: number }>;
+  bySymbol: Record<string, { count: number; winRate: number; profit: number }>;
+  bySession: Record<string, { count: number; winRate: number; profit: number }>;
+}
+
+export interface JournalInsights {
+  bestPerformers: { key: string; type: string; winRate: number; profit: number }[];
+  needsImprovement: { key: string; type: string; winRate: number; suggestion: string }[];
+}
+
+export const journalApi = {
+  getEntries: (mt5AccountId: string, limit?: number, category?: string) => {
+    const params = new URLSearchParams();
+    if (limit) params.append('limit', limit.toString());
+    if (category) params.append('category', category);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return request<JournalEntry[]>(`/journal/${mt5AccountId}${query}`);
+  },
+  
+  getStats: (mt5AccountId: string, days?: number) => {
+    const query = days ? `?days=${days}` : '';
+    return request<JournalStats>(`/journal/${mt5AccountId}/stats${query}`);
+  },
+  
+  getInsights: (mt5AccountId: string) => 
+    request<JournalInsights>(`/journal/${mt5AccountId}/insights`),
+  
+  getEntry: (entryId: string) => 
+    request<JournalEntry>(`/journal/entry/${entryId}`),
+  
+  updateEntry: (entryId: string, data: { userNotes?: string; tags?: string }) => 
+    request<JournalEntry>(`/journal/entry/${entryId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
 };

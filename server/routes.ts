@@ -723,6 +723,91 @@ export async function registerRoutes(
     }
   });
 
+  // Trade Journal Routes
+  app.get("/api/journal/:mt5AccountId", async (req, res) => {
+    try {
+      const { mt5AccountId } = req.params;
+      const { limit, category } = req.query;
+      
+      let entries;
+      if (category && typeof category === 'string') {
+        entries = await storage.getJournalEntriesByCategory(mt5AccountId, category);
+      } else {
+        entries = await storage.getJournalEntries(mt5AccountId, limit ? parseInt(limit as string) : 50);
+      }
+      
+      res.json(entries);
+    } catch (error: any) {
+      console.error("Get journal entries error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/journal/:mt5AccountId/stats", async (req, res) => {
+    try {
+      const { mt5AccountId } = req.params;
+      const { days } = req.query;
+      
+      const { journalAnalysis } = await import("./services/journalAnalysis");
+      const stats = await journalAnalysis.getJournalStats(mt5AccountId, days ? parseInt(days as string) : 30);
+      
+      res.json(stats);
+    } catch (error: any) {
+      console.error("Get journal stats error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/journal/:mt5AccountId/insights", async (req, res) => {
+    try {
+      const { mt5AccountId } = req.params;
+      const { type } = req.query;
+      
+      if (type && typeof type === 'string') {
+        const insights = await storage.getJournalInsightsByType(mt5AccountId, type);
+        res.json(insights);
+      } else {
+        const { journalAnalysis } = await import("./services/journalAnalysis");
+        const topInsights = await journalAnalysis.getTopInsights(mt5AccountId);
+        res.json(topInsights);
+      }
+    } catch (error: any) {
+      console.error("Get journal insights error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/journal/entry/:entryId", async (req, res) => {
+    try {
+      const { entryId } = req.params;
+      const entry = await storage.getJournalEntry(entryId);
+      
+      if (!entry) {
+        return res.status(404).json({ error: "Journal entry not found" });
+      }
+      
+      res.json(entry);
+    } catch (error: any) {
+      console.error("Get journal entry error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.put("/api/journal/entry/:entryId", async (req, res) => {
+    try {
+      const { entryId } = req.params;
+      const { userNotes, tags } = req.body;
+      
+      await storage.updateJournalEntry(entryId, { userNotes, tags });
+      const updatedEntry = await storage.getJournalEntry(entryId);
+      
+      res.json(updatedEntry);
+    } catch (error: any) {
+      console.error("Update journal entry error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // Close a position
   app.post("/api/mt5/close-position", async (req, res) => {
     try {
@@ -1004,10 +1089,29 @@ export async function registerRoutes(
   // Start AI Scanner
   app.post("/api/ai-scanner/start", async (req, res) => {
     try {
-      const { metaApiAccountId, autoExecute, maxDailyTrades } = req.body;
+      const { metaApiAccountId, autoExecute, maxDailyTrades, dbAccountId } = req.body;
       
       if (metaApiAccountId) {
         aiSignalScanner.setMetaApiAccountId(metaApiAccountId);
+        
+        // Resolve and set database account ID for journal entries
+        let resolvedDbAccountId = dbAccountId;
+        if (!resolvedDbAccountId) {
+          // Auto-resolve from connected accounts using metaApiAccountId
+          try {
+            const accounts = await storage.getMt5AccountsByUserId('default-user');
+            const matchingAccount = accounts.find(a => a.metaApiAccountId === metaApiAccountId);
+            if (matchingAccount) {
+              resolvedDbAccountId = matchingAccount.id;
+              console.log('[AI Scanner] Auto-resolved database account ID:', resolvedDbAccountId);
+            }
+          } catch (e) {
+            console.log('[AI Scanner] Could not auto-resolve database account ID');
+          }
+        }
+        if (resolvedDbAccountId) {
+          aiSignalScanner.setDbAccountId(resolvedDbAccountId);
+        }
         
         // Get account balance for position sizing
         try {
