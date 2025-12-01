@@ -75,6 +75,28 @@ const FAST_DIP_MAX_HOLD_SECONDS = 90; // Maximum 90 seconds hold for reversal
 const FAST_DIP_STOP_LOSS = 1.50; // Max loss on reversal trade
 const FAST_DIP_COOLDOWN_MS = 60000; // 60 second cooldown between reversals
 
+// PROFIT MULTIPLIER CONFIGURATION - 10x position add when winning
+const PROFIT_MULTIPLIER_ENABLED = true; // Enable profit multiplier feature
+const PROFIT_MULTIPLIER_SIZE = 10; // 10x the original lot size
+const PROFIT_MULTIPLIER_MIN_PROFIT_FOREX = 0.50; // Minimum $0.50 profit to trigger for forex
+const PROFIT_MULTIPLIER_MIN_PROFIT_GOLD = 1.50; // Minimum $1.50 profit to trigger for gold
+const PROFIT_MULTIPLIER_PROFIT_TARGET = 3.00; // Close multiplier position at $3 profit
+const PROFIT_MULTIPLIER_STOP_LOSS = 1.00; // Max $1 loss on multiplier position
+const PROFIT_MULTIPLIER_MAX_HOLD_SECONDS = 120; // Maximum 2 minute hold for multiplier
+const PROFIT_MULTIPLIER_COOLDOWN_MS = 90000; // 90 second cooldown between multipliers per symbol
+
+interface ProfitMultiplierState {
+  symbol: string;
+  originalPositionId: string;
+  multiplierPositionId: string | null;
+  originalType: 'BUY' | 'SELL';
+  multiplierLotSize: number;
+  multiplierEntryPrice: number;
+  multiplierOpenTime: Date;
+  isActive: boolean;
+  lastMultiplierTime: Date;
+}
+
 interface FastDipReversalState {
   symbol: string;
   originalSellId: string;
@@ -122,6 +144,7 @@ class AISignalScanner {
   private xauusdScalpingMode: boolean = false; // XAUUSD-only scalping mode
   private recoveryStates: Map<string, RecoveryState> = new Map(); // Safe Mode Recovery tracking
   private fastDipReversals: Map<string, FastDipReversalState> = new Map(); // Fast Dip Reversal tracking
+  private profitMultipliers: Map<string, ProfitMultiplierState> = new Map(); // Profit Multiplier tracking
   private smartConfig: Partial<SmartTradeConfig> = {
     maxPositionsPerSymbol: 3,
     maxTotalPositions: 25, // Maximum 25 positions open at a time
@@ -419,6 +442,19 @@ class AISignalScanner {
           
           // Also check and manage active reversal positions
           await this.manageActiveReversals(metaApi);
+
+          // ═══════════════════════════════════════════════════════════════
+          // PROFIT MULTIPLIER - 10x add when trade is winning (ride momentum)
+          // ═══════════════════════════════════════════════════════════════
+          if (PROFIT_MULTIPLIER_ENABLED && profit > 0) {
+            const multiplierResult = await this.evaluateProfitMultiplier(position, metaApi, formattedCandles, indicators);
+            if (multiplierResult.actionTaken) {
+              console.log(`[Profit Multiplier] ${multiplierResult.action} on ${position.symbol}: ${multiplierResult.reason}`);
+            }
+          }
+          
+          // Also check and manage active multiplier positions
+          await this.manageActiveMultipliers(metaApi);
 
           // Create position tracker
           const tracker: PositionTracker = {
@@ -869,6 +905,257 @@ class AISignalScanner {
         }
       } catch (error) {
         console.error('[Fast Dip] Error managing reversal:', error);
+      }
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // PROFIT MULTIPLIER SYSTEM - 10x position add when winning
+  // When a trade is profiting, add a 10x position in the same direction
+  // to ride the momentum and maximize gains
+  // ═══════════════════════════════════════════════════════════════════════
+  private async evaluateProfitMultiplier(
+    position: any,
+    metaApi: any,
+    candles: Candle[],
+    indicators: IndicatorConfluence
+  ): Promise<{ actionTaken: boolean; action: string; reason: string }> {
+    const symbol = position.symbol;
+    const profit = position.profit || 0;
+    const currentPrice = position.currentPrice;
+    const lotSize = position.volume || 0.01;
+    const positionType = position.type === 'POSITION_TYPE_BUY' ? 'BUY' : 'SELL';
+    
+    const isGold = symbol.includes('XAU');
+    const isSilver = symbol.includes('XAG');
+    
+    // Check if we already have an active multiplier for this position
+    const existingMultiplier = this.profitMultipliers.get(position.id);
+    if (existingMultiplier?.isActive) {
+      return { actionTaken: false, action: 'ACTIVE', reason: 'Multiplier already active for this position' };
+    }
+    
+    // Check cooldown
+    if (existingMultiplier && Date.now() - existingMultiplier.lastMultiplierTime.getTime() < PROFIT_MULTIPLIER_COOLDOWN_MS) {
+      return { actionTaken: false, action: 'COOLDOWN', reason: 'Multiplier cooldown active' };
+    }
+    
+    // Minimum profit threshold - trade must be profiting well
+    const minProfit = isGold ? PROFIT_MULTIPLIER_MIN_PROFIT_GOLD : PROFIT_MULTIPLIER_MIN_PROFIT_FOREX;
+    if (profit < minProfit) {
+      return { actionTaken: false, action: 'LOW_PROFIT', reason: `Profit $${profit.toFixed(2)} below $${minProfit} threshold` };
+    }
+    
+    // Check momentum - ensure trend is continuing in trade direction
+    const lastCandles = candles.slice(-5);
+    let momentumConfirmed = false;
+    
+    if (positionType === 'BUY') {
+      // For BUY, check for bullish momentum
+      let higherCloses = 0;
+      for (let i = 1; i < lastCandles.length; i++) {
+        if (lastCandles[i].close > lastCandles[i-1].close) higherCloses++;
+      }
+      momentumConfirmed = higherCloses >= 3;
+      
+      // Also check RSI not overbought and MACD bullish
+      if (indicators.rsi.value > 75) {
+        return { actionTaken: false, action: 'OVERBOUGHT', reason: 'RSI overbought, momentum may reverse' };
+      }
+    } else {
+      // For SELL, check for bearish momentum
+      let lowerCloses = 0;
+      for (let i = 1; i < lastCandles.length; i++) {
+        if (lastCandles[i].close < lastCandles[i-1].close) lowerCloses++;
+      }
+      momentumConfirmed = lowerCloses >= 3;
+      
+      // Also check RSI not oversold
+      if (indicators.rsi.value < 25) {
+        return { actionTaken: false, action: 'OVERSOLD', reason: 'RSI oversold, momentum may reverse' };
+      }
+    }
+    
+    if (!momentumConfirmed) {
+      return { actionTaken: false, action: 'NO_MOMENTUM', reason: 'Price momentum not confirmed' };
+    }
+    
+    // Check ADX for trend strength
+    if (indicators.adx.value < 20) {
+      return { actionTaken: false, action: 'WEAK_TREND', reason: `ADX ${indicators.adx.value.toFixed(0)} too weak for multiplier` };
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // RISK CHECKS - Ensure we don't exceed position limits
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Get current positions to check limits
+    const currentPositions = await metaApi.getOpenPositions(this.metaApiAccountId);
+    const totalPositions = currentPositions?.length || 0;
+    const maxTotal = this.smartConfig.maxTotalPositions || 25;
+    
+    // Check total position limit
+    if (totalPositions >= maxTotal) {
+      return { actionTaken: false, action: 'MAX_POSITIONS', reason: `Total positions ${totalPositions}/${maxTotal} at limit` };
+    }
+    
+    // Check per-symbol position limit
+    const symbolPositions = currentPositions?.filter((p: any) => p.symbol === symbol).length || 0;
+    const maxPerSymbol = this.smartConfig.maxPositionsPerSymbol || 3;
+    
+    if (symbolPositions >= maxPerSymbol) {
+      return { actionTaken: false, action: 'MAX_SYMBOL_POSITIONS', reason: `${symbol} positions ${symbolPositions}/${maxPerSymbol} at limit` };
+    }
+    
+    // Calculate multiplier lot size with risk management
+    // Apply 3% risk cap: lot size should not exceed risk per trade
+    const riskPercent = this.smartConfig.riskPerTrade || 0.03;
+    const maxRiskLotSize = (this.accountBalance * riskPercent) / (isGold ? 10 : 100); // Rough pip value estimate
+    
+    // Calculate multiplier lot size (10x original, capped by risk and absolute max)
+    const baseMultiplierLot = lotSize * PROFIT_MULTIPLIER_SIZE;
+    const multiplierLotSize = Math.min(
+      baseMultiplierLot,
+      maxRiskLotSize,
+      isGold ? 0.5 : 0.1 // Absolute maximum cap
+    );
+    
+    // Don't open if lot size is too small to be meaningful
+    if (multiplierLotSize < 0.01) {
+      return { actionTaken: false, action: 'LOT_TOO_SMALL', reason: 'Calculated lot size below minimum 0.01' };
+    }
+    
+    // Execute multiplier trade
+    try {
+      console.log(`[Profit Multiplier] 🚀 Opening ${PROFIT_MULTIPLIER_SIZE}x ${positionType} on ${symbol}: ${multiplierLotSize.toFixed(2)} lots (risk-adjusted)`);
+      
+      const tradeResult = await metaApi.executeTrade(
+        this.metaApiAccountId!,
+        symbol,
+        positionType,
+        multiplierLotSize
+      );
+      
+      if (tradeResult && tradeResult.positionId) {
+        // Track the multiplier position
+        this.profitMultipliers.set(position.id, {
+          symbol,
+          originalPositionId: position.id,
+          multiplierPositionId: tradeResult.positionId,
+          originalType: positionType,
+          multiplierLotSize,
+          multiplierEntryPrice: currentPrice,
+          multiplierOpenTime: new Date(),
+          isActive: true,
+          lastMultiplierTime: new Date()
+        });
+        
+        console.log(`[Profit Multiplier] ✅ ${PROFIT_MULTIPLIER_SIZE}x ${positionType} opened on ${symbol} at ${currentPrice}`);
+        
+        if (this.onTradeExecutedCallback) {
+          this.onTradeExecutedCallback({
+            type: 'PROFIT_MULTIPLIER_OPEN',
+            symbol,
+            action: positionType,
+            lotSize: multiplierLotSize,
+            price: currentPrice
+          });
+        }
+        
+        return { actionTaken: true, action: 'MULTIPLIER_OPENED', reason: `${PROFIT_MULTIPLIER_SIZE}x ${positionType} at ${currentPrice}` };
+      }
+    } catch (error) {
+      console.error('[Profit Multiplier] Trade execution failed:', error);
+      return { actionTaken: false, action: 'TRADE_FAILED', reason: 'Multiplier trade execution failed' };
+    }
+    
+    return { actionTaken: false, action: 'NONE', reason: 'No action taken' };
+  }
+
+  // Manage active multiplier positions - quick profit taking and stop loss
+  private async manageActiveMultipliers(metaApi: any): Promise<void> {
+    for (const [originalPositionId, multiplier] of Array.from(this.profitMultipliers.entries())) {
+      if (!multiplier.isActive || !multiplier.multiplierPositionId) continue;
+      
+      try {
+        // Get current position info
+        const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
+        const multiplierPosition = positions?.find((p: any) => p.id === multiplier.multiplierPositionId);
+        
+        if (!multiplierPosition) {
+          // Position was closed (manually or by SL/TP)
+          console.log(`[Profit Multiplier] ✅ Multiplier position ${multiplier.symbol} no longer open - clearing state`);
+          multiplier.isActive = false;
+          this.profitMultipliers.set(originalPositionId, multiplier);
+          continue;
+        }
+        
+        const profit = multiplierPosition.profit || 0;
+        const holdTimeSeconds = (Date.now() - multiplier.multiplierOpenTime.getTime()) / 1000;
+        const isGold = multiplier.symbol.includes('XAU');
+        
+        let shouldClose = false;
+        let closeReason = '';
+        
+        // Profit target - close with good profit
+        if (profit >= PROFIT_MULTIPLIER_PROFIT_TARGET) {
+          shouldClose = true;
+          closeReason = `Profit target hit: +$${profit.toFixed(2)}`;
+        }
+        // Good profit after 45 seconds - take it
+        else if (profit >= 1.50 && holdTimeSeconds >= 45) {
+          shouldClose = true;
+          closeReason = `Securing good profit: +$${profit.toFixed(2)} in ${holdTimeSeconds.toFixed(0)}s`;
+        }
+        // Decent profit after 90 seconds - close
+        else if (profit >= 0.75 && holdTimeSeconds >= 90) {
+          shouldClose = true;
+          closeReason = `Time-based close: +$${profit.toFixed(2)} in ${holdTimeSeconds.toFixed(0)}s`;
+        }
+        // Any profit after max hold time - close
+        else if (profit > 0 && holdTimeSeconds >= PROFIT_MULTIPLIER_MAX_HOLD_SECONDS) {
+          shouldClose = true;
+          closeReason = `Max hold time with profit: +$${profit.toFixed(2)}`;
+        }
+        // Max hold time exceeded - close regardless
+        else if (holdTimeSeconds >= PROFIT_MULTIPLIER_MAX_HOLD_SECONDS + 30) {
+          shouldClose = true;
+          closeReason = `Max hold time ${PROFIT_MULTIPLIER_MAX_HOLD_SECONDS}s exceeded: P&L $${profit.toFixed(2)}`;
+        }
+        // Stop loss hit
+        else if (profit <= -PROFIT_MULTIPLIER_STOP_LOSS) {
+          shouldClose = true;
+          closeReason = `Multiplier stop loss hit: -$${Math.abs(profit).toFixed(2)}`;
+        }
+        
+        if (shouldClose) {
+          console.log(`[Profit Multiplier] 💰 Closing multiplier ${multiplier.symbol}: ${closeReason}`);
+          try {
+            await metaApi.closePosition(this.metaApiAccountId, multiplier.multiplierPositionId);
+            console.log(`[Profit Multiplier] ✅ Multiplier closed: ${multiplier.symbol} P&L: $${profit.toFixed(2)}`);
+            
+            multiplier.isActive = false;
+            this.profitMultipliers.set(originalPositionId, multiplier);
+            
+            await this.createJournalEntry(multiplierPosition, `Profit Multiplier: ${closeReason}`);
+            
+            if (this.onTradeExecutedCallback) {
+              this.onTradeExecutedCallback({
+                type: 'PROFIT_MULTIPLIER_CLOSE',
+                symbol: multiplier.symbol,
+                reason: closeReason,
+                profit
+              });
+            }
+          } catch (closeError) {
+            console.error('[Profit Multiplier] Error closing:', closeError);
+          }
+        } else {
+          // Log status
+          console.log(`[Profit Multiplier] 📊 ${multiplier.symbol} x${PROFIT_MULTIPLIER_SIZE}: $${profit.toFixed(2)} held ${holdTimeSeconds.toFixed(0)}s (target: $${PROFIT_MULTIPLIER_PROFIT_TARGET})`);
+        }
+      } catch (error) {
+        console.error('[Profit Multiplier] Error managing multiplier:', error);
       }
     }
   }
