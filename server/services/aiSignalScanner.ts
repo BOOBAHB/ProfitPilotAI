@@ -57,7 +57,7 @@ const XAUUSD_ONLY = ['XAUUSD'];
 const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
 const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
 const MIN_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for regular AI trading
-const MIN_CONFLUENCE_SCORE = 2; // Require at least 2 indicators in agreement
+const MIN_CONFLUENCE_SCORE = 3; // Require at least 3 indicators in agreement for stronger signals
 
 class AISignalScanner {
   private isRunning = false;
@@ -79,7 +79,7 @@ class AISignalScanner {
   private xauusdScalpingMode: boolean = false; // XAUUSD-only scalping mode
   private smartConfig: Partial<SmartTradeConfig> = {
     maxPositionsPerSymbol: 3,
-    maxTotalPositions: 15,
+    maxTotalPositions: 25, // Maximum 25 positions open at a time
     maxDailyTrades: Number.MAX_SAFE_INTEGER,
     useTrailingStop: true,
     usePartialClose: true,
@@ -390,10 +390,10 @@ class AISignalScanner {
         
         for (const signal of result.signals) {
           // XAUUSD mode: Only A grade allowed with 95% confidence
-          // Normal mode: A, B, C grades allowed with 55% confidence
+          // Normal mode: Only A and B grades allowed (reject C, D, F for smarter trading)
           const isValidGrade = this.xauusdScalpingMode 
             ? signal.grade === 'A' 
-            : (signal.grade === 'A' || signal.grade === 'B' || signal.grade === 'C');
+            : (signal.grade === 'A' || signal.grade === 'B');
           
           const meetsThreshold = signal.confidence >= minConfidence && 
                                  signal.confluenceScore >= MIN_CONFLUENCE_SCORE;
@@ -405,9 +405,9 @@ class AISignalScanner {
           
           if (meetsThreshold && isValidGrade) {
             const emoji = signal.action === 'BUY' ? '🟢' : '🔴';
-            console.log(`[AI Scanner] ${emoji} SIGNAL: ${signal.symbol} ${signal.action}`,
+            console.log(`[AI Scanner] ${emoji} HIGH-QUALITY SIGNAL: ${signal.symbol} ${signal.action}`,
               `Grade:${signal.grade} Conf:${(signal.confidence * 100).toFixed(0)}%`,
-              `Pattern:${signal.pattern.substring(0, 20)}`);
+              `Confluence:${signal.confluenceScore} Pattern:${signal.pattern.substring(0, 20)}`);
             
             this.signalHistory.unshift(signal);
             if (this.signalHistory.length > 100) {
@@ -421,9 +421,9 @@ class AISignalScanner {
             if (this.autoExecute && this.canExecuteTrade(signal.symbol)) {
               await this.executeSignal(signal);
             }
-          } else if (this.xauusdScalpingMode && signal.symbol === 'XAUUSD') {
-            // Log rejected XAUUSD signals in gold mode for transparency
-            console.log(`[AI Scanner] ⏸️ XAUUSD signal rejected - Conf:${(signal.confidence * 100).toFixed(0)}% (need 95%), Grade:${signal.grade} (need A)`);
+          } else if (signal.confidence >= 0.8) {
+            // Log rejected medium-confidence signals for transparency
+            console.log(`[AI Scanner] ⏸️ Signal rejected - ${signal.symbol} Conf:${(signal.confidence * 100).toFixed(0)}% Grade:${signal.grade} Confluence:${signal.confluenceScore} (need A/B grade, 98% conf, 3+ confluence)`);
           }
         }
       } catch (error) {

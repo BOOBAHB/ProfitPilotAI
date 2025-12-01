@@ -65,8 +65,8 @@ export interface SmartExitDecision {
 }
 
 const DEFAULT_CONFIG: SmartTradeConfig = {
-  maxPositionsPerSymbol: 2,
-  maxTotalPositions: 10, // Maximum 10 positions at a time
+  maxPositionsPerSymbol: 3,
+  maxTotalPositions: 25, // Maximum 25 positions at a time
   maxDailyTrades: Number.MAX_SAFE_INTEGER, // Unlimited
   useTrailingStop: true,
   usePartialClose: true,
