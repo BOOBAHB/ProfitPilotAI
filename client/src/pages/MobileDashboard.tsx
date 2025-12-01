@@ -205,6 +205,7 @@ export default function MobileDashboard() {
   };
 
   const [closingAll, setClosingAll] = useState(false);
+  const [closingProfitable, setClosingProfitable] = useState(false);
   
   const handleCloseAllPositions = async () => {
     if (positionsList.length === 0) return;
@@ -231,6 +232,36 @@ export default function MobileDashboard() {
       });
     } finally {
       setClosingAll(false);
+    }
+  };
+
+  const handleCloseProfitablePositions = async () => {
+    const profitable = positionsList.filter((p: Position) => p.profit > 0);
+    if (profitable.length === 0) return;
+    
+    setClosingProfitable(true);
+    try {
+      for (const position of profitable) {
+        await new Promise<void>((resolve, reject) => {
+          closePositionMutation.mutate(position.id, {
+            onSuccess: () => resolve(),
+            onError: (error) => reject(error),
+          });
+        });
+      }
+      const totalProfitAmount = profitable.reduce((sum, p) => sum + p.profit, 0);
+      toast({
+        title: "Profitable Positions Closed",
+        description: `Secured +$${totalProfitAmount.toFixed(2)} from ${profitable.length} trade(s)`,
+      });
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to close some positions",
+        variant: "destructive",
+      });
+    } finally {
+      setClosingProfitable(false);
     }
   };
 
@@ -282,6 +313,7 @@ export default function MobileDashboard() {
 
   const positionsList = positions?.positions || [];
   const totalProfit = positionsList.reduce((sum: number, p: Position) => sum + (p.profit || 0), 0);
+  const profitablePositions = positionsList.filter((p: Position) => p.profit > 0);
   const balance = accountInfo?.balance || 0;
   const equity = accountInfo?.equity || 0;
   const freeMargin = accountInfo?.freeMargin || 0;
@@ -581,27 +613,52 @@ export default function MobileDashboard() {
               </div>
             </div>
             
-            {/* Close All Button */}
+            {/* Close Buttons */}
             {positionsList.length > 0 && (
-              <Button
-                variant="destructive"
-                className="w-full mb-4 h-12"
-                onClick={handleCloseAllPositions}
-                disabled={closingAll}
-                data-testid="close-all-positions-button"
-              >
-                {closingAll ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                    Closing All...
-                  </>
-                ) : (
-                  <>
-                    <X className="h-4 w-4 mr-2" />
-                    Close All Positions ({positionsList.length})
-                  </>
+              <div className="space-y-2 mb-4">
+                {/* Close Profitable Button */}
+                {profitablePositions.length > 0 && (
+                  <Button
+                    className="w-full h-12 bg-primary hover:bg-primary/90"
+                    onClick={handleCloseProfitablePositions}
+                    disabled={closingProfitable}
+                    data-testid="close-profitable-positions-button"
+                  >
+                    {closingProfitable ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                        Securing Profits...
+                      </>
+                    ) : (
+                      <>
+                        <DollarSign className="h-4 w-4 mr-2" />
+                        Close Profitable ({profitablePositions.length}) +${profitablePositions.reduce((sum, p) => sum + p.profit, 0).toFixed(2)}
+                      </>
+                    )}
+                  </Button>
                 )}
-              </Button>
+                
+                {/* Close All Button */}
+                <Button
+                  variant="destructive"
+                  className="w-full h-12"
+                  onClick={handleCloseAllPositions}
+                  disabled={closingAll}
+                  data-testid="close-all-positions-button"
+                >
+                  {closingAll ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      Closing All...
+                    </>
+                  ) : (
+                    <>
+                      <X className="h-4 w-4 mr-2" />
+                      Close All Positions ({positionsList.length})
+                    </>
+                  )}
+                </Button>
+              </div>
             )}
             
             {positionsList.length === 0 ? (
