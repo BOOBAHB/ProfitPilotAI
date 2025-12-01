@@ -252,34 +252,83 @@ class AISignalScanner {
         return;
       }
 
-      console.log(`[Smart Monitor] Checking ${positions.length}/25 open positions for auto-close profitable trades...`);
+      console.log(`[Smart Monitor] Checking ${positions.length}/25 open positions with variable profit targets...`);
 
       for (const position of positions) {
         try {
-          // AUTO CLOSE ALL PROFITABLE TRADES: Close any trade with profit > 0
           const profit = position.profit || 0;
-          if (profit > 0) {
-            console.log(`[Auto Profit] 💰 Closing profitable ${position.symbol}: +$${profit.toFixed(2)}`);
+          const holdTimeMs = Date.now() - new Date(position.openTime).getTime();
+          const holdTimeMinutes = holdTimeMs / 60000;
+          
+          // VARIABLE PROFIT THRESHOLDS - Give room for higher profits
+          const isGold = position.symbol.includes('XAU');
+          const isSilver = position.symbol.includes('XAG');
+          const isJPY = position.symbol.includes('JPY');
+          
+          // Base profit thresholds by symbol type (in dollars)
+          let minProfitToClose = isGold ? 2.00 : isSilver ? 1.50 : 0.75;  // Minimum profit before considering close
+          let targetProfit = isGold ? 5.00 : isSilver ? 3.00 : 1.50;       // Target profit for quick close
+          let excellentProfit = isGold ? 10.00 : isSilver ? 6.00 : 3.00;   // Excellent profit - close immediately
+          
+          // Time-based adjustments - let profitable trades run longer early on
+          if (holdTimeMinutes < 2) {
+            // Very new trade - only close if excellent profit
+            minProfitToClose = excellentProfit;
+          } else if (holdTimeMinutes < 5) {
+            // Still early - need higher profit to close
+            minProfitToClose = targetProfit;
+          } else if (holdTimeMinutes > 30) {
+            // Long hold - tighten profit taking, secure any decent profit
+            minProfitToClose = Math.max(0.25, minProfitToClose * 0.5);
+          }
+          
+          // SMART PROFIT CLOSING LOGIC
+          let shouldClose = false;
+          let closeReason = '';
+          
+          if (profit >= excellentProfit) {
+            // Excellent profit - always close
+            shouldClose = true;
+            closeReason = `Excellent profit target hit: +$${profit.toFixed(2)}`;
+          } else if (profit >= targetProfit && holdTimeMinutes >= 3) {
+            // Good profit after minimum hold time
+            shouldClose = true;
+            closeReason = `Target profit reached: +$${profit.toFixed(2)} in ${holdTimeMinutes.toFixed(0)}min`;
+          } else if (profit >= minProfitToClose && holdTimeMinutes >= 5) {
+            // Minimum profit met with sufficient hold time
+            shouldClose = true;
+            closeReason = `Securing profit: +$${profit.toFixed(2)} after ${holdTimeMinutes.toFixed(0)}min`;
+          } else if (profit > 0 && holdTimeMinutes > 45) {
+            // Stale profitable trade - secure any profit
+            shouldClose = true;
+            closeReason = `Securing stale profit: +$${profit.toFixed(2)} after ${holdTimeMinutes.toFixed(0)}min`;
+          }
+          
+          if (shouldClose) {
+            console.log(`[Smart Profit] 💰 ${position.symbol}: ${closeReason}`);
             try {
               await metaApi.closePosition(this.metaApiAccountId, position.id);
-              console.log(`[Auto Profit] ✅ Secured profit on ${position.symbol}: +$${profit.toFixed(2)}!`);
+              console.log(`[Smart Profit] ✅ Closed ${position.symbol} with +$${profit.toFixed(2)}!`);
               smartTradingEngine.closeTrade(position.id, profit);
               this.activePositions.delete(position.id);
               
-              await this.createJournalEntry(position, `Auto profit secured: +$${profit.toFixed(2)}`);
+              await this.createJournalEntry(position, closeReason);
               
               if (this.onTradeExecutedCallback) {
                 this.onTradeExecutedCallback({
-                  type: 'AUTO_PROFIT',
+                  type: 'SMART_PROFIT',
                   position,
-                  reason: `Auto profit secured: +$${profit.toFixed(2)}`,
+                  reason: closeReason,
                   profit: profit
                 });
               }
               continue; // Skip to next position
             } catch (closeError) {
-              console.error('[Auto Profit] Error closing:', closeError);
+              console.error('[Smart Profit] Error closing:', closeError);
             }
+          } else if (profit > 0) {
+            // Log that we're letting it run for more profit
+            console.log(`[Smart Profit] 📈 Letting ${position.symbol} run: +$${profit.toFixed(2)} (target: $${targetProfit.toFixed(2)}, held: ${holdTimeMinutes.toFixed(0)}min)`);
           }
 
           // Get fresh candles for indicators
