@@ -644,11 +644,11 @@ class AISignalScanner {
 
     const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
     
-    // XAUUSD mode requires 95% confidence, normal mode uses 55%
+    // XAUUSD mode requires 95% confidence, normal mode requires 98% confidence
     const minConfidence = this.xauusdScalpingMode ? 0.95 : MIN_CONFIDENCE_THRESHOLD;
 
     console.log('[AI Scanner] ═══════════════════════════════════════');
-    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING (95% conf required)' : 'full market', 'scan at', new Date().toISOString());
+    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING (95% conf required)' : 'full market scan (98% conf required)', 'at', new Date().toISOString());
     
     // Stagger requests to avoid rate limits (100ms between symbols)
     for (let i = 0; i < activeSymbols.length; i++) {
