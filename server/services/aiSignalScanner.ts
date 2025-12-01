@@ -57,6 +57,7 @@ const XAUUSD_ONLY = ['XAUUSD'];
 const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
 const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
 const MIN_CONFIDENCE_THRESHOLD = 0.95; // 95% confidence required for AI trading
+const XAUUSD_MODE_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for Gold-only mode
 const MIN_CONFLUENCE_SCORE = 3; // Require at least 3 indicators in agreement for stronger signals
 
 // SAFE MODE RECOVERY CONFIGURATION
@@ -192,6 +193,13 @@ class AISignalScanner {
   setXauusdScalpingMode(enabled: boolean) {
     this.xauusdScalpingMode = enabled;
     console.log('[AI Scanner] XAUUSD Scalping Mode:', enabled ? 'ENABLED - Only trading GOLD' : 'DISABLED - All symbols');
+    if (enabled) {
+      console.log('[AI Scanner] 🥇 GOLD MODE FEATURES:');
+      console.log('[AI Scanner]   - 98% Confidence Required');
+      console.log('[AI Scanner]   - 10x Profit Multiplier: ACTIVE (triggers at $1.13+ profit)');
+      console.log('[AI Scanner]   - 10x Recovery System: ACTIVE (DCA with $5 max loss)');
+      console.log('[AI Scanner]   - Only A-Grade Signals Accepted');
+    }
   }
 
   isXauusdScalpingMode(): boolean {
@@ -941,9 +949,17 @@ class AISignalScanner {
     }
     
     // Minimum profit threshold - trade must be profiting well
-    const minProfit = isGold ? PROFIT_MULTIPLIER_MIN_PROFIT_GOLD : PROFIT_MULTIPLIER_MIN_PROFIT_FOREX;
+    // In XAUUSD mode, use lower threshold to trigger multiplier faster
+    const minProfit = isGold 
+      ? (this.xauusdScalpingMode ? PROFIT_MULTIPLIER_MIN_PROFIT_GOLD * 0.75 : PROFIT_MULTIPLIER_MIN_PROFIT_GOLD) 
+      : PROFIT_MULTIPLIER_MIN_PROFIT_FOREX;
+    
     if (profit < minProfit) {
-      return { actionTaken: false, action: 'LOW_PROFIT', reason: `Profit $${profit.toFixed(2)} below $${minProfit} threshold` };
+      return { actionTaken: false, action: 'LOW_PROFIT', reason: `Profit $${profit.toFixed(2)} below $${minProfit.toFixed(2)} threshold` };
+    }
+    
+    if (this.xauusdScalpingMode && isGold) {
+      console.log(`[Profit Multiplier] 🥇 GOLD MODE: Checking 10x bonus for ${symbol} with +$${profit.toFixed(2)}`);
     }
     
     // Check momentum - ensure trend is continuing in trade direction
@@ -981,8 +997,8 @@ class AISignalScanner {
     }
     
     // Check ADX for trend strength
-    if (indicators.adx.value < 20) {
-      return { actionTaken: false, action: 'WEAK_TREND', reason: `ADX ${indicators.adx.value.toFixed(0)} too weak for multiplier` };
+    if (indicators.adx.adx < 20) {
+      return { actionTaken: false, action: 'WEAK_TREND', reason: `ADX ${indicators.adx.adx.toFixed(0)} too weak for multiplier` };
     }
     
     // ═══════════════════════════════════════════════════════════════
@@ -1169,11 +1185,11 @@ class AISignalScanner {
 
     const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
     
-    // All modes now require 95% confidence
-    const minConfidence = MIN_CONFIDENCE_THRESHOLD; // 95% for all trades
+    // XAUUSD mode requires 98% confidence, normal mode requires 95%
+    const minConfidence = this.xauusdScalpingMode ? XAUUSD_MODE_CONFIDENCE_THRESHOLD : MIN_CONFIDENCE_THRESHOLD;
 
     console.log('[AI Scanner] ═══════════════════════════════════════');
-    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING' : 'full market scan', '(95% conf required) at', new Date().toISOString());
+    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING (98% conf)' : 'full market scan (95% conf)', 'at', new Date().toISOString());
     
     // Stagger requests to avoid rate limits (100ms between symbols)
     for (let i = 0; i < activeSymbols.length; i++) {
