@@ -204,6 +204,36 @@ export default function MobileDashboard() {
     });
   };
 
+  const [closingAll, setClosingAll] = useState(false);
+  
+  const handleCloseAllPositions = async () => {
+    if (positionsList.length === 0) return;
+    
+    setClosingAll(true);
+    try {
+      for (const position of positionsList) {
+        await new Promise<void>((resolve, reject) => {
+          closePositionMutation.mutate(position.id, {
+            onSuccess: () => resolve(),
+            onError: (error) => reject(error),
+          });
+        });
+      }
+      toast({
+        title: "All Positions Closed",
+        description: `Successfully closed ${positionsList.length} position(s)`,
+      });
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to close some positions",
+        variant: "destructive",
+      });
+    } finally {
+      setClosingAll(false);
+    }
+  };
+
   const handleQuickTrade = (type: 'BUY' | 'SELL') => {
     const volume = parseFloat(lotSize);
     if (isNaN(volume) || volume < 0.01) {
@@ -542,12 +572,37 @@ export default function MobileDashboard() {
                 <h2 className="text-lg font-semibold">Positions</h2>
                 <Badge variant="secondary" className="text-xs">{positionsList.length}</Badge>
               </div>
-              <div className={`px-3 py-1 rounded-full text-xs font-semibold ${
-                totalProfit >= 0 ? 'bg-primary/20 text-primary' : 'bg-destructive/20 text-destructive'
-              }`}>
-                {totalProfit >= 0 ? '+' : ''}{totalProfit.toFixed(2)}
+              <div className="flex items-center gap-2">
+                <div className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                  totalProfit >= 0 ? 'bg-primary/20 text-primary' : 'bg-destructive/20 text-destructive'
+                }`}>
+                  {totalProfit >= 0 ? '+' : ''}{totalProfit.toFixed(2)}
+                </div>
               </div>
             </div>
+            
+            {/* Close All Button */}
+            {positionsList.length > 0 && (
+              <Button
+                variant="destructive"
+                className="w-full mb-4 h-12"
+                onClick={handleCloseAllPositions}
+                disabled={closingAll}
+                data-testid="close-all-positions-button"
+              >
+                {closingAll ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Closing All...
+                  </>
+                ) : (
+                  <>
+                    <X className="h-4 w-4 mr-2" />
+                    Close All Positions ({positionsList.length})
+                  </>
+                )}
+              </Button>
+            )}
             
             {positionsList.length === 0 ? (
               <Card className="glass-panel p-8 text-center">
