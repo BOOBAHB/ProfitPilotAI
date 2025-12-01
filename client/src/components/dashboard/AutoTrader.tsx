@@ -2882,6 +2882,22 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
             AI TRADING SYSTEM
           </CardTitle>
           <div className="flex items-center gap-2">
+            {/* GOLD MODE TOGGLE - Always Visible */}
+            <div 
+              className={`flex items-center gap-1.5 px-2 py-1 rounded cursor-pointer transition-all ${
+                xauusdMode 
+                  ? 'bg-yellow-500/30 border border-yellow-500/50' 
+                  : 'bg-muted/50 border border-border hover:border-yellow-500/30'
+              }`}
+              onClick={() => toggleXauusdMode(!xauusdMode)}
+              data-testid="xauusd-mode-toggle-header"
+            >
+              <Crown className={`h-3.5 w-3.5 ${xauusdMode ? 'text-yellow-400' : 'text-muted-foreground'}`} />
+              <span className={`text-[10px] font-bold ${xauusdMode ? 'text-yellow-400' : 'text-muted-foreground'}`}>
+                {xauusdMode ? 'GOLD' : 'ALL'}
+              </span>
+            </div>
+            
             {isEnabled ? (
               <Badge className="bg-primary/20 text-primary border border-primary/30 animate-pulse">
                 {config.icon}
