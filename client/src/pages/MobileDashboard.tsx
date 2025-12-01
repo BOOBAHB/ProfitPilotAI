@@ -15,7 +15,7 @@ import {
   Wallet, LineChart, Power, ArrowUpCircle, ArrowDownCircle,
   X, ChevronUp, ChevronDown, Zap, Shield, Target,
   Home, PieChart, Clock, User, Menu, AlertTriangle,
-  Check, Loader2
+  Check, Loader2, Crown
 } from "lucide-react";
 import { mt5Api, tradeApi, aiScannerApi, type AIScannerStatus } from "@/lib/api";
 
@@ -48,6 +48,7 @@ export default function MobileDashboard() {
   const [selectedSymbol, setSelectedSymbol] = useState('EURUSD');
   const [lotSize, setLotSize] = useState('0.01');
   const [pendingTrade, setPendingTrade] = useState<string | null>(null);
+  const [xauusdMode, setXauusdMode] = useState(false);
   
   const { data: accounts } = useQuery({
     queryKey: ['mt5-accounts'],
@@ -145,6 +146,35 @@ export default function MobileDashboard() {
     ]);
     setIsRefreshing(false);
   }, [refetchAccount, refetchPositions, refetchAiStatus]);
+
+  // Toggle XAUUSD Gold-Only mode
+  const toggleXauusdMode = async () => {
+    const newMode = !xauusdMode;
+    try {
+      const response = await fetch('/api/ai-scanner/xauusd-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: newMode })
+      });
+      const data = await response.json();
+      if (data.success) {
+        setXauusdMode(newMode);
+        toast({
+          title: newMode ? "Gold Only Mode ON" : "All Symbols Mode",
+          description: newMode ? "Trading XAUUSD only with 95% confidence" : "Trading all forex pairs",
+        });
+      }
+    } catch (error) {
+      console.error('Failed to toggle XAUUSD mode:', error);
+    }
+  };
+  
+  // Sync xauusdMode state with backend
+  useEffect(() => {
+    if (aiScannerStatus?.xauusdScalpingMode !== undefined) {
+      setXauusdMode(aiScannerStatus.xauusdScalpingMode);
+    }
+  }, [aiScannerStatus?.xauusdScalpingMode]);
 
   const handleClosePosition = (positionId: string) => {
     setPendingTrade(positionId);
@@ -331,6 +361,42 @@ export default function MobileDashboard() {
                   className="data-[state=checked]:bg-primary scale-125"
                   data-testid="mobile-ai-toggle"
                 />
+              </div>
+              
+              {/* GOLD MODE TOGGLE - Prominent Button */}
+              <div className="mt-4 pt-4 border-t border-border/50">
+                <button
+                  onClick={toggleXauusdMode}
+                  className={`w-full flex items-center justify-between p-3 rounded-xl transition-all ${
+                    xauusdMode 
+                      ? 'bg-gradient-to-r from-yellow-500/30 to-amber-500/30 border-2 border-yellow-500' 
+                      : 'bg-secondary/50 border-2 border-border'
+                  }`}
+                  data-testid="mobile-gold-mode-toggle"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className={`h-10 w-10 rounded-lg flex items-center justify-center ${
+                      xauusdMode ? 'bg-yellow-500' : 'bg-muted'
+                    }`}>
+                      <Crown className={`h-5 w-5 ${xauusdMode ? 'text-black' : 'text-muted-foreground'}`} />
+                    </div>
+                    <div className="text-left">
+                      <p className={`font-bold ${xauusdMode ? 'text-yellow-400' : 'text-foreground'}`}>
+                        {xauusdMode ? 'GOLD ONLY MODE' : 'ALL SYMBOLS'}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {xauusdMode ? 'XAUUSD • 95% confidence • 3% risk' : 'Trade all forex pairs'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className={`px-3 py-1 rounded-full text-xs font-bold ${
+                    xauusdMode 
+                      ? 'bg-yellow-500 text-black' 
+                      : 'bg-muted text-muted-foreground'
+                  }`}>
+                    {xauusdMode ? 'ON' : 'OFF'}
+                  </div>
+                </button>
               </div>
               
               {aiScannerStatus?.isRunning && (

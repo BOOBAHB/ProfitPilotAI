@@ -278,6 +278,7 @@ export interface AISignal {
 export interface AIScannerStatus {
   isRunning: boolean;
   autoExecute: boolean;
+  xauusdScalpingMode: boolean;
   dailyTradeCount: number;
   maxDailyTrades: number;
   activeSignals: number;
