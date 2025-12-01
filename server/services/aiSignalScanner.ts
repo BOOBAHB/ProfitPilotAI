@@ -59,6 +59,29 @@ const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position mana
 const MIN_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for regular AI trading
 const MIN_CONFLUENCE_SCORE = 3; // Require at least 3 indicators in agreement for stronger signals
 
+// SAFE MODE RECOVERY CONFIGURATION
+const MAX_LOSS_PER_SYMBOL = 5.00; // Maximum $5 loss per symbol before hard stop
+const MAX_RECOVERY_POSITIONS = 3; // Maximum recovery positions per symbol
+const RECOVERY_SPACING_GOLD = 1.50; // Gold: wait for $1.50 adverse move before recovery
+const RECOVERY_SPACING_FOREX = 0.0012; // Forex: wait for 12 pips adverse move
+const RECOVERY_LOT_MULTIPLIERS = [1.0, 1.3, 1.7]; // Geometric scaling for recovery lots
+
+interface RecoveryState {
+  symbol: string;
+  originalPositionId: string;
+  originalType: 'BUY' | 'SELL';
+  originalLotSize: number;
+  originalEntryPrice: number;
+  recoveryPositions: string[];
+  totalLots: number;
+  weightedEntryPrice: number;
+  totalUnrealizedLoss: number;
+  lastRecoveryPrice: number;
+  lastRecoveryTime: Date;
+  recoveryAttempts: number;
+  isInRecoveryMode: boolean;
+}
+
 class AISignalScanner {
   private isRunning = false;
   private scanInterval: NodeJS.Timeout | null = null;
@@ -77,6 +100,7 @@ class AISignalScanner {
   private lastTradeDate: string = '';
   private activePositions: Map<string, PositionTracker> = new Map();
   private xauusdScalpingMode: boolean = false; // XAUUSD-only scalping mode
+  private recoveryStates: Map<string, RecoveryState> = new Map(); // Safe Mode Recovery tracking
   private smartConfig: Partial<SmartTradeConfig> = {
     maxPositionsPerSymbol: 3,
     maxTotalPositions: 25, // Maximum 25 positions open at a time
@@ -311,6 +335,7 @@ class AISignalScanner {
               console.log(`[Smart Profit] ✅ Closed ${position.symbol} with +$${profit.toFixed(2)}!`);
               smartTradingEngine.closeTrade(position.id, profit);
               this.activePositions.delete(position.id);
+              this.cleanupRecoveryState(position.symbol); // Clear recovery state on profitable close
               
               await this.createJournalEntry(position, closeReason);
               
@@ -329,6 +354,19 @@ class AISignalScanner {
           } else if (profit > 0) {
             // Log that we're letting it run for more profit
             console.log(`[Smart Profit] 📈 Letting ${position.symbol} run: +$${profit.toFixed(2)} (target: $${targetProfit.toFixed(2)}, held: ${holdTimeMinutes.toFixed(0)}min)`);
+          }
+
+          // ═══════════════════════════════════════════════════════════════
+          // SAFE MODE RECOVERY SYSTEM - DCA with $5 Max Loss Protection
+          // ═══════════════════════════════════════════════════════════════
+          if (profit < 0) {
+            const recoveryResult = await this.evaluateSafeModeRecovery(position, metaApi);
+            if (recoveryResult.actionTaken) {
+              console.log(`[Safe Mode] ${recoveryResult.action} on ${position.symbol}: ${recoveryResult.reason}`);
+              if (recoveryResult.action === 'HARD_STOP') {
+                continue; // Position was closed, skip to next
+              }
+            }
           }
 
           // Get fresh candles for indicators
@@ -385,6 +423,9 @@ class AISignalScanner {
               console.log('[Smart Monitor] ✅ Position closed:', position.symbol, 'Profit:', position.profit);
               smartTradingEngine.closeTrade(position.id, position.profit);
               this.activePositions.delete(position.id);
+              if (position.profit > 0) {
+                this.cleanupRecoveryState(position.symbol); // Clear recovery on profitable close
+              }
               
               await this.createJournalEntry(position, exitDecision.reason || 'Smart exit');
               
@@ -411,6 +452,186 @@ class AISignalScanner {
       }
     } catch (error) {
       console.error('[Smart Monitor] Error in position monitor:', error);
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // SAFE MODE RECOVERY SYSTEM
+  // DCA-based recovery with $5 max loss protection for all symbols
+  // ═══════════════════════════════════════════════════════════════════════════
+  private async evaluateSafeModeRecovery(
+    position: any, 
+    metaApi: any
+  ): Promise<{ actionTaken: boolean; action: string; reason: string }> {
+    const symbol = position.symbol;
+    const profit = position.profit || 0;
+    const currentPrice = position.currentPrice;
+    const openPrice = position.openPrice;
+    const positionType = position.type === 'POSITION_TYPE_BUY' ? 'BUY' : 'SELL';
+    const lotSize = position.volume || 0.01;
+    
+    const isGold = symbol.includes('XAU');
+    const isSilver = symbol.includes('XAG');
+    
+    // Get or create recovery state for this symbol
+    let recoveryState = this.recoveryStates.get(symbol);
+    
+    // Calculate total loss for this symbol across all positions
+    const symbolPositions = Array.from(this.activePositions.values())
+      .filter(p => p.symbol === symbol);
+    const totalSymbolLoss = symbolPositions.reduce((sum, p) => sum + (p.profit < 0 ? p.profit : 0), 0);
+    
+    // ═══════════════════════════════════════════════════════════════
+    // HARD STOP: If total loss approaching $5, close ALL positions for this symbol
+    // ═══════════════════════════════════════════════════════════════
+    if (Math.abs(totalSymbolLoss) >= MAX_LOSS_PER_SYMBOL * 0.85) { // 85% of max loss = $4.25
+      console.log(`[Safe Mode] ⚠️ ${symbol} approaching max loss: $${Math.abs(totalSymbolLoss).toFixed(2)}`);
+      
+      if (Math.abs(totalSymbolLoss) >= MAX_LOSS_PER_SYMBOL) {
+        // HARD STOP - Close all positions for this symbol
+        console.log(`[Safe Mode] 🛑 HARD STOP: ${symbol} hit $${MAX_LOSS_PER_SYMBOL} max loss`);
+        
+        try {
+          await metaApi.closePosition(this.metaApiAccountId, position.id);
+          this.activePositions.delete(position.id);
+          this.recoveryStates.delete(symbol);
+          
+          await this.createJournalEntry(position, `Safe Mode HARD STOP: Max loss $${MAX_LOSS_PER_SYMBOL} reached`);
+          
+          if (this.onTradeExecutedCallback) {
+            this.onTradeExecutedCallback({
+              type: 'SAFE_MODE_STOP',
+              position,
+              reason: `Hard stop at $${MAX_LOSS_PER_SYMBOL} max loss`,
+              profit: profit
+            });
+          }
+          
+          return { actionTaken: true, action: 'HARD_STOP', reason: `Max loss $${MAX_LOSS_PER_SYMBOL} hit - position closed` };
+        } catch (error) {
+          console.error('[Safe Mode] Error closing position:', error);
+          return { actionTaken: false, action: 'ERROR', reason: 'Failed to close position' };
+        }
+      }
+    }
+    
+    // ═══════════════════════════════════════════════════════════════
+    // RECOVERY MODE: Open DCA position to average down entry price
+    // ═══════════════════════════════════════════════════════════════
+    
+    // Only attempt recovery if loss is significant enough
+    const minLossForRecovery = isGold ? 1.00 : isSilver ? 0.50 : 0.30;
+    if (Math.abs(profit) < minLossForRecovery) {
+      return { actionTaken: false, action: 'WAIT', reason: 'Loss too small for recovery' };
+    }
+    
+    // Check if we haven't reached max recovery attempts
+    if (!recoveryState) {
+      recoveryState = {
+        symbol,
+        originalPositionId: position.id,
+        originalType: positionType,
+        originalLotSize: lotSize,
+        originalEntryPrice: openPrice,
+        recoveryPositions: [],
+        totalLots: lotSize,
+        weightedEntryPrice: openPrice,
+        totalUnrealizedLoss: profit,
+        lastRecoveryPrice: openPrice,
+        lastRecoveryTime: new Date(position.openTime),
+        recoveryAttempts: 0,
+        isInRecoveryMode: true
+      };
+      this.recoveryStates.set(symbol, recoveryState);
+    }
+    
+    // Update recovery state with current loss
+    recoveryState.totalUnrealizedLoss = totalSymbolLoss;
+    
+    // Check if max recovery attempts reached
+    if (recoveryState.recoveryAttempts >= MAX_RECOVERY_POSITIONS) {
+      return { actionTaken: false, action: 'MAX_RECOVERY', reason: `Max ${MAX_RECOVERY_POSITIONS} recovery attempts reached` };
+    }
+    
+    // Check spacing - has price moved enough since last recovery?
+    const priceDiff = Math.abs(currentPrice - recoveryState.lastRecoveryPrice);
+    const minSpacing = isGold ? RECOVERY_SPACING_GOLD : RECOVERY_SPACING_FOREX;
+    
+    if (priceDiff < minSpacing) {
+      return { actionTaken: false, action: 'WAIT', reason: `Waiting for ${minSpacing} price move (current: ${priceDiff.toFixed(4)})` };
+    }
+    
+    // Check time since last recovery (minimum 30 seconds)
+    const timeSinceLastRecovery = Date.now() - recoveryState.lastRecoveryTime.getTime();
+    if (timeSinceLastRecovery < 30000) {
+      return { actionTaken: false, action: 'COOLDOWN', reason: 'Recovery cooldown active' };
+    }
+    
+    // Calculate recovery lot size with geometric scaling
+    const multiplier = RECOVERY_LOT_MULTIPLIERS[recoveryState.recoveryAttempts] || 1.0;
+    const recoveryLotSize = Math.min(lotSize * multiplier, isGold ? 0.5 : 0.1); // Cap lot sizes
+    
+    // Check if recovery would push us over $5 max loss (conservative check)
+    const potentialAdditionalLoss = isGold ? recoveryLotSize * 50 : recoveryLotSize * 100; // Rough estimate
+    if (Math.abs(totalSymbolLoss) + potentialAdditionalLoss > MAX_LOSS_PER_SYMBOL * 0.9) {
+      return { actionTaken: false, action: 'RISK_TOO_HIGH', reason: 'Recovery would exceed max loss limit' };
+    }
+    
+    // Execute recovery trade
+    try {
+      console.log(`[Safe Mode] 🔄 Opening recovery ${positionType} on ${symbol}: ${recoveryLotSize} lots (attempt ${recoveryState.recoveryAttempts + 1}/${MAX_RECOVERY_POSITIONS})`);
+      
+      const tradeResult = await metaApi.executeTrade(
+        this.metaApiAccountId!,
+        symbol,
+        positionType,
+        recoveryLotSize
+      );
+      
+      if (tradeResult && tradeResult.positionId) {
+        // Update recovery state
+        recoveryState.recoveryPositions.push(tradeResult.positionId);
+        recoveryState.recoveryAttempts++;
+        recoveryState.lastRecoveryPrice = currentPrice;
+        recoveryState.lastRecoveryTime = new Date();
+        recoveryState.totalLots += recoveryLotSize;
+        
+        // Calculate new weighted average entry
+        const totalValue = (recoveryState.weightedEntryPrice * (recoveryState.totalLots - recoveryLotSize)) + 
+                          (currentPrice * recoveryLotSize);
+        recoveryState.weightedEntryPrice = totalValue / recoveryState.totalLots;
+        
+        this.recoveryStates.set(symbol, recoveryState);
+        
+        if (this.onTradeExecutedCallback) {
+          this.onTradeExecutedCallback({
+            type: 'RECOVERY_DCA',
+            symbol,
+            lotSize: recoveryLotSize,
+            reason: `Recovery attempt ${recoveryState.recoveryAttempts}/${MAX_RECOVERY_POSITIONS}`,
+            newAverageEntry: recoveryState.weightedEntryPrice
+          });
+        }
+        
+        return { 
+          actionTaken: true, 
+          action: 'RECOVERY', 
+          reason: `DCA recovery #${recoveryState.recoveryAttempts}: ${recoveryLotSize} lots at ${currentPrice.toFixed(isGold ? 2 : 5)}` 
+        };
+      }
+    } catch (error) {
+      console.error('[Safe Mode] Recovery trade failed:', error);
+      return { actionTaken: false, action: 'TRADE_FAILED', reason: 'Recovery trade execution failed' };
+    }
+    
+    return { actionTaken: false, action: 'NONE', reason: 'No action taken' };
+  }
+
+  // Clean up recovery state when positions are closed profitably
+  private cleanupRecoveryState(symbol: string): void {
+    if (this.recoveryStates.has(symbol)) {
+      console.log(`[Safe Mode] ✅ Clearing recovery state for ${symbol} - positions recovered`);
+      this.recoveryStates.delete(symbol);
     }
   }
 
