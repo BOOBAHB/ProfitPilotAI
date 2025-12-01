@@ -662,10 +662,32 @@ class AISignalScanner {
     let tpMultiplier = 1.5;
     let slMultiplier = 1.0;
     
-    // ADAPTIVE TP BASED ON PATTERN CONFIDENCE
+    // GOLD MODE SPECIAL HANDLING - 95% confidence = aggressive profit targets
+    if (isGold && this.xauusdScalpingMode && patternConfidence >= 0.95) {
+      // Ultra-high confidence gold signal - maximize profit potential
+      // Use momentum-based TP: let winners run with trailing stop
+      tpMultiplier = 2.5; // Larger TP target for big moves
+      slMultiplier = 0.8; // Tighter SL for 95% confidence signals
+      
+      // Further boost based on market regime
+      if (regime.regime === 'TRENDING') {
+        tpMultiplier = 3.0; // Let it run in trends
+      } else if (regime.regime === 'VOLATILE') {
+        tpMultiplier = 2.0; // Quick scalp in volatile
+        slMultiplier = 1.0;
+      }
+      
+      // Confluence boost for gold
+      if (indicators.confluenceScore >= 5) {
+        tpMultiplier *= 1.2; // Strong confluence = bigger targets
+      }
+      
+      console.log('[AI Scanner] 🥇 GOLD MODE: High-confidence TP multiplier:', tpMultiplier.toFixed(2));
+    }
+    // ADAPTIVE TP BASED ON PATTERN CONFIDENCE (normal mode)
     // Higher confidence = we're more certain, so use tighter TP to lock in quick profits
     // Lower confidence = wider TP to let winners run if we're less sure
-    if (patternConfidence >= 0.80) {
+    else if (patternConfidence >= 0.80) {
       // Very high confidence - tight TP for quick profit capture
       tpMultiplier = 0.8; // Quick 8-pip scalp on majors
     } else if (patternConfidence >= 0.70) {
@@ -747,11 +769,23 @@ class AISignalScanner {
 
     probability = Math.min(0.85, Math.max(0.35, probability));
 
-    const riskPercent = 0.01;
+    // GOLD MODE: Higher risk for higher profit returns (95% confidence = 3% risk)
+    // Normal mode: 1% risk per trade
+    let riskPercent = 0.01; // Default 1%
+    
+    if (isGold && this.xauusdScalpingMode && patternConfidence >= 0.95) {
+      // High-confidence gold trades get 3% risk for bigger returns
+      riskPercent = 0.03;
+      console.log('[AI Scanner] 🥇 GOLD MODE: Using 3% risk for high-confidence signal');
+    }
+    
     const accountRisk = this.accountBalance * riskPercent;
     const pipValue = isGold ? 10 : isSilver ? 50 : isJPY ? 0.0093 : 10;
     let lotSize = accountRisk / (stopLossPips * pipValue);
-    lotSize = Math.max(0.01, Math.min(1.0, Math.round(lotSize * 100) / 100));
+    
+    // Gold mode allows larger positions (up to 1.5 lots), normal mode capped at 1.0
+    const maxLotSize = (isGold && this.xauusdScalpingMode) ? 1.5 : 1.0;
+    lotSize = Math.max(0.01, Math.min(maxLotSize, Math.round(lotSize * 100) / 100));
 
     return {
       takeProfitPips,
@@ -858,10 +892,20 @@ class AISignalScanner {
       const accountInfo = await metaApi.getAccountInformation(this.metaApiAccountId);
       const balance = accountInfo?.balance || this.accountBalance;
       
-      const riskPercent = 0.01;
+      // GOLD MODE: 3% risk for 95%+ confidence gold trades, otherwise 1%
+      const isGoldHighConfidence = isGold && this.xauusdScalpingMode && signal.confidence >= 0.95;
+      const riskPercent = isGoldHighConfidence ? 0.03 : 0.01;
+      
       const pipValue = isGold ? 10 : isSilver ? 50 : 10;
       let lotSize = (balance * riskPercent) / (signal.adaptiveSL * pipValue);
-      lotSize = Math.max(0.01, Math.min(0.5, Math.round(lotSize * 100) / 100));
+      
+      // Gold mode: max 1.5 lots, normal mode: max 0.5 lots
+      const maxLots = isGoldHighConfidence ? 1.5 : 0.5;
+      lotSize = Math.max(0.01, Math.min(maxLots, Math.round(lotSize * 100) / 100));
+      
+      if (isGoldHighConfidence) {
+        console.log('[AI Scanner] 🥇 GOLD MODE TRADE: Risk:', (riskPercent * 100) + '%', 'Lot:', lotSize, 'TP:', signal.adaptiveTP + ' pips');
+      }
 
       // Use cached price to avoid rate limits
       const cachedPrice = this.lastPrices.get(signal.symbol);
