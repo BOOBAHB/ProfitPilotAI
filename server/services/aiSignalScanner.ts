@@ -56,9 +56,9 @@ const XAUUSD_ONLY = ['XAUUSD'];
 // Faster scanning for more opportunities
 const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
 const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
-const MIN_CONFIDENCE_THRESHOLD = 0.95; // 95% confidence required for AI trading
+const MIN_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for ALL AI trading (strict)
 const XAUUSD_MODE_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for Gold-only mode
-const MIN_CONFLUENCE_SCORE = 3; // Require at least 3 indicators in agreement for stronger signals
+const MIN_CONFLUENCE_SCORE = 4; // Require at least 4 indicators in agreement (strict)
 const XAUUSD_MODE_CONFLUENCE_SCORE = 4; // Stricter: require 4+ indicators for Gold mode
 
 // SAFE MODE RECOVERY CONFIGURATION
@@ -1188,12 +1188,12 @@ class AISignalScanner {
 
     const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
     
-    // XAUUSD mode requires 98% confidence + 4 confluence, normal mode requires 95% + 3 confluence
+    // Both modes now require 98% confidence + 4 confluence (STRICT)
     const minConfidence = this.xauusdScalpingMode ? XAUUSD_MODE_CONFIDENCE_THRESHOLD : MIN_CONFIDENCE_THRESHOLD;
     const minConfluence = this.xauusdScalpingMode ? XAUUSD_MODE_CONFLUENCE_SCORE : MIN_CONFLUENCE_SCORE;
 
     console.log('[AI Scanner] ═══════════════════════════════════════');
-    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? `XAUUSD SCALPING (98% conf, ${minConfluence}+ confluence)` : 'full market scan (95% conf)', 'at', new Date().toISOString());
+    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? `XAUUSD SCALPING (98% conf, ${minConfluence}+ confluence)` : `STRICT SCAN (98% conf, ${minConfluence}+ confluence)`, 'at', new Date().toISOString());
     
     // Stagger requests to avoid rate limits (100ms between symbols)
     for (let i = 0; i < activeSymbols.length; i++) {
@@ -1518,45 +1518,43 @@ class AISignalScanner {
     let tpMultiplier = 1.5;
     let slMultiplier = 1.0;
     
-    // GOLD MODE SPECIAL HANDLING - 98% confidence = CONSERVATIVE profit targets
-    if (isGold && this.xauusdScalpingMode && patternConfidence >= 0.98) {
-      // Ultra-high confidence gold signal - CONSERVATIVE quick profits
-      // Lock in profits quickly rather than chasing big moves
+    // ALL AI TRADING - STRICT & CONSERVATIVE profit targets (98% confidence)
+    // Lock in profits quickly - don't chase big moves
+    if (patternConfidence >= 0.98) {
+      // Ultra-high confidence - CONSERVATIVE quick profits for ALL symbols
       tpMultiplier = 1.0; // Conservative TP for guaranteed profits
       slMultiplier = 1.2; // Wider SL to avoid being stopped out
       
+      // Gold gets slightly different handling
+      if (isGold) {
+        tpMultiplier = 0.9; // Even tighter for gold
+        console.log('[AI Scanner] 🥇 GOLD (CONSERVATIVE): TP multiplier:', tpMultiplier.toFixed(2));
+      } else {
+        console.log('[AI Scanner] 📊 STRICT MODE (CONSERVATIVE): TP multiplier:', tpMultiplier.toFixed(2));
+      }
+      
       // Adjust based on market regime - always stay conservative
       if (regime.regime === 'TRENDING') {
-        tpMultiplier = 1.2; // Slightly wider in trends but still conservative
+        tpMultiplier *= 1.1; // Slightly wider in trends but still conservative
       } else if (regime.regime === 'VOLATILE') {
-        tpMultiplier = 0.8; // Very quick scalp in volatile - lock profit fast
+        tpMultiplier *= 0.8; // Very quick scalp in volatile - lock profit fast
         slMultiplier = 1.5; // Wider SL in volatile conditions
       } else if (regime.regime === 'RANGING') {
-        tpMultiplier = 0.9; // Quick range scalp
+        tpMultiplier *= 0.9; // Quick range scalp
       }
       
       // Strong confluence = take profit even faster
       if (indicators.confluenceScore >= 5) {
         tpMultiplier *= 0.85; // Very strong signal - take profit quickly
       }
-      
-      console.log('[AI Scanner] 🥇 GOLD MODE (CONSERVATIVE): TP multiplier:', tpMultiplier.toFixed(2));
     }
-    // ADAPTIVE TP BASED ON PATTERN CONFIDENCE (normal mode)
-    // Higher confidence = we're more certain, so use tighter TP to lock in quick profits
-    // Lower confidence = wider TP to let winners run if we're less sure
+    // Fallback for lower confidence (shouldn't happen with 98% threshold)
     else if (patternConfidence >= 0.80) {
-      // Very high confidence - tight TP for quick profit capture
-      tpMultiplier = 0.8; // Quick 8-pip scalp on majors
+      tpMultiplier = 0.8; // Quick scalp
     } else if (patternConfidence >= 0.70) {
-      // High confidence - moderate TP
       tpMultiplier = 1.0;
-    } else if (patternConfidence >= 0.60) {
-      // Good confidence - standard TP
-      tpMultiplier = 1.2;
     } else {
-      // Lower confidence - wider TP, let it run
-      tpMultiplier = 1.5;
+      tpMultiplier = 1.2;
     }
     
     // Adjust for market regime
