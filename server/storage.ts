@@ -8,9 +8,11 @@ import {
   type DailyLossTracking, type InsertDailyLossTracking,
   type DailyProfitTracking, type InsertDailyProfitTracking,
   type WithdrawalRequest, type InsertWithdrawalRequest,
-  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking, dailyProfitTracking, withdrawalRequests
+  type TradeJournalEntry, type InsertTradeJournalEntry,
+  type TradeJournalInsight, type InsertTradeJournalInsight,
+  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking, dailyProfitTracking, withdrawalRequests, tradeJournalEntries, tradeJournalInsights
 } from "@shared/schema";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
 
 export interface IStorage {
   // Users
@@ -56,6 +58,20 @@ export interface IStorage {
   getWithdrawalRequests(mt5AccountId: string): Promise<WithdrawalRequest[]>;
   getWithdrawalRequest(id: string): Promise<WithdrawalRequest | undefined>;
   updateWithdrawalStatus(id: string, status: string, rejectionReason?: string): Promise<void>;
+
+  // Trade Journal
+  createJournalEntry(entry: InsertTradeJournalEntry): Promise<TradeJournalEntry>;
+  getJournalEntry(id: string): Promise<TradeJournalEntry | undefined>;
+  getJournalEntryByPositionId(positionId: string): Promise<TradeJournalEntry | undefined>;
+  getJournalEntries(mt5AccountId: string, limit?: number): Promise<TradeJournalEntry[]>;
+  getJournalEntriesByCategory(mt5AccountId: string, category: string): Promise<TradeJournalEntry[]>;
+  getJournalEntriesByDateRange(mt5AccountId: string, startDate: Date, endDate: Date): Promise<TradeJournalEntry[]>;
+  updateJournalEntry(id: string, updates: Partial<TradeJournalEntry>): Promise<void>;
+  
+  // Trade Journal Insights
+  getJournalInsight(mt5AccountId: string, type: string, key: string): Promise<TradeJournalInsight | undefined>;
+  upsertJournalInsight(insight: InsertTradeJournalInsight): Promise<TradeJournalInsight>;
+  getJournalInsightsByType(mt5AccountId: string, type: string): Promise<TradeJournalInsight[]>;
 }
 
 export class DbStorage implements IStorage {
@@ -103,6 +119,8 @@ export class DbStorage implements IStorage {
     await db.delete(dailyLossTracking).where(eq(dailyLossTracking.mt5AccountId, id));
     await db.delete(dailyProfitTracking).where(eq(dailyProfitTracking.mt5AccountId, id));
     await db.delete(withdrawalRequests).where(eq(withdrawalRequests.mt5AccountId, id));
+    await db.delete(tradeJournalEntries).where(eq(tradeJournalEntries.mt5AccountId, id));
+    await db.delete(tradeJournalInsights).where(eq(tradeJournalInsights.mt5AccountId, id));
     
     // Now delete the account
     await db.delete(mt5Accounts).where(eq(mt5Accounts.id, id));
@@ -319,6 +337,86 @@ export class DbStorage implements IStorage {
         processedAt: status === 'completed' || status === 'rejected' ? new Date() : undefined 
       })
       .where(eq(withdrawalRequests.id, id));
+  }
+
+  // Trade Journal
+  async createJournalEntry(entry: InsertTradeJournalEntry): Promise<TradeJournalEntry> {
+    const result = await db.insert(tradeJournalEntries).values(entry).returning();
+    return result[0];
+  }
+
+  async getJournalEntry(id: string): Promise<TradeJournalEntry | undefined> {
+    const result = await db.select().from(tradeJournalEntries).where(eq(tradeJournalEntries.id, id));
+    return result[0];
+  }
+
+  async getJournalEntryByPositionId(positionId: string): Promise<TradeJournalEntry | undefined> {
+    const result = await db.select().from(tradeJournalEntries).where(eq(tradeJournalEntries.positionId, positionId));
+    return result[0];
+  }
+
+  async getJournalEntries(mt5AccountId: string, limit: number = 50): Promise<TradeJournalEntry[]> {
+    return await db.select().from(tradeJournalEntries)
+      .where(eq(tradeJournalEntries.mt5AccountId, mt5AccountId))
+      .orderBy(desc(tradeJournalEntries.entryTime))
+      .limit(limit);
+  }
+
+  async getJournalEntriesByCategory(mt5AccountId: string, category: string): Promise<TradeJournalEntry[]> {
+    return await db.select().from(tradeJournalEntries)
+      .where(and(
+        eq(tradeJournalEntries.mt5AccountId, mt5AccountId),
+        eq(tradeJournalEntries.category, category)
+      ))
+      .orderBy(desc(tradeJournalEntries.entryTime));
+  }
+
+  async getJournalEntriesByDateRange(mt5AccountId: string, startDate: Date, endDate: Date): Promise<TradeJournalEntry[]> {
+    return await db.select().from(tradeJournalEntries)
+      .where(and(
+        eq(tradeJournalEntries.mt5AccountId, mt5AccountId),
+        gte(tradeJournalEntries.entryTime, startDate),
+        lte(tradeJournalEntries.entryTime, endDate)
+      ))
+      .orderBy(desc(tradeJournalEntries.entryTime));
+  }
+
+  async updateJournalEntry(id: string, updates: Partial<TradeJournalEntry>): Promise<void> {
+    await db.update(tradeJournalEntries).set(updates).where(eq(tradeJournalEntries.id, id));
+  }
+
+  // Trade Journal Insights
+  async getJournalInsight(mt5AccountId: string, type: string, key: string): Promise<TradeJournalInsight | undefined> {
+    const result = await db.select().from(tradeJournalInsights)
+      .where(and(
+        eq(tradeJournalInsights.mt5AccountId, mt5AccountId),
+        eq(tradeJournalInsights.insightType, type),
+        eq(tradeJournalInsights.insightKey, key)
+      ));
+    return result[0];
+  }
+
+  async upsertJournalInsight(insight: InsertTradeJournalInsight): Promise<TradeJournalInsight> {
+    const existing = await this.getJournalInsight(insight.mt5AccountId, insight.insightType, insight.insightKey);
+    
+    if (existing) {
+      await db.update(tradeJournalInsights)
+        .set({ ...insight, updatedAt: new Date() })
+        .where(eq(tradeJournalInsights.id, existing.id));
+      return { ...existing, ...insight, updatedAt: new Date() };
+    } else {
+      const result = await db.insert(tradeJournalInsights).values(insight).returning();
+      return result[0];
+    }
+  }
+
+  async getJournalInsightsByType(mt5AccountId: string, type: string): Promise<TradeJournalInsight[]> {
+    return await db.select().from(tradeJournalInsights)
+      .where(and(
+        eq(tradeJournalInsights.mt5AccountId, mt5AccountId),
+        eq(tradeJournalInsights.insightType, type)
+      ))
+      .orderBy(desc(tradeJournalInsights.updatedAt));
   }
 }
 
