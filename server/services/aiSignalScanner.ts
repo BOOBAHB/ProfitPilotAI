@@ -187,7 +187,7 @@ class AISignalScanner {
       }
 
       const metaApi = getMetaApiService();
-      const candles = await metaApi.getCandles(this.metaApiAccountId, symbol, '1m', 100);
+      const candles = await metaApi.getCandles(this.metaApiAccountId, symbol, '1m', undefined, 100);
       
       if (!candles || candles.length < 50) {
         console.log('[AI Scanner]', symbol, '- Insufficient candle data');
@@ -203,8 +203,8 @@ class AISignalScanner {
         volume: c.tickVolume || 0
       }));
 
-      const patternAnalysis = patternRecognitionService.analyzePatterns(formattedCandles);
-      const indicators = patternRecognitionService.calculateIndicatorConfluence(formattedCandles);
+      const patternAnalysis = patternRecognitionService.analyzeWithContext(formattedCandles);
+      const indicators = patternRecognitionService.getIndicatorConfluence(formattedCandles);
       const marketRegime = patternRecognitionService.detectMarketRegime(formattedCandles);
       const tradingSession = patternRecognitionService.isOptimalTradingSession(symbol);
       const atr = this.calculateATR(formattedCandles, 14);
@@ -499,7 +499,7 @@ class AISignalScanner {
       const isJPY = signal.symbol.includes('JPY');
       const pipDivisor = isGold ? 1 : isSilver ? 1 : isJPY ? 0.01 : 0.0001;
 
-      const accountInfo = await metaApi.getAccountInfo(this.metaApiAccountId);
+      const accountInfo = await metaApi.getAccountInformation(this.metaApiAccountId);
       const balance = accountInfo?.balance || this.accountBalance;
       
       const riskPercent = 0.01;
@@ -565,7 +565,7 @@ class AISignalScanner {
 
     try {
       const metaApi = getMetaApiService();
-      const positions = await metaApi.getPositions(this.metaApiAccountId);
+      const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
 
       if (!positions || positions.length === 0) return;
 
@@ -579,7 +579,7 @@ class AISignalScanner {
           console.log('[AI Scanner] 📊 Smart close triggered for', position.symbol, ':', shouldClose.reason);
           
           try {
-            await metaApi.closeTrade(this.metaApiAccountId, position.id);
+            await metaApi.closePosition(this.metaApiAccountId, position.id);
             console.log('[AI Scanner] ✅ Position closed:', position.symbol, 'Profit:', position.profit);
             
             if (this.onTradeExecutedCallback) {
