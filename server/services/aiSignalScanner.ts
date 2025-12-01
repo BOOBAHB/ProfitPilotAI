@@ -252,33 +252,33 @@ class AISignalScanner {
         return;
       }
 
-      console.log(`[Smart Monitor] Checking ${positions.length}/10 open positions for quick profit exits...`);
+      console.log(`[Smart Monitor] Checking ${positions.length}/25 open positions for auto-close profitable trades...`);
 
       for (const position of positions) {
         try {
-          // QUICK PROFIT TAKING: Close any trade with $0.50+ profit
+          // AUTO CLOSE ALL PROFITABLE TRADES: Close any trade with profit > 0
           const profit = position.profit || 0;
-          if (profit >= 0.50) {
-            console.log(`[Quick Profit] 💰 Taking profit on ${position.symbol}: $${profit.toFixed(2)}`);
+          if (profit > 0) {
+            console.log(`[Auto Profit] 💰 Closing profitable ${position.symbol}: +$${profit.toFixed(2)}`);
             try {
               await metaApi.closePosition(this.metaApiAccountId, position.id);
-              console.log(`[Quick Profit] ✅ Closed ${position.symbol} with $${profit.toFixed(2)} profit!`);
+              console.log(`[Auto Profit] ✅ Secured profit on ${position.symbol}: +$${profit.toFixed(2)}!`);
               smartTradingEngine.closeTrade(position.id, profit);
               this.activePositions.delete(position.id);
               
-              await this.createJournalEntry(position, `Quick profit take: $${profit.toFixed(2)}`);
+              await this.createJournalEntry(position, `Auto profit secured: +$${profit.toFixed(2)}`);
               
               if (this.onTradeExecutedCallback) {
                 this.onTradeExecutedCallback({
-                  type: 'QUICK_PROFIT',
+                  type: 'AUTO_PROFIT',
                   position,
-                  reason: `Quick profit take: $${profit.toFixed(2)}`,
+                  reason: `Auto profit secured: +$${profit.toFixed(2)}`,
                   profit: profit
                 });
               }
               continue; // Skip to next position
             } catch (closeError) {
-              console.error('[Quick Profit] Error closing:', closeError);
+              console.error('[Auto Profit] Error closing:', closeError);
             }
           }
 
