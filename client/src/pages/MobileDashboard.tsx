@@ -235,13 +235,54 @@ export default function MobileDashboard() {
     }
   };
 
+  // Variable profit thresholds - same as AI scanner
+  const meetsVariableProfitThreshold = (position: Position): boolean => {
+    const profit = position.profit || 0;
+    if (profit <= 0) return false;
+    
+    const holdTimeMs = Date.now() - new Date(position.openTime).getTime();
+    const holdTimeMinutes = holdTimeMs / 60000;
+    
+    const isGold = position.symbol.includes('XAU');
+    const isSilver = position.symbol.includes('XAG');
+    
+    // Base thresholds by symbol type
+    let minProfitToClose = isGold ? 2.00 : isSilver ? 1.50 : 0.75;
+    const targetProfit = isGold ? 5.00 : isSilver ? 3.00 : 1.50;
+    const excellentProfit = isGold ? 10.00 : isSilver ? 6.00 : 3.00;
+    
+    // Time-based adjustments
+    if (holdTimeMinutes < 2) {
+      minProfitToClose = excellentProfit;
+    } else if (holdTimeMinutes < 5) {
+      minProfitToClose = targetProfit;
+    } else if (holdTimeMinutes > 30) {
+      minProfitToClose = Math.max(0.25, minProfitToClose * 0.5);
+    }
+    
+    // Check if meets threshold
+    if (profit >= excellentProfit) return true;
+    if (profit >= targetProfit && holdTimeMinutes >= 3) return true;
+    if (profit >= minProfitToClose && holdTimeMinutes >= 5) return true;
+    if (profit > 0 && holdTimeMinutes > 45) return true;
+    
+    return false;
+  };
+
   const handleCloseProfitablePositions = async () => {
-    const profitable = positionsList.filter((p: Position) => p.profit > 0);
-    if (profitable.length === 0) return;
+    // Filter positions that meet variable profit thresholds
+    const readyToClose = positionsList.filter((p: Position) => meetsVariableProfitThreshold(p));
+    if (readyToClose.length === 0) {
+      toast({
+        title: "No Positions Ready",
+        description: "Profitable positions haven't reached target thresholds yet - let them run!",
+      });
+      return;
+    }
     
     setClosingProfitable(true);
     try {
-      for (const position of profitable) {
+      for (const position of readyToClose) {
         await new Promise<void>((resolve, reject) => {
           closePositionMutation.mutate(position.id, {
             onSuccess: () => resolve(),
@@ -249,10 +290,10 @@ export default function MobileDashboard() {
           });
         });
       }
-      const totalProfitAmount = profitable.reduce((sum, p) => sum + p.profit, 0);
+      const totalProfitAmount = readyToClose.reduce((sum, p) => sum + p.profit, 0);
       toast({
-        title: "Profitable Positions Closed",
-        description: `Secured +$${totalProfitAmount.toFixed(2)} from ${profitable.length} trade(s)`,
+        title: "Smart Profit Secured",
+        description: `Closed ${readyToClose.length} trade(s) at target: +$${totalProfitAmount.toFixed(2)}`,
       });
     } catch (error) {
       toast({
@@ -314,6 +355,7 @@ export default function MobileDashboard() {
   const positionsList = positions?.positions || [];
   const totalProfit = positionsList.reduce((sum: number, p: Position) => sum + (p.profit || 0), 0);
   const profitablePositions = positionsList.filter((p: Position) => p.profit > 0);
+  const readyToClosePositions = positionsList.filter((p: Position) => meetsVariableProfitThreshold(p));
   const balance = accountInfo?.balance || 0;
   const equity = accountInfo?.equity || 0;
   const freeMargin = accountInfo?.freeMargin || 0;
@@ -616,10 +658,10 @@ export default function MobileDashboard() {
             {/* Close Buttons */}
             {positionsList.length > 0 && (
               <div className="space-y-2 mb-4">
-                {/* Close Profitable Button */}
+                {/* Smart Close Profitable Button - only shows positions ready at target */}
                 {profitablePositions.length > 0 && (
                   <Button
-                    className="w-full h-12 bg-primary hover:bg-primary/90"
+                    className={`w-full h-12 ${readyToClosePositions.length > 0 ? 'bg-primary hover:bg-primary/90' : 'bg-muted hover:bg-muted/90'}`}
                     onClick={handleCloseProfitablePositions}
                     disabled={closingProfitable}
                     data-testid="close-profitable-positions-button"
@@ -629,10 +671,15 @@ export default function MobileDashboard() {
                         <Loader2 className="h-4 w-4 animate-spin mr-2" />
                         Securing Profits...
                       </>
-                    ) : (
+                    ) : readyToClosePositions.length > 0 ? (
                       <>
                         <DollarSign className="h-4 w-4 mr-2" />
-                        Close Profitable ({profitablePositions.length}) +${profitablePositions.reduce((sum, p) => sum + p.profit, 0).toFixed(2)}
+                        Close at Target ({readyToClosePositions.length}) +${readyToClosePositions.reduce((sum, p) => sum + p.profit, 0).toFixed(2)}
+                      </>
+                    ) : (
+                      <>
+                        <TrendingUp className="h-4 w-4 mr-2" />
+                        Letting {profitablePositions.length} Run (+${profitablePositions.reduce((sum, p) => sum + p.profit, 0).toFixed(2)})
                       </>
                     )}
                   </Button>
