@@ -97,6 +97,69 @@ export const withdrawalRequests = pgTable("withdrawal_requests", {
   processedAt: timestamp("processed_at"),
 });
 
+// Trade Journal for AI-powered trade analysis and improvement suggestions
+export const tradeJournalEntries = pgTable("trade_journal_entries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  mt5AccountId: varchar("mt5_account_id").notNull().references(() => mt5Accounts.id),
+  positionId: text("position_id").notNull(), // MT5 position ID
+  symbol: text("symbol").notNull(),
+  tradeType: text("trade_type").notNull(), // BUY or SELL
+  volume: decimal("volume", { precision: 10, scale: 2 }).notNull(),
+  entryPrice: decimal("entry_price", { precision: 20, scale: 5 }).notNull(),
+  exitPrice: decimal("exit_price", { precision: 20, scale: 5 }),
+  stopLoss: decimal("stop_loss", { precision: 20, scale: 5 }),
+  takeProfit: decimal("take_profit", { precision: 20, scale: 5 }),
+  profit: decimal("profit", { precision: 20, scale: 2 }),
+  pips: decimal("pips", { precision: 10, scale: 1 }),
+  holdingTimeMinutes: integer("holding_time_minutes"),
+  // Trade categorization
+  category: text("category"), // SCALP, SWING, TREND, REVERSAL, BREAKOUT, RANGE
+  setupType: text("setup_type"), // Pattern name or strategy used
+  marketCondition: text("market_condition"), // TRENDING, RANGING, VOLATILE, QUIET
+  tradingSession: text("trading_session"), // ASIAN, LONDON, NEWYORK, OVERLAP
+  // Performance metrics
+  riskRewardRatio: decimal("risk_reward_ratio", { precision: 5, scale: 2 }),
+  riskPercent: decimal("risk_percent", { precision: 5, scale: 2 }),
+  confidenceScore: decimal("confidence_score", { precision: 5, scale: 2 }),
+  gradeScore: text("grade_score"), // A, B, C, D, F
+  // AI analysis
+  aiCategory: text("ai_category"), // AI-determined category
+  aiStrengths: text("ai_strengths"), // What went well
+  aiWeaknesses: text("ai_weaknesses"), // What could improve
+  aiSuggestion: text("ai_suggestion"), // Specific improvement tip
+  aiSentiment: text("ai_sentiment"), // POSITIVE, NEUTRAL, NEGATIVE
+  // User notes
+  userNotes: text("user_notes"),
+  tags: text("tags"), // Comma-separated tags
+  // Timestamps
+  entryTime: timestamp("entry_time").notNull(),
+  exitTime: timestamp("exit_time"),
+  analyzedAt: timestamp("analyzed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Aggregated insights for performance tracking
+export const tradeJournalInsights = pgTable("trade_journal_insights", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  mt5AccountId: varchar("mt5_account_id").notNull().references(() => mt5Accounts.id),
+  insightType: text("insight_type").notNull(), // DAILY, WEEKLY, MONTHLY, CATEGORY, SYMBOL
+  insightKey: text("insight_key").notNull(), // e.g., "2024-01-15", "SCALP", "EURUSD"
+  totalTrades: integer("total_trades").default(0),
+  winningTrades: integer("winning_trades").default(0),
+  losingTrades: integer("losing_trades").default(0),
+  winRate: decimal("win_rate", { precision: 5, scale: 2 }),
+  totalProfit: decimal("total_profit", { precision: 20, scale: 2 }),
+  avgProfit: decimal("avg_profit", { precision: 20, scale: 2 }),
+  avgHoldingTime: integer("avg_holding_time_minutes"),
+  bestTrade: decimal("best_trade", { precision: 20, scale: 2 }),
+  worstTrade: decimal("worst_trade", { precision: 20, scale: 2 }),
+  avgRiskReward: decimal("avg_risk_reward", { precision: 5, scale: 2 }),
+  // AI-generated insights
+  aiInsight: text("ai_insight"), // Summary insight text
+  aiRecommendation: text("ai_recommendation"), // Action recommendation
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
@@ -144,6 +207,17 @@ export const insertWithdrawalRequestSchema = createInsertSchema(withdrawalReques
   processedAt: true,
 });
 
+export const insertTradeJournalEntrySchema = createInsertSchema(tradeJournalEntries).omit({
+  id: true,
+  analyzedAt: true,
+  createdAt: true,
+});
+
+export const insertTradeJournalInsightSchema = createInsertSchema(tradeJournalInsights).omit({
+  id: true,
+  updatedAt: true,
+});
+
 // Types
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
@@ -168,3 +242,9 @@ export type DailyProfitTracking = typeof dailyProfitTracking.$inferSelect;
 
 export type InsertWithdrawalRequest = z.infer<typeof insertWithdrawalRequestSchema>;
 export type WithdrawalRequest = typeof withdrawalRequests.$inferSelect;
+
+export type InsertTradeJournalEntry = z.infer<typeof insertTradeJournalEntrySchema>;
+export type TradeJournalEntry = typeof tradeJournalEntries.$inferSelect;
+
+export type InsertTradeJournalInsight = z.infer<typeof insertTradeJournalInsightSchema>;
+export type TradeJournalInsight = typeof tradeJournalInsights.$inferSelect;
