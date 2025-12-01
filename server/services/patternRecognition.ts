@@ -1552,6 +1552,738 @@ export class PatternRecognitionService {
     };
   }
 
+  // ============ ADDITIONAL CANDLESTICK PATTERNS ============
+
+  // Inverted Hammer - Bullish reversal after downtrend
+  detectInvertedHammer(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    const bodyPercent = this.getBodyPercentage(current);
+    const upperShadow = this.getUpperShadowPercentage(current);
+    const lowerShadow = this.getLowerShadowPercentage(current);
+    
+    // Small body, long upper shadow, minimal lower shadow
+    if (bodyPercent > 35 || upperShadow < 50 || lowerShadow > 15) return null;
+    
+    const confirmationFactors: string[] = ['Inverted hammer shape detected'];
+    let baseConfidence = 55;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Occurs after downtrend');
+      baseConfidence += 15;
+    }
+    if (upperShadow >= 65) {
+      confirmationFactors.push('Very long upper shadow');
+      baseConfidence += 5;
+    }
+    
+    return {
+      pattern: 'Inverted Hammer',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Hanging Man - Bearish reversal after uptrend (same shape as hammer)
+  detectHangingMan(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    const bodyPercent = this.getBodyPercentage(current);
+    const upperShadow = this.getUpperShadowPercentage(current);
+    const lowerShadow = this.getLowerShadowPercentage(current);
+    
+    // Same shape as hammer but in uptrend
+    if (bodyPercent > 35 || lowerShadow < 50 || upperShadow > 15) return null;
+    if (trend !== 'UPTREND') return null;
+    
+    const confirmationFactors: string[] = ['Hanging man shape in uptrend'];
+    let baseConfidence = 60;
+    
+    if (lowerShadow >= 65) {
+      confirmationFactors.push('Very long lower shadow');
+      baseConfidence += 5;
+    }
+    if (this.isBearish(current)) {
+      confirmationFactors.push('Bearish close adds confirmation');
+      baseConfidence += 5;
+    }
+    
+    return {
+      pattern: 'Hanging Man',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Dragonfly Doji - Bullish, T-shaped doji
+  detectDragonflyDoji(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 2) return null;
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    const bodyPercent = this.getBodyPercentage(current);
+    const upperShadow = this.getUpperShadowPercentage(current);
+    const lowerShadow = this.getLowerShadowPercentage(current);
+    
+    // Very small/no body, no upper shadow, long lower shadow
+    if (bodyPercent > 10 || upperShadow > 5 || lowerShadow < 70) return null;
+    
+    const confirmationFactors: string[] = ['Dragonfly doji (T-shape)'];
+    let baseConfidence = 60;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Strong reversal signal in downtrend');
+      baseConfidence += 15;
+    }
+    
+    return {
+      pattern: 'Dragonfly Doji',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Gravestone Doji - Bearish, inverted T-shaped doji
+  detectGravestoneDoji(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 2) return null;
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    const bodyPercent = this.getBodyPercentage(current);
+    const upperShadow = this.getUpperShadowPercentage(current);
+    const lowerShadow = this.getLowerShadowPercentage(current);
+    
+    // Very small/no body, long upper shadow, no lower shadow
+    if (bodyPercent > 10 || lowerShadow > 5 || upperShadow < 70) return null;
+    
+    const confirmationFactors: string[] = ['Gravestone doji (inverted T)'];
+    let baseConfidence = 60;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Strong reversal signal in uptrend');
+      baseConfidence += 15;
+    }
+    
+    return {
+      pattern: 'Gravestone Doji',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Bullish Harami - Small bullish candle inside large bearish candle
+  detectBullishHarami(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const prev = candles[candles.length - 2];
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    if (!this.isBearish(prev) || !this.isBullish(current)) return null;
+    
+    // Current candle must be inside previous candle's body
+    const prevBodyTop = Math.max(prev.open, prev.close);
+    const prevBodyBottom = Math.min(prev.open, prev.close);
+    const currBodyTop = Math.max(current.open, current.close);
+    const currBodyBottom = Math.min(current.open, current.close);
+    
+    if (currBodyTop >= prevBodyTop || currBodyBottom <= prevBodyBottom) return null;
+    
+    const confirmationFactors: string[] = ['Bullish harami - small body inside large bearish'];
+    let baseConfidence = 58;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Reversal signal in downtrend');
+      baseConfidence += 12;
+    }
+    
+    const prevBodySize = Math.abs(prev.close - prev.open);
+    const currBodySize = Math.abs(current.close - current.open);
+    if (currBodySize < prevBodySize * 0.4) {
+      confirmationFactors.push('Very small inner body');
+      baseConfidence += 5;
+    }
+    
+    return {
+      pattern: 'Bullish Harami',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Bearish Harami - Small bearish candle inside large bullish candle
+  detectBearishHarami(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const prev = candles[candles.length - 2];
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    if (!this.isBullish(prev) || !this.isBearish(current)) return null;
+    
+    const prevBodyTop = Math.max(prev.open, prev.close);
+    const prevBodyBottom = Math.min(prev.open, prev.close);
+    const currBodyTop = Math.max(current.open, current.close);
+    const currBodyBottom = Math.min(current.open, current.close);
+    
+    if (currBodyTop >= prevBodyTop || currBodyBottom <= prevBodyBottom) return null;
+    
+    const confirmationFactors: string[] = ['Bearish harami - small body inside large bullish'];
+    let baseConfidence = 58;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Reversal signal in uptrend');
+      baseConfidence += 12;
+    }
+    
+    return {
+      pattern: 'Bearish Harami',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Tweezer Bottom - Two candles with same low
+  detectTweezerBottom(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const prev = candles[candles.length - 2];
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    // Lows should be very close (within 0.1%)
+    const lowDiff = Math.abs(prev.low - current.low) / prev.low;
+    if (lowDiff > 0.001) return null;
+    
+    // First should be bearish, second bullish
+    if (!this.isBearish(prev) || !this.isBullish(current)) return null;
+    
+    const confirmationFactors: string[] = ['Tweezer bottom - matching lows'];
+    let baseConfidence = 62;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Strong reversal in downtrend');
+      baseConfidence += 12;
+    }
+    
+    return {
+      pattern: 'Tweezer Bottom',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Tweezer Top - Two candles with same high
+  detectTweezerTop(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const prev = candles[candles.length - 2];
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    const highDiff = Math.abs(prev.high - current.high) / prev.high;
+    if (highDiff > 0.001) return null;
+    
+    if (!this.isBullish(prev) || !this.isBearish(current)) return null;
+    
+    const confirmationFactors: string[] = ['Tweezer top - matching highs'];
+    let baseConfidence = 62;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Strong reversal in uptrend');
+      baseConfidence += 12;
+    }
+    
+    return {
+      pattern: 'Tweezer Top',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Bullish Kicker - Strong gap up reversal
+  detectBullishKicker(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const prev = candles[candles.length - 2];
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    if (!this.isBearish(prev) || !this.isBullish(current)) return null;
+    
+    // Gap up - current open above previous open
+    if (current.open <= prev.open) return null;
+    
+    // Both should be strong candles
+    if (this.getBodyPercentage(prev) < 50 || this.getBodyPercentage(current) < 50) return null;
+    
+    const confirmationFactors: string[] = ['Bullish kicker - gap up reversal'];
+    let baseConfidence = 75;
+    
+    if (current.open > prev.high) {
+      confirmationFactors.push('Gap above previous high');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Bullish Kicker',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Bearish Kicker - Strong gap down reversal
+  detectBearishKicker(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const prev = candles[candles.length - 2];
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    if (!this.isBullish(prev) || !this.isBearish(current)) return null;
+    
+    if (current.open >= prev.open) return null;
+    if (this.getBodyPercentage(prev) < 50 || this.getBodyPercentage(current) < 50) return null;
+    
+    const confirmationFactors: string[] = ['Bearish kicker - gap down reversal'];
+    let baseConfidence = 75;
+    
+    if (current.open < prev.low) {
+      confirmationFactors.push('Gap below previous low');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Bearish Kicker',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Three Inside Up - Bullish reversal confirmation
+  detectThreeInsideUp(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 4) return null;
+    const first = candles[candles.length - 3];
+    const second = candles[candles.length - 2];
+    const third = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(third);
+    
+    // First: bearish, Second: bullish harami, Third: bullish closes above first open
+    if (!this.isBearish(first) || !this.isBullish(second) || !this.isBullish(third)) return null;
+    
+    // Second inside first
+    if (second.high >= first.open || second.low <= first.close) return null;
+    
+    // Third closes above first open
+    if (third.close <= first.open) return null;
+    
+    const confirmationFactors: string[] = ['Three inside up pattern'];
+    let baseConfidence = 70;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Strong reversal in downtrend');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Three Inside Up',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: third,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Three Inside Down - Bearish reversal confirmation
+  detectThreeInsideDown(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 4) return null;
+    const first = candles[candles.length - 3];
+    const second = candles[candles.length - 2];
+    const third = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(third);
+    
+    if (!this.isBullish(first) || !this.isBearish(second) || !this.isBearish(third)) return null;
+    
+    if (second.high >= first.close || second.low <= first.open) return null;
+    if (third.close >= first.open) return null;
+    
+    const confirmationFactors: string[] = ['Three inside down pattern'];
+    let baseConfidence = 70;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Strong reversal in uptrend');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Three Inside Down',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: third,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Three Outside Up - Strong bullish reversal
+  detectThreeOutsideUp(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 4) return null;
+    const first = candles[candles.length - 3];
+    const second = candles[candles.length - 2];
+    const third = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(third);
+    
+    // First small bearish, Second bullish engulfing, Third bullish confirmation
+    if (!this.isBearish(first) || !this.isBullish(second) || !this.isBullish(third)) return null;
+    
+    // Second engulfs first
+    if (second.close <= first.open || second.open >= first.close) return null;
+    
+    // Third closes higher
+    if (third.close <= second.close) return null;
+    
+    const confirmationFactors: string[] = ['Three outside up - engulfing with confirmation'];
+    let baseConfidence = 72;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Strong reversal signal');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Three Outside Up',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: third,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Three Outside Down - Strong bearish reversal
+  detectThreeOutsideDown(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 4) return null;
+    const first = candles[candles.length - 3];
+    const second = candles[candles.length - 2];
+    const third = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(third);
+    
+    if (!this.isBullish(first) || !this.isBearish(second) || !this.isBearish(third)) return null;
+    
+    if (second.close >= first.open || second.open <= first.close) return null;
+    if (third.close >= second.close) return null;
+    
+    const confirmationFactors: string[] = ['Three outside down - engulfing with confirmation'];
+    let baseConfidence = 72;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Strong reversal signal');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Three Outside Down',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: third,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Bullish Marubozu - Strong bullish candle with no shadows
+  detectBullishMarubozu(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 2) return null;
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    if (!this.isBullish(current)) return null;
+    
+    const upperShadow = this.getUpperShadowPercentage(current);
+    const lowerShadow = this.getLowerShadowPercentage(current);
+    const bodyPercent = this.getBodyPercentage(current);
+    
+    // Minimal shadows, large body
+    if (upperShadow > 5 || lowerShadow > 5 || bodyPercent < 90) return null;
+    
+    const confirmationFactors: string[] = ['Bullish marubozu - full body candle'];
+    let baseConfidence = 68;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Continuation in uptrend');
+      baseConfidence += 8;
+    }
+    
+    return {
+      pattern: 'Bullish Marubozu',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Bearish Marubozu - Strong bearish candle with no shadows
+  detectBearishMarubozu(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 2) return null;
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    if (!this.isBearish(current)) return null;
+    
+    const upperShadow = this.getUpperShadowPercentage(current);
+    const lowerShadow = this.getLowerShadowPercentage(current);
+    const bodyPercent = this.getBodyPercentage(current);
+    
+    if (upperShadow > 5 || lowerShadow > 5 || bodyPercent < 90) return null;
+    
+    const confirmationFactors: string[] = ['Bearish marubozu - full body candle'];
+    let baseConfidence = 68;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Continuation in downtrend');
+      baseConfidence += 8;
+    }
+    
+    return {
+      pattern: 'Bearish Marubozu',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Spinning Top - Indecision pattern
+  detectSpinningTop(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 2) return null;
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    const bodyPercent = this.getBodyPercentage(current);
+    const upperShadow = this.getUpperShadowPercentage(current);
+    const lowerShadow = this.getLowerShadowPercentage(current);
+    
+    // Small body with roughly equal shadows
+    if (bodyPercent > 30 || bodyPercent < 10) return null;
+    if (Math.abs(upperShadow - lowerShadow) > 25) return null;
+    if (upperShadow < 25 || lowerShadow < 25) return null;
+    
+    const confirmationFactors: string[] = ['Spinning top - market indecision'];
+    let baseConfidence = 50;
+    
+    // Can signal reversal at trend extremes
+    if (trend === 'UPTREND' || trend === 'DOWNTREND') {
+      confirmationFactors.push('Potential reversal signal at trend extreme');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Spinning Top',
+      type: 'NEUTRAL',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'NEUTRAL', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Rising Window (Bullish Gap)
+  detectRisingWindow(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const prev = candles[candles.length - 2];
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    // Gap up - current low above previous high
+    if (current.low <= prev.high) return null;
+    
+    const gapSize = (current.low - prev.high) / prev.high;
+    if (gapSize < 0.001) return null; // Minimum 0.1% gap
+    
+    const confirmationFactors: string[] = ['Rising window - bullish gap'];
+    let baseConfidence = 65;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Continuation gap in uptrend');
+      baseConfidence += 10;
+    }
+    if (gapSize > 0.003) {
+      confirmationFactors.push('Large gap size');
+      baseConfidence += 5;
+    }
+    
+    return {
+      pattern: 'Rising Window',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Falling Window (Bearish Gap)
+  detectFallingWindow(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const prev = candles[candles.length - 2];
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    // Gap down - current high below previous low
+    if (current.high >= prev.low) return null;
+    
+    const gapSize = (prev.low - current.high) / prev.low;
+    if (gapSize < 0.001) return null;
+    
+    const confirmationFactors: string[] = ['Falling window - bearish gap'];
+    let baseConfidence = 65;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Continuation gap in downtrend');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Falling Window',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Inside Bar - Consolidation pattern
+  detectInsideBar(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const prev = candles[candles.length - 2];
+    const current = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(current);
+    
+    // Current candle completely inside previous candle
+    if (current.high >= prev.high || current.low <= prev.low) return null;
+    
+    const confirmationFactors: string[] = ['Inside bar - consolidation/breakout setup'];
+    let baseConfidence = 55;
+    
+    // Direction depends on breakout, for now use trend bias
+    const type = trend === 'UPTREND' ? 'BULLISH' : trend === 'DOWNTREND' ? 'BEARISH' : 'NEUTRAL';
+    
+    if (trend !== 'RANGING') {
+      confirmationFactors.push(`Breakout likely in ${trend.toLowerCase()} direction`);
+      baseConfidence += 8;
+    }
+    
+    return {
+      pattern: 'Inside Bar',
+      type,
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, type, volatility, dataFreshness),
+      candle: current,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Morning Doji Star - Strong bullish reversal
+  detectMorningDojiStar(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 4) return null;
+    const first = candles[candles.length - 3];
+    const second = candles[candles.length - 2]; // Doji
+    const third = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(third);
+    
+    if (!this.isBearish(first) || !this.isBullish(third)) return null;
+    
+    // Middle candle should be a doji
+    const dojiBody = this.getBodyPercentage(second);
+    if (dojiBody > 15) return null;
+    
+    // Gap down to doji, gap up from doji
+    if (second.high >= first.close || third.open <= second.high) return null;
+    
+    const confirmationFactors: string[] = ['Morning doji star - powerful reversal'];
+    let baseConfidence = 78;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('At end of downtrend');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Morning Doji Star',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: third,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Evening Doji Star - Strong bearish reversal
+  detectEveningDojiStar(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 4) return null;
+    const first = candles[candles.length - 3];
+    const second = candles[candles.length - 2];
+    const third = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(third);
+    
+    if (!this.isBullish(first) || !this.isBearish(third)) return null;
+    
+    const dojiBody = this.getBodyPercentage(second);
+    if (dojiBody > 15) return null;
+    
+    if (second.low <= first.close || third.open >= second.low) return null;
+    
+    const confirmationFactors: string[] = ['Evening doji star - powerful reversal'];
+    let baseConfidence = 78;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('At end of uptrend');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Evening Doji Star',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: third,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
   // Full analysis with market context
   analyzeWithContext(candles: Candle[]): PatternAnalysisResult {
     const trend = this.determineTrend(candles);
@@ -1563,6 +2295,7 @@ export class PatternRecognitionService {
     const ageMs = Date.now() - new Date(lastCandle.time).getTime();
 
     const detectors = [
+      // Original patterns
       () => this.detectBullishEngulfing(candles, trend, volatility),
       () => this.detectBearishEngulfing(candles, trend, volatility),
       () => this.detectHammer(candles, trend, volatility),
@@ -1574,6 +2307,29 @@ export class PatternRecognitionService {
       () => this.detectThreeBlackCrows(candles, trend, volatility),
       () => this.detectPiercingLine(candles, trend, volatility),
       () => this.detectDarkCloudCover(candles, trend, volatility),
+      // Additional patterns from chart reference
+      () => this.detectInvertedHammer(candles, trend, volatility),
+      () => this.detectHangingMan(candles, trend, volatility),
+      () => this.detectDragonflyDoji(candles, trend, volatility),
+      () => this.detectGravestoneDoji(candles, trend, volatility),
+      () => this.detectBullishHarami(candles, trend, volatility),
+      () => this.detectBearishHarami(candles, trend, volatility),
+      () => this.detectTweezerBottom(candles, trend, volatility),
+      () => this.detectTweezerTop(candles, trend, volatility),
+      () => this.detectBullishKicker(candles, trend, volatility),
+      () => this.detectBearishKicker(candles, trend, volatility),
+      () => this.detectThreeInsideUp(candles, trend, volatility),
+      () => this.detectThreeInsideDown(candles, trend, volatility),
+      () => this.detectThreeOutsideUp(candles, trend, volatility),
+      () => this.detectThreeOutsideDown(candles, trend, volatility),
+      () => this.detectBullishMarubozu(candles, trend, volatility),
+      () => this.detectBearishMarubozu(candles, trend, volatility),
+      () => this.detectSpinningTop(candles, trend, volatility),
+      () => this.detectRisingWindow(candles, trend, volatility),
+      () => this.detectFallingWindow(candles, trend, volatility),
+      () => this.detectInsideBar(candles, trend, volatility),
+      () => this.detectMorningDojiStar(candles, trend, volatility),
+      () => this.detectEveningDojiStar(candles, trend, volatility),
     ];
 
     const patterns: DetectedPattern[] = [];
