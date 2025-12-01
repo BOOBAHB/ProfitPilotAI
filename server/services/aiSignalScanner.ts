@@ -171,9 +171,36 @@ class AISignalScanner {
       const metaApi = getMetaApiService();
       const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
 
-      if (!positions || positions.length === 0) return;
+      // Sync activePositions with actual MT5 positions
+      this.activePositions.clear();
+      if (positions && positions.length > 0) {
+        for (const p of positions) {
+          this.activePositions.set(p.id, {
+            symbol: p.symbol,
+            positionId: p.id,
+            type: p.type === 'POSITION_TYPE_BUY' ? 'BUY' : 'SELL',
+            openPrice: p.openPrice,
+            currentPrice: p.currentPrice,
+            lotSize: p.volume,
+            profit: p.profit,
+            profitPips: 0,
+            openTime: new Date(p.openTime),
+            hasTrailingStop: false,
+            trailingStopPrice: null,
+            hasBreakEven: false,
+            partialClosed: false,
+            gridLevel: 0,
+            dcaLevel: 0
+          });
+        }
+      }
 
-      console.log('[Smart Monitor] Checking', positions.length, 'open positions for smart exits...');
+      if (!positions || positions.length === 0) {
+        console.log('[Smart Monitor] No open positions - ready for new trades');
+        return;
+      }
+
+      console.log(`[Smart Monitor] Checking ${positions.length}/10 open positions for quick profit exits...`);
 
       for (const position of positions) {
         try {
@@ -744,6 +771,13 @@ class AISignalScanner {
     if (!this.metaApiAccountId) return false;
     if (this.dailyTradeCount >= this.maxDailyTrades) {
       console.log('[AI Scanner] Daily trade limit reached:', this.maxDailyTrades);
+      return false;
+    }
+    
+    // STRICT RULE: Must have 0 open positions OR less than 10 to open new trades
+    const openPositionCount = this.activePositions.size;
+    if (openPositionCount >= 10) {
+      console.log('[AI Scanner] ⛔ Maximum 10 positions reached. All must close before new trades.');
       return false;
     }
     
