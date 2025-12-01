@@ -53,8 +53,8 @@ const FOREX_SYMBOLS = [
 // Faster scanning for more opportunities
 const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
 const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
-const MIN_CONFIDENCE_THRESHOLD = 0.50; // Very low threshold for maximum signals
-const MIN_CONFLUENCE_SCORE = 1; // Minimal score for aggressive trading
+const MIN_CONFIDENCE_THRESHOLD = 0.55; // Balanced threshold for aggressive yet filtered signals
+const MIN_CONFLUENCE_SCORE = 2; // Require at least 2 indicators in agreement
 
 class AISignalScanner {
   private isRunning = false;
@@ -268,8 +268,11 @@ class AISignalScanner {
     console.log('[AI Scanner] ═══════════════════════════════════════');
     console.log('[AI Scanner] Running full market scan at', new Date().toISOString());
     
-    for (const symbol of FOREX_SYMBOLS) {
+    // Stagger requests to avoid rate limits (100ms between symbols)
+    for (let i = 0; i < FOREX_SYMBOLS.length; i++) {
+      const symbol = FOREX_SYMBOLS[i];
       try {
+        if (i > 0) await new Promise(resolve => setTimeout(resolve, 100)); // Rate limit protection
         const result = await this.scanSymbol(symbol);
         this.lastScanResults.set(symbol, result);
         
@@ -374,8 +377,8 @@ class AISignalScanner {
       }
 
       for (const pattern of patternAnalysis.patterns) {
-        // Lower threshold for more aggressive pattern trading
-        if (pattern.confidence >= 0.45 && pattern.type !== 'NEUTRAL') {
+        // Pattern must have reasonable confidence and be directional
+        if (pattern.confidence >= 0.50 && pattern.type !== 'NEUTRAL') {
           const adaptiveRisk = this.calculateAdaptiveRisk(
             symbol,
             pattern.type === 'BULLISH' ? 'BUY' : 'SELL',
@@ -421,11 +424,10 @@ class AISignalScanner {
       // Also generate signals from indicator confluence (even without patterns)
       if (result.signals.length === 0 && indicators.confluenceScore >= MIN_CONFLUENCE_SCORE) {
         const isStrongDirection = indicators.direction === 'STRONG_BUY' || indicators.direction === 'STRONG_SELL';
-        const hasDirection = indicators.direction !== 'NEUTRAL';
         const isBuyDirection = indicators.direction === 'STRONG_BUY' || indicators.direction === 'BUY';
         
-        // More lenient - generate signals for any direction with confluence
-        if (isStrongDirection || hasDirection || (tradingSession.isOptimal && indicators.confluenceScore >= 2)) {
+        // Require either strong direction or good confluence during optimal session
+        if (isStrongDirection || (tradingSession.isOptimal && indicators.confluenceScore >= 3)) {
           const action = isBuyDirection ? 'BUY' : 'SELL';
           const confidence = Math.min(0.85, 0.5 + (indicators.confluenceScore * 0.07));
           
