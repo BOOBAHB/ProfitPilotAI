@@ -162,27 +162,13 @@ interface ModeConfig {
 }
 
 // Define all trading symbols before TRADING_MODES
+// FOREX/CFD ONLY - No cryptocurrency trading
 const MAJOR_FOREX = ['EURUSD', 'GBPUSD', 'USDJPY', 'USDCHF', 'AUDUSD', 'USDCAD', 'NZDUSD'];
 const CROSS_PAIRS = ['EURGBP', 'EURJPY', 'GBPJPY', 'AUDJPY', 'EURAUD', 'EURCHF', 'GBPCHF', 'CADJPY', 'CHFJPY', 'NZDJPY', 'AUDCAD', 'AUDNZD', 'GBPAUD', 'GBPCAD', 'GBPNZD', 'EURCAD', 'EURNZD', 'AUDCHF', 'CADCHF', 'NZDCAD', 'NZDCHF'];
 const METALS = ['XAUUSD', 'XAGUSD'];
 
-// Cryptocurrency pairs - FP Markets Available Symbols
-// These are the EXACT symbols available on FP Markets broker (verified via API)
-const ALL_CRYPTO = [
-  'BTCUSD',   // Bitcoin
-  'ETHUSD',   // Ethereum
-  'LTCUSD',   // Litecoin
-  'SOLUSD',   // Solana
-  'ADAUSD',   // Cardano
-  'DOTUSD',   // Polkadot
-  'BCHUSD',   // Bitcoin Cash
-  'EOSUSD',   // EOS
-  'DOGUSD',   // Dogecoin (FP Markets uses DOGUSD, not DOGEUSD!)
-  'XLMUSD',   // Stellar
-];
-
 const ALL_FOREX = [...MAJOR_FOREX, ...CROSS_PAIRS, ...METALS];
-const ALL_SYMBOLS = [...ALL_FOREX, ...ALL_CRYPTO];
+const ALL_SYMBOLS = ALL_FOREX; // Forex/CFD only - crypto removed
 
 const TRADING_MODES: Record<TradingMode, ModeConfig> = {
   ultimate: {

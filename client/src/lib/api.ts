@@ -256,3 +256,72 @@ export const withdrawalApi = {
       processedAt: string | null;
     }>(`/withdrawals/status/${withdrawalId}`),
 };
+
+// AI Signal Scanner API
+export interface AISignal {
+  id: string;
+  symbol: string;
+  action: 'BUY' | 'SELL';
+  confidence: number;
+  confluenceScore: number;
+  pattern: string;
+  grade: 'A' | 'B' | 'C' | 'D' | 'F';
+  adaptiveTP: number;
+  adaptiveSL: number;
+  probability: number;
+  riskRewardRatio: number;
+  reason: string;
+  timestamp: string;
+  executed?: boolean;
+}
+
+export interface AIScannerStatus {
+  isRunning: boolean;
+  autoExecute: boolean;
+  dailyTradeCount: number;
+  maxDailyTrades: number;
+  activeSignals: number;
+  totalSignals: number;
+  lastScanTime: string | null;
+}
+
+export const aiScannerApi = {
+  getStatus: () => request<AIScannerStatus>('/ai-scanner/status'),
+  
+  start: (config: {
+    metaApiAccountId?: string;
+    autoExecute?: boolean;
+    maxDailyTrades?: number;
+  }) => request<{ success: boolean; message: string; status: AIScannerStatus }>('/ai-scanner/start', {
+    method: 'POST',
+    body: JSON.stringify(config),
+  }),
+  
+  stop: () => request<{ success: boolean; message: string; status: AIScannerStatus }>('/ai-scanner/stop', {
+    method: 'POST',
+  }),
+  
+  getSignals: () => request<AISignal[]>('/ai-scanner/signals'),
+  
+  getScanResults: () => request<Record<string, {
+    symbol: string;
+    scannedAt: string;
+    signals: AISignal[];
+    patterns: string[];
+    marketContext: {
+      trend: string;
+      volatility: string;
+      regime: string;
+    };
+  }>>('/ai-scanner/scan-results'),
+  
+  configure: (config: {
+    metaApiAccountId?: string;
+    autoExecute?: boolean;
+    maxDailyTrades?: number;
+    accountBalance?: number;
+  }) => request<{ success: boolean; message: string; status: AIScannerStatus }>('/ai-scanner/configure', {
+    method: 'POST',
+    body: JSON.stringify(config),
+  }),
+};

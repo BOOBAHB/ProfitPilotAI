@@ -8,6 +8,8 @@ import { insertMt5AccountSchema, insertTradeSchema } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
 import { metaApiCache } from "./services/metaapiCache";
 import { MetaApiStreamService, type TickData } from "./services/metaapiStream";
+import { aiSignalScanner, type TradeSignal } from "./services/aiSignalScanner";
+import { encrypt, decrypt, isEncrypted } from "./utils/encryption";
 
 // Store active WebSocket connections
 const wsClients = new Set<WebSocket>();
@@ -161,13 +163,13 @@ export async function registerRoutes(
         account = result.account;
       }
 
-      // Save to database
+      // Save to database with encrypted password
       const mt5Account = await storage.createMt5Account({
         userId,
         accountId,
         broker,
         login,
-        password, // In production, encrypt this!
+        password: encrypt(password), // Encrypted for security
         server,
         metaApiAccountId
       });
@@ -197,7 +199,12 @@ export async function registerRoutes(
       }
 
       const accounts = await storage.getMt5AccountsByUserId(userId as string);
-      res.json(accounts);
+      // Mask passwords for security - never expose credentials
+      const safeAccounts = accounts.map(acc => ({
+        ...acc,
+        password: '********' // Mask the password
+      }));
+      res.json(safeAccounts);
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }
@@ -957,6 +964,141 @@ export async function registerRoutes(
       res.status(500).json({ error: error.message });
     }
   });
+
+  // ==================== AI SIGNAL SCANNER ROUTES ====================
+  
+  // Set up AI Scanner callbacks for WebSocket broadcasting
+  aiSignalScanner.setSignalCallback((signal: TradeSignal) => {
+    broadcast({
+      type: "AI_SIGNAL",
+      signal: {
+        id: signal.id,
+        symbol: signal.symbol,
+        action: signal.action,
+        confidence: signal.confidence,
+        confluenceScore: signal.confluenceScore,
+        pattern: signal.pattern,
+        grade: signal.grade,
+        adaptiveTP: signal.adaptiveTP,
+        adaptiveSL: signal.adaptiveSL,
+        probability: signal.probability,
+        riskRewardRatio: signal.riskRewardRatio,
+        reason: signal.reason,
+        timestamp: signal.timestamp
+      }
+    });
+  });
+
+  aiSignalScanner.setTradeExecutedCallback((tradeData: any) => {
+    broadcast({
+      type: "AI_TRADE_EXECUTED",
+      data: tradeData
+    });
+  });
+
+  // Get AI Scanner status
+  app.get("/api/ai-scanner/status", (req, res) => {
+    res.json(aiSignalScanner.getStatus());
+  });
+
+  // Start AI Scanner
+  app.post("/api/ai-scanner/start", async (req, res) => {
+    try {
+      const { metaApiAccountId, autoExecute, maxDailyTrades } = req.body;
+      
+      if (metaApiAccountId) {
+        aiSignalScanner.setMetaApiAccountId(metaApiAccountId);
+        
+        // Get account balance for position sizing
+        try {
+          const metaApi = getMetaApiService();
+          const accountInfo = await metaApi.getAccountInfo(metaApiAccountId);
+          if (accountInfo?.balance) {
+            aiSignalScanner.setAccountBalance(accountInfo.balance);
+          }
+        } catch (e) {
+          console.log('[AI Scanner] Could not fetch account balance');
+        }
+      }
+      
+      if (typeof autoExecute === 'boolean') {
+        aiSignalScanner.setAutoExecute(autoExecute);
+      }
+      
+      if (typeof maxDailyTrades === 'number') {
+        aiSignalScanner.setMaxDailyTrades(maxDailyTrades);
+      }
+      
+      await aiSignalScanner.start();
+      
+      res.json({ 
+        success: true, 
+        message: 'AI Scanner started',
+        status: aiSignalScanner.getStatus()
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Stop AI Scanner
+  app.post("/api/ai-scanner/stop", (req, res) => {
+    aiSignalScanner.stop();
+    res.json({ 
+      success: true, 
+      message: 'AI Scanner stopped',
+      status: aiSignalScanner.getStatus()
+    });
+  });
+
+  // Get signal history
+  app.get("/api/ai-scanner/signals", (req, res) => {
+    const signals = aiSignalScanner.getSignalHistory();
+    res.json(signals);
+  });
+
+  // Get latest scan results
+  app.get("/api/ai-scanner/scan-results", (req, res) => {
+    const results = aiSignalScanner.getLastScanResults();
+    const response: any = {};
+    results.forEach((value, key) => {
+      response[key] = value;
+    });
+    res.json(response);
+  });
+
+  // Configure AI Scanner
+  app.post("/api/ai-scanner/configure", async (req, res) => {
+    try {
+      const { metaApiAccountId, autoExecute, maxDailyTrades, accountBalance } = req.body;
+      
+      if (metaApiAccountId) {
+        aiSignalScanner.setMetaApiAccountId(metaApiAccountId);
+      }
+      
+      if (typeof autoExecute === 'boolean') {
+        aiSignalScanner.setAutoExecute(autoExecute);
+      }
+      
+      if (typeof maxDailyTrades === 'number') {
+        aiSignalScanner.setMaxDailyTrades(maxDailyTrades);
+      }
+      
+      if (typeof accountBalance === 'number') {
+        aiSignalScanner.setAccountBalance(accountBalance);
+      }
+      
+      res.json({ 
+        success: true, 
+        message: 'AI Scanner configured',
+        status: aiSignalScanner.getStatus()
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ==================== END AI SIGNAL SCANNER ROUTES ====================
 
   // Stop simulated data stream
   function stopSimulatedDataStream() {

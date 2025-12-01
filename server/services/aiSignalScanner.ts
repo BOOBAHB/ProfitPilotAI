@@ -1,0 +1,676 @@
+import { patternRecognitionService, type Candle, type IndicatorConfluence, type MarketRegime } from './patternRecognition';
+import { getMetaApiService, hasMetaApiToken } from './metaapi';
+import { storage } from '../storage';
+
+export interface TradeSignal {
+  id: string;
+  symbol: string;
+  action: 'BUY' | 'SELL';
+  confidence: number;
+  confluenceScore: number;
+  pattern: string;
+  indicators: IndicatorConfluence;
+  marketRegime: MarketRegime;
+  adaptiveTP: number;
+  adaptiveSL: number;
+  atrValue: number;
+  probability: number;
+  riskRewardRatio: number;
+  grade: 'A' | 'B' | 'C' | 'D' | 'F';
+  timestamp: Date;
+  executed: boolean;
+  reason: string;
+}
+
+export interface ScanResult {
+  symbol: string;
+  scannedAt: Date;
+  signals: TradeSignal[];
+  patterns: string[];
+  marketContext: {
+    trend: string;
+    volatility: string;
+    regime: string;
+  };
+}
+
+export interface AdaptiveRiskParams {
+  takeProfitPips: number;
+  stopLossPips: number;
+  lotSize: number;
+  probability: number;
+  riskRewardRatio: number;
+}
+
+const FOREX_SYMBOLS = [
+  'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD',
+  'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY',
+  'USDCHF', 'NZDUSD', 'USDCAD', 'XAGUSD'
+];
+
+const SCAN_INTERVAL_MS = 60000;
+const MIN_CONFIDENCE_THRESHOLD = 0.65;
+const MIN_CONFLUENCE_SCORE = 3;
+
+class AISignalScanner {
+  private isRunning = false;
+  private scanInterval: NodeJS.Timeout | null = null;
+  private signalHistory: TradeSignal[] = [];
+  private lastScanResults: Map<string, ScanResult> = new Map();
+  private onSignalCallback: ((signal: TradeSignal) => void) | null = null;
+  private onTradeExecutedCallback: ((trade: any) => void) | null = null;
+  private metaApiAccountId: string | null = null;
+  private accountBalance: number = 0;
+  private autoExecute: boolean = false;
+  private maxDailyTrades: number = 10;
+  private dailyTradeCount: number = 0;
+  private lastTradeDate: string = '';
+
+  setSignalCallback(callback: (signal: TradeSignal) => void) {
+    this.onSignalCallback = callback;
+  }
+
+  setTradeExecutedCallback(callback: (trade: any) => void) {
+    this.onTradeExecutedCallback = callback;
+  }
+
+  setMetaApiAccountId(accountId: string) {
+    this.metaApiAccountId = accountId;
+    console.log('[AI Scanner] MetaAPI account set:', accountId);
+  }
+
+  setAccountBalance(balance: number) {
+    this.accountBalance = balance;
+  }
+
+  setAutoExecute(enabled: boolean) {
+    this.autoExecute = enabled;
+    console.log('[AI Scanner] Auto-execute:', enabled ? 'ENABLED' : 'DISABLED');
+  }
+
+  setMaxDailyTrades(max: number) {
+    this.maxDailyTrades = max;
+  }
+
+  async start(): Promise<void> {
+    if (this.isRunning) {
+      console.log('[AI Scanner] Already running');
+      return;
+    }
+
+    console.log('[AI Scanner] Starting AI Signal Scanner...');
+    console.log('[AI Scanner] Monitoring symbols:', FOREX_SYMBOLS.join(', '));
+    
+    this.isRunning = true;
+    
+    await this.runScan();
+    
+    this.scanInterval = setInterval(async () => {
+      await this.runScan();
+    }, SCAN_INTERVAL_MS);
+
+    console.log('[AI Scanner] Scanner started - scanning every', SCAN_INTERVAL_MS / 1000, 'seconds');
+  }
+
+  stop(): void {
+    if (this.scanInterval) {
+      clearInterval(this.scanInterval);
+      this.scanInterval = null;
+    }
+    this.isRunning = false;
+    console.log('[AI Scanner] Scanner stopped');
+  }
+
+  private async runScan(): Promise<void> {
+    const today = new Date().toISOString().split('T')[0];
+    if (today !== this.lastTradeDate) {
+      this.dailyTradeCount = 0;
+      this.lastTradeDate = today;
+    }
+
+    console.log('[AI Scanner] ═══════════════════════════════════════');
+    console.log('[AI Scanner] Running full market scan at', new Date().toISOString());
+    
+    for (const symbol of FOREX_SYMBOLS) {
+      try {
+        const result = await this.scanSymbol(symbol);
+        this.lastScanResults.set(symbol, result);
+        
+        for (const signal of result.signals) {
+          if (signal.confidence >= MIN_CONFIDENCE_THRESHOLD && 
+              signal.confluenceScore >= MIN_CONFLUENCE_SCORE &&
+              (signal.grade === 'A' || signal.grade === 'B')) {
+            
+            console.log('[AI Scanner] 🎯 SIGNAL:', signal.symbol, signal.action, 
+              'Grade:', signal.grade, 'Conf:', (signal.confidence * 100).toFixed(1) + '%');
+            
+            this.signalHistory.unshift(signal);
+            if (this.signalHistory.length > 100) {
+              this.signalHistory.pop();
+            }
+
+            if (this.onSignalCallback) {
+              this.onSignalCallback(signal);
+            }
+
+            if (this.autoExecute && this.canExecuteTrade()) {
+              await this.executeSignal(signal);
+            }
+          }
+        }
+      } catch (error) {
+        console.error('[AI Scanner] Error scanning', symbol, ':', error);
+      }
+    }
+
+    await this.monitorOpenPositions();
+
+    console.log('[AI Scanner] Scan complete - Active signals:', this.signalHistory.filter(s => !s.executed).length);
+  }
+
+  private async scanSymbol(symbol: string): Promise<ScanResult> {
+    const result: ScanResult = {
+      symbol,
+      scannedAt: new Date(),
+      signals: [],
+      patterns: [],
+      marketContext: {
+        trend: 'UNKNOWN',
+        volatility: 'UNKNOWN',
+        regime: 'UNKNOWN'
+      }
+    };
+
+    try {
+      if (!hasMetaApiToken() || !this.metaApiAccountId) {
+        return result;
+      }
+
+      const metaApi = getMetaApiService();
+      const candles = await metaApi.getCandles(this.metaApiAccountId, symbol, '1m', 100);
+      
+      if (!candles || candles.length < 50) {
+        console.log('[AI Scanner]', symbol, '- Insufficient candle data');
+        return result;
+      }
+
+      const formattedCandles: Candle[] = candles.map((c: any) => ({
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        time: new Date(c.time),
+        volume: c.tickVolume || 0
+      }));
+
+      const patternAnalysis = patternRecognitionService.analyzePatterns(formattedCandles);
+      const indicators = patternRecognitionService.calculateIndicatorConfluence(formattedCandles);
+      const marketRegime = patternRecognitionService.detectMarketRegime(formattedCandles);
+      const tradingSession = patternRecognitionService.isOptimalTradingSession(symbol);
+      const atr = this.calculateATR(formattedCandles, 14);
+
+      result.marketContext = {
+        trend: patternAnalysis.marketContext.trend,
+        volatility: patternAnalysis.marketContext.volatility,
+        regime: marketRegime.regime
+      };
+
+      result.patterns = patternAnalysis.patterns.map(p => p.pattern);
+
+      for (const pattern of patternAnalysis.patterns) {
+        if (pattern.confidence >= 0.5) {
+          const adaptiveRisk = this.calculateAdaptiveRisk(
+            symbol,
+            pattern.type === 'BULLISH' ? 'BUY' : 'SELL',
+            atr,
+            indicators,
+            marketRegime,
+            tradingSession.isOptimal
+          );
+
+          const grade = this.calculateTradeGrade(
+            pattern.confidence,
+            indicators.confluenceScore,
+            tradingSession.isOptimal,
+            marketRegime.regime,
+            adaptiveRisk.riskRewardRatio
+          );
+
+          const signal: TradeSignal = {
+            id: `${symbol}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            symbol,
+            action: pattern.type === 'BULLISH' ? 'BUY' : 'SELL',
+            confidence: pattern.confidence,
+            confluenceScore: indicators.confluenceScore,
+            pattern: pattern.pattern,
+            indicators,
+            marketRegime,
+            adaptiveTP: adaptiveRisk.takeProfitPips,
+            adaptiveSL: adaptiveRisk.stopLossPips,
+            atrValue: atr,
+            probability: adaptiveRisk.probability,
+            riskRewardRatio: adaptiveRisk.riskRewardRatio,
+            grade,
+            timestamp: new Date(),
+            executed: false,
+            reason: `${pattern.pattern} detected with ${(pattern.confidence * 100).toFixed(0)}% confidence. ` +
+                   `Indicators: ${indicators.direction}. Session: ${tradingSession.session}.`
+          };
+
+          result.signals.push(signal);
+        }
+      }
+
+      if (result.signals.length === 0 && indicators.confluenceScore >= MIN_CONFLUENCE_SCORE) {
+        const isStrongDirection = indicators.direction === 'STRONG_BUY' || indicators.direction === 'STRONG_SELL';
+        const isBuyDirection = indicators.direction === 'STRONG_BUY' || indicators.direction === 'BUY';
+        
+        if (isStrongDirection || (tradingSession.isOptimal && indicators.confluenceScore >= 4)) {
+          const action = isBuyDirection ? 'BUY' : 'SELL';
+          const confidence = Math.min(0.85, 0.5 + (indicators.confluenceScore * 0.07));
+          
+          const adaptiveRisk = this.calculateAdaptiveRisk(
+            symbol,
+            action,
+            atr,
+            indicators,
+            marketRegime,
+            tradingSession.isOptimal
+          );
+
+          const grade = this.calculateTradeGrade(
+            confidence,
+            indicators.confluenceScore,
+            tradingSession.isOptimal,
+            marketRegime.regime,
+            adaptiveRisk.riskRewardRatio
+          );
+
+          const signal: TradeSignal = {
+            id: `${symbol}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+            symbol,
+            action,
+            confidence,
+            confluenceScore: indicators.confluenceScore,
+            pattern: 'Indicator Confluence',
+            indicators,
+            marketRegime,
+            adaptiveTP: adaptiveRisk.takeProfitPips,
+            adaptiveSL: adaptiveRisk.stopLossPips,
+            atrValue: atr,
+            probability: adaptiveRisk.probability,
+            riskRewardRatio: adaptiveRisk.riskRewardRatio,
+            grade,
+            timestamp: new Date(),
+            executed: false,
+            reason: `Strong indicator confluence (${indicators.confluenceScore}) - ${indicators.direction}. ` +
+                   `RSI: ${indicators.rsi.signal}, MACD: ${indicators.macd.signal}, ` +
+                   `Stoch: ${indicators.stochastic.signal}. Session: ${tradingSession.session}.`
+          };
+
+          result.signals.push(signal);
+        }
+      }
+
+    } catch (error) {
+      console.error('[AI Scanner] Error scanning', symbol, ':', error);
+    }
+
+    return result;
+  }
+
+  private calculateATR(candles: Candle[], period: number = 14): number {
+    if (candles.length < period + 1) return 0;
+
+    const trueRanges: number[] = [];
+    
+    for (let i = 1; i < candles.length; i++) {
+      const high = candles[i].high;
+      const low = candles[i].low;
+      const prevClose = candles[i - 1].close;
+      
+      const tr = Math.max(
+        high - low,
+        Math.abs(high - prevClose),
+        Math.abs(low - prevClose)
+      );
+      trueRanges.push(tr);
+    }
+
+    let atr = trueRanges.slice(0, period).reduce((a, b) => a + b, 0) / period;
+    
+    for (let i = period; i < trueRanges.length; i++) {
+      atr = ((atr * (period - 1)) + trueRanges[i]) / period;
+    }
+
+    return atr;
+  }
+
+  private calculateAdaptiveRisk(
+    symbol: string,
+    action: 'BUY' | 'SELL',
+    atr: number,
+    indicators: IndicatorConfluence,
+    regime: MarketRegime,
+    isOptimalSession: boolean
+  ): AdaptiveRiskParams {
+    const isGold = symbol.includes('XAU');
+    const isSilver = symbol.includes('XAG');
+    const isJPY = symbol.includes('JPY');
+    
+    let pipMultiplier = isGold ? 10 : isSilver ? 100 : isJPY ? 100 : 10000;
+    let atrPips = atr * pipMultiplier;
+    
+    let tpMultiplier = 1.5;
+    let slMultiplier = 1.0;
+    
+    if (regime.regime === 'TRENDING') {
+      tpMultiplier = 2.0;
+      slMultiplier = 1.0;
+    } else if (regime.regime === 'RANGING') {
+      tpMultiplier = 1.2;
+      slMultiplier = 0.8;
+    } else if (regime.regime === 'VOLATILE') {
+      tpMultiplier = 1.8;
+      slMultiplier = 1.2;
+    }
+
+    if (indicators.confluenceScore >= 5) {
+      tpMultiplier *= 1.2;
+    } else if (indicators.confluenceScore >= 4) {
+      tpMultiplier *= 1.1;
+    }
+
+    if (!isOptimalSession) {
+      tpMultiplier *= 0.8;
+      slMultiplier *= 1.1;
+    }
+
+    let takeProfitPips = Math.round(atrPips * tpMultiplier);
+    let stopLossPips = Math.round(atrPips * slMultiplier);
+    
+    const minTP = isGold ? 50 : isSilver ? 10 : 10;
+    const maxTP = isGold ? 500 : isSilver ? 100 : 50;
+    const minSL = isGold ? 30 : isSilver ? 5 : 8;
+    const maxSL = isGold ? 300 : isSilver ? 50 : 30;
+    
+    takeProfitPips = Math.max(minTP, Math.min(maxTP, takeProfitPips));
+    stopLossPips = Math.max(minSL, Math.min(maxSL, stopLossPips));
+
+    const riskRewardRatio = takeProfitPips / stopLossPips;
+
+    let probability = 0.5;
+    
+    probability += (indicators.confluenceScore / 10) * 0.2;
+    
+    if (regime.regime === 'TRENDING') {
+      probability += 0.1;
+    } else if (regime.regime === 'RANGING' && (
+      indicators.rsi.signal === 'OVERSOLD' || indicators.rsi.signal === 'OVERBOUGHT'
+    )) {
+      probability += 0.08;
+    }
+    
+    if (isOptimalSession) probability += 0.05;
+    
+    if (indicators.stochastic.signal === 'BULLISH_CROSS' || 
+        indicators.stochastic.signal === 'BEARISH_CROSS') {
+      probability += 0.07;
+    }
+    
+    if (indicators.macd.signal === 'BULLISH_CROSS' || 
+        indicators.macd.signal === 'BEARISH_CROSS') {
+      probability += 0.05;
+    }
+
+    probability = Math.min(0.85, Math.max(0.35, probability));
+
+    const riskPercent = 0.01;
+    const accountRisk = this.accountBalance * riskPercent;
+    const pipValue = isGold ? 10 : isSilver ? 50 : isJPY ? 0.0093 : 10;
+    let lotSize = accountRisk / (stopLossPips * pipValue);
+    lotSize = Math.max(0.01, Math.min(1.0, Math.round(lotSize * 100) / 100));
+
+    return {
+      takeProfitPips,
+      stopLossPips,
+      lotSize,
+      probability,
+      riskRewardRatio
+    };
+  }
+
+  private calculateTradeGrade(
+    confidence: number,
+    confluenceScore: number,
+    isOptimalSession: boolean,
+    regime: string,
+    riskRewardRatio: number
+  ): 'A' | 'B' | 'C' | 'D' | 'F' {
+    let score = 0;
+
+    if (confidence >= 0.8) score += 25;
+    else if (confidence >= 0.7) score += 20;
+    else if (confidence >= 0.6) score += 15;
+    else score += 10;
+
+    if (confluenceScore >= 5) score += 25;
+    else if (confluenceScore >= 4) score += 20;
+    else if (confluenceScore >= 3) score += 15;
+    else score += 5;
+
+    if (isOptimalSession) score += 20;
+    else score += 5;
+
+    if (regime === 'TRENDING') score += 15;
+    else if (regime === 'RANGING') score += 10;
+    else if (regime === 'VOLATILE') score += 5;
+
+    if (riskRewardRatio >= 2.0) score += 15;
+    else if (riskRewardRatio >= 1.5) score += 10;
+    else if (riskRewardRatio >= 1.2) score += 5;
+
+    if (score >= 85) return 'A';
+    if (score >= 70) return 'B';
+    if (score >= 55) return 'C';
+    if (score >= 40) return 'D';
+    return 'F';
+  }
+
+  private canExecuteTrade(): boolean {
+    if (!this.metaApiAccountId) return false;
+    if (this.dailyTradeCount >= this.maxDailyTrades) {
+      console.log('[AI Scanner] Daily trade limit reached:', this.maxDailyTrades);
+      return false;
+    }
+    return true;
+  }
+
+  private async executeSignal(signal: TradeSignal): Promise<void> {
+    if (!this.metaApiAccountId || signal.executed) return;
+
+    try {
+      console.log('[AI Scanner] 🚀 Executing trade:', signal.symbol, signal.action);
+      
+      const metaApi = getMetaApiService();
+      
+      const isGold = signal.symbol.includes('XAU');
+      const isSilver = signal.symbol.includes('XAG');
+      const isJPY = signal.symbol.includes('JPY');
+      const pipDivisor = isGold ? 1 : isSilver ? 1 : isJPY ? 0.01 : 0.0001;
+
+      const accountInfo = await metaApi.getAccountInfo(this.metaApiAccountId);
+      const balance = accountInfo?.balance || this.accountBalance;
+      
+      const riskPercent = 0.01;
+      const pipValue = isGold ? 10 : isSilver ? 50 : 10;
+      let lotSize = (balance * riskPercent) / (signal.adaptiveSL * pipValue);
+      lotSize = Math.max(0.01, Math.min(0.5, Math.round(lotSize * 100) / 100));
+
+      const result = await metaApi.executeTrade(this.metaApiAccountId, {
+        symbol: signal.symbol,
+        actionType: signal.action,
+        volume: lotSize,
+        stopLoss: signal.adaptiveSL * pipDivisor,
+        takeProfit: signal.adaptiveTP * pipDivisor,
+        comment: `AI-${signal.grade}-${signal.pattern.substring(0, 10)}`
+      });
+
+      if (result.success) {
+        signal.executed = true;
+        this.dailyTradeCount++;
+        
+        console.log('[AI Scanner] ✅ Trade executed:', {
+          symbol: signal.symbol,
+          action: signal.action,
+          lot: lotSize,
+          tp: signal.adaptiveTP,
+          sl: signal.adaptiveSL,
+          orderId: result.orderId
+        });
+
+        if (this.onTradeExecutedCallback) {
+          this.onTradeExecutedCallback({
+            signal,
+            result,
+            lotSize
+          });
+        }
+
+        try {
+          await storage.createTrade({
+            mt5AccountId: this.metaApiAccountId,
+            symbol: signal.symbol,
+            type: signal.action,
+            volume: lotSize.toString(),
+            entryPrice: result.price?.toString() || '0',
+            stopLoss: (signal.adaptiveSL * pipDivisor).toString(),
+            takeProfit: (signal.adaptiveTP * pipDivisor).toString(),
+            status: 'OPEN',
+            orderId: result.orderId
+          });
+        } catch (dbError) {
+          console.error('[AI Scanner] Failed to save trade to database:', dbError);
+        }
+      } else {
+        console.error('[AI Scanner] Trade execution failed:', result.error);
+      }
+    } catch (error) {
+      console.error('[AI Scanner] Error executing trade:', error);
+    }
+  }
+
+  private async monitorOpenPositions(): Promise<void> {
+    if (!this.metaApiAccountId) return;
+
+    try {
+      const metaApi = getMetaApiService();
+      const positions = await metaApi.getPositions(this.metaApiAccountId);
+
+      if (!positions || positions.length === 0) return;
+
+      for (const position of positions) {
+        const profitPips = this.calculateProfitPips(position);
+        const holdingTimeMinutes = this.calculateHoldingTime(position);
+
+        const shouldClose = this.evaluateSmartClose(position, profitPips, holdingTimeMinutes);
+        
+        if (shouldClose.close) {
+          console.log('[AI Scanner] 📊 Smart close triggered for', position.symbol, ':', shouldClose.reason);
+          
+          try {
+            await metaApi.closeTrade(this.metaApiAccountId, position.id);
+            console.log('[AI Scanner] ✅ Position closed:', position.symbol, 'Profit:', position.profit);
+            
+            if (this.onTradeExecutedCallback) {
+              this.onTradeExecutedCallback({
+                type: 'CLOSE',
+                position,
+                reason: shouldClose.reason
+              });
+            }
+          } catch (closeError) {
+            console.error('[AI Scanner] Error closing position:', closeError);
+          }
+        }
+      }
+    } catch (error) {
+      console.error('[AI Scanner] Error monitoring positions:', error);
+    }
+  }
+
+  private calculateProfitPips(position: any): number {
+    const isJPY = position.symbol.includes('JPY');
+    const isGold = position.symbol.includes('XAU');
+    const isSilver = position.symbol.includes('XAG');
+    
+    const pipDivisor = isGold ? 0.1 : isSilver ? 0.01 : isJPY ? 0.01 : 0.0001;
+    const priceDiff = position.currentPrice - position.openPrice;
+    const direction = position.type === 'POSITION_TYPE_BUY' ? 1 : -1;
+    
+    return (priceDiff * direction) / pipDivisor;
+  }
+
+  private calculateHoldingTime(position: any): number {
+    const openTime = new Date(position.time || position.openTime).getTime();
+    return (Date.now() - openTime) / 60000;
+  }
+
+  private evaluateSmartClose(position: any, profitPips: number, holdingMinutes: number): { close: boolean; reason: string } {
+    const isGold = position.symbol.includes('XAU');
+    const isSilver = position.symbol.includes('XAG');
+    
+    const targetProfit = isGold ? 50 : isSilver ? 10 : 15;
+    const maxLoss = isGold ? 40 : isSilver ? 8 : 12;
+    const staleTradeMinutes = 120;
+
+    if (profitPips >= targetProfit * 1.5) {
+      return { close: true, reason: `Excellent profit: ${profitPips.toFixed(1)} pips` };
+    }
+
+    if (profitPips >= targetProfit && holdingMinutes > 30) {
+      return { close: true, reason: `Target reached with time: ${profitPips.toFixed(1)} pips in ${holdingMinutes.toFixed(0)}min` };
+    }
+
+    if (profitPips <= -maxLoss && holdingMinutes > 60) {
+      return { close: true, reason: `Stop loss recovery unlikely: ${profitPips.toFixed(1)} pips` };
+    }
+
+    if (holdingMinutes > staleTradeMinutes && Math.abs(profitPips) < 5) {
+      return { close: true, reason: `Stale trade after ${holdingMinutes.toFixed(0)} minutes` };
+    }
+
+    if (profitPips > 0 && profitPips < targetProfit * 0.5 && holdingMinutes > 90) {
+      const tradingSession = patternRecognitionService.isOptimalTradingSession(position.symbol);
+      if (!tradingSession.isOptimal) {
+        return { close: true, reason: `Securing profit before off-session: ${profitPips.toFixed(1)} pips` };
+      }
+    }
+
+    return { close: false, reason: '' };
+  }
+
+  getSignalHistory(): TradeSignal[] {
+    return this.signalHistory;
+  }
+
+  getLastScanResults(): Map<string, ScanResult> {
+    return this.lastScanResults;
+  }
+
+  getStatus() {
+    return {
+      isRunning: this.isRunning,
+      autoExecute: this.autoExecute,
+      dailyTradeCount: this.dailyTradeCount,
+      maxDailyTrades: this.maxDailyTrades,
+      activeSignals: this.signalHistory.filter(s => !s.executed).length,
+      totalSignals: this.signalHistory.length,
+      lastScanTime: this.lastScanResults.size > 0 
+        ? Array.from(this.lastScanResults.values())[0]?.scannedAt 
+        : null
+    };
+  }
+}
+
+export const aiSignalScanner = new AISignalScanner();
