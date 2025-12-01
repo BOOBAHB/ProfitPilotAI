@@ -56,7 +56,7 @@ const XAUUSD_ONLY = ['XAUUSD'];
 // Faster scanning for more opportunities
 const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
 const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
-const MIN_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for regular AI trading
+const MIN_CONFIDENCE_THRESHOLD = 0.95; // 95% confidence required for AI trading
 const MIN_CONFLUENCE_SCORE = 3; // Require at least 3 indicators in agreement for stronger signals
 
 // SAFE MODE RECOVERY CONFIGURATION
@@ -882,11 +882,11 @@ class AISignalScanner {
 
     const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
     
-    // XAUUSD mode requires 95% confidence, normal mode requires 98% confidence
-    const minConfidence = this.xauusdScalpingMode ? 0.95 : MIN_CONFIDENCE_THRESHOLD;
+    // All modes now require 95% confidence
+    const minConfidence = MIN_CONFIDENCE_THRESHOLD; // 95% for all trades
 
     console.log('[AI Scanner] ═══════════════════════════════════════');
-    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING (95% conf required)' : 'full market scan (98% conf required)', 'at', new Date().toISOString());
+    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING' : 'full market scan', '(95% conf required) at', new Date().toISOString());
     
     // Stagger requests to avoid rate limits (100ms between symbols)
     for (let i = 0; i < activeSymbols.length; i++) {
@@ -931,7 +931,7 @@ class AISignalScanner {
             }
           } else if (signal.confidence >= 0.8) {
             // Log rejected medium-confidence signals for transparency
-            console.log(`[AI Scanner] ⏸️ Signal rejected - ${signal.symbol} Conf:${(signal.confidence * 100).toFixed(0)}% Grade:${signal.grade} Confluence:${signal.confluenceScore} (need A/B grade, 98% conf, 3+ confluence)`);
+            console.log(`[AI Scanner] ⏸️ Signal rejected - ${signal.symbol} Conf:${(signal.confidence * 100).toFixed(0)}% Grade:${signal.grade} Confluence:${signal.confluenceScore} (need A/B grade, 95% conf, 3+ confluence)`);
           }
         }
       } catch (error) {
