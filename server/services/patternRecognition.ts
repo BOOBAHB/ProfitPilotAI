@@ -605,9 +605,10 @@ export class PatternRecognitionService {
     }
 
     // Calculate EMAs for trend determination
-    const ema10 = this.calculateEMA(candles, 10);
-    const ema20 = this.calculateEMA(candles, 20);
-    const ema50 = candles.length >= 50 ? this.calculateEMA(candles, 50) : ema20;
+    const closes = candles.map(c => c.close);
+    const ema10 = this.calculateEMA(closes, 10);
+    const ema20 = this.calculateEMA(closes, 20);
+    const ema50 = candles.length >= 50 ? this.calculateEMA(closes, 50) : ema20;
 
     const currentPrice = candles[candles.length - 1].close;
     const momentum = this.calculateMomentum(candles);

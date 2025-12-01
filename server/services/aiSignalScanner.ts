@@ -1,6 +1,7 @@
 import { patternRecognitionService, type Candle, type IndicatorConfluence, type MarketRegime } from './patternRecognition';
 import { getMetaApiService, hasMetaApiToken } from './metaapi';
 import { storage } from '../storage';
+import { smartTradingEngine, type TradeOpportunity, type PositionTracker, type SmartTradeConfig } from './smartTradingEngine';
 
 export interface TradeSignal {
   id: string;
@@ -20,6 +21,7 @@ export interface TradeSignal {
   timestamp: Date;
   executed: boolean;
   reason: string;
+  signalStrength?: 'STRONG' | 'MEDIUM' | 'WEAK';
 }
 
 export interface ScanResult {
@@ -48,13 +50,16 @@ const FOREX_SYMBOLS = [
   'USDCHF', 'NZDUSD', 'USDCAD', 'XAGUSD'
 ];
 
-const SCAN_INTERVAL_MS = 60000;
-const MIN_CONFIDENCE_THRESHOLD = 0.65;
-const MIN_CONFLUENCE_SCORE = 3;
+// Faster scanning for more opportunities
+const SCAN_INTERVAL_MS = 30000; // 30 seconds for faster detection
+const POSITION_MONITOR_INTERVAL_MS = 15000; // 15 seconds for position monitoring
+const MIN_CONFIDENCE_THRESHOLD = 0.55; // Lower threshold for more signals
+const MIN_CONFLUENCE_SCORE = 2; // Lower for more aggressive trading
 
 class AISignalScanner {
   private isRunning = false;
   private scanInterval: NodeJS.Timeout | null = null;
+  private positionMonitorInterval: NodeJS.Timeout | null = null;
   private signalHistory: TradeSignal[] = [];
   private lastScanResults: Map<string, ScanResult> = new Map();
   private lastPrices: Map<string, { bid: number; ask: number; time: Date }> = new Map();
@@ -63,9 +68,22 @@ class AISignalScanner {
   private metaApiAccountId: string | null = null;
   private accountBalance: number = 0;
   private autoExecute: boolean = false;
-  private maxDailyTrades: number = 10;
+  private maxDailyTrades: number = 50; // Increased for more aggressive trading
   private dailyTradeCount: number = 0;
   private lastTradeDate: string = '';
+  private activePositions: Map<string, PositionTracker> = new Map();
+  private smartConfig: Partial<SmartTradeConfig> = {
+    maxPositionsPerSymbol: 3,
+    maxTotalPositions: 15,
+    maxDailyTrades: 50,
+    useTrailingStop: true,
+    usePartialClose: true,
+    useDCA: true,
+    useGridTrading: true,
+    aggressiveMode: true,
+    scalpingMode: true,
+    riskPerTrade: 0.02
+  };
 
   setSignalCallback(callback: (signal: TradeSignal) => void) {
     this.onSignalCallback = callback;
@@ -93,24 +111,44 @@ class AISignalScanner {
     this.maxDailyTrades = max;
   }
 
+  updateSmartConfig(config: Partial<SmartTradeConfig>) {
+    this.smartConfig = { ...this.smartConfig, ...config };
+    smartTradingEngine.updateConfig(this.smartConfig);
+    console.log('[AI Scanner] Smart config updated:', this.smartConfig);
+  }
+
   async start(): Promise<void> {
     if (this.isRunning) {
       console.log('[AI Scanner] Already running');
       return;
     }
 
-    console.log('[AI Scanner] Starting AI Signal Scanner...');
+    console.log('[AI Scanner] Starting SMART AI Signal Scanner...');
     console.log('[AI Scanner] Monitoring symbols:', FOREX_SYMBOLS.join(', '));
+    console.log('[AI Scanner] Mode: AGGRESSIVE with Multi-Position Support');
+    console.log('[AI Scanner] Max positions per symbol:', this.smartConfig.maxPositionsPerSymbol);
+    console.log('[AI Scanner] Max daily trades:', this.maxDailyTrades);
+    
+    // Initialize smart trading engine
+    smartTradingEngine.updateConfig(this.smartConfig);
     
     this.isRunning = true;
     
+    // Run initial scan
     await this.runScan();
     
+    // Main signal scan every 30 seconds
     this.scanInterval = setInterval(async () => {
       await this.runScan();
     }, SCAN_INTERVAL_MS);
 
+    // Position monitoring every 15 seconds for smart exits
+    this.positionMonitorInterval = setInterval(async () => {
+      await this.runSmartPositionMonitor();
+    }, POSITION_MONITOR_INTERVAL_MS);
+
     console.log('[AI Scanner] Scanner started - scanning every', SCAN_INTERVAL_MS / 1000, 'seconds');
+    console.log('[AI Scanner] Position monitor active - checking every', POSITION_MONITOR_INTERVAL_MS / 1000, 'seconds');
   }
 
   stop(): void {
@@ -118,8 +156,106 @@ class AISignalScanner {
       clearInterval(this.scanInterval);
       this.scanInterval = null;
     }
+    if (this.positionMonitorInterval) {
+      clearInterval(this.positionMonitorInterval);
+      this.positionMonitorInterval = null;
+    }
     this.isRunning = false;
     console.log('[AI Scanner] Scanner stopped');
+  }
+
+  private async runSmartPositionMonitor(): Promise<void> {
+    if (!this.metaApiAccountId) return;
+
+    try {
+      const metaApi = getMetaApiService();
+      const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
+
+      if (!positions || positions.length === 0) return;
+
+      console.log('[Smart Monitor] Checking', positions.length, 'open positions for smart exits...');
+
+      for (const position of positions) {
+        try {
+          // Get fresh candles for indicators
+          const candles = await metaApi.getCandles(this.metaApiAccountId, position.symbol, '1m', undefined, 50);
+          if (!candles || candles.length < 30) continue;
+
+          const formattedCandles: Candle[] = candles.map((c: any) => ({
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close,
+            time: new Date(c.time),
+            volume: c.tickVolume || 0
+          }));
+
+          const indicators = patternRecognitionService.getIndicatorConfluence(formattedCandles);
+          const marketRegime = patternRecognitionService.detectMarketRegime(formattedCandles);
+
+          // Create position tracker
+          const tracker: PositionTracker = {
+            symbol: position.symbol,
+            positionId: position.id,
+            type: position.type === 'POSITION_TYPE_BUY' ? 'BUY' : 'SELL',
+            openPrice: position.openPrice,
+            currentPrice: position.currentPrice,
+            lotSize: position.volume,
+            profit: position.profit,
+            profitPips: 0,
+            openTime: new Date(position.openTime),
+            hasTrailingStop: this.activePositions.get(position.id)?.hasTrailingStop || false,
+            trailingStopPrice: this.activePositions.get(position.id)?.trailingStopPrice || null,
+            hasBreakEven: this.activePositions.get(position.id)?.hasBreakEven || false,
+            partialClosed: this.activePositions.get(position.id)?.partialClosed || false,
+            gridLevel: 0,
+            dcaLevel: 0
+          };
+
+          // Get smart exit decision
+          const exitDecision = smartTradingEngine.evaluateSmartExit(
+            tracker,
+            position.currentPrice,
+            indicators,
+            marketRegime
+          );
+
+          // Update tracking
+          this.activePositions.set(position.id, tracker);
+
+          if (exitDecision.shouldClose && exitDecision.closePercent === 100) {
+            console.log('[Smart Monitor] 📊 Closing position:', position.symbol, '-', exitDecision.reason);
+            
+            try {
+              await metaApi.closePosition(this.metaApiAccountId, position.id);
+              console.log('[Smart Monitor] ✅ Position closed:', position.symbol, 'Profit:', position.profit);
+              smartTradingEngine.closeTrade(position.id, position.profit);
+              this.activePositions.delete(position.id);
+              
+              if (this.onTradeExecutedCallback) {
+                this.onTradeExecutedCallback({
+                  type: 'SMART_CLOSE',
+                  position,
+                  reason: exitDecision.reason,
+                  profit: position.profit
+                });
+              }
+            } catch (closeError) {
+              console.error('[Smart Monitor] Error closing position:', closeError);
+            }
+          } else if (exitDecision.moveToBreakeven || exitDecision.activateTrailing) {
+            // Log trailing stop/breakeven moves (MT5 would handle the actual SL modification)
+            console.log('[Smart Monitor] 📈', position.symbol, 
+              exitDecision.moveToBreakeven ? 'Moved to breakeven' : 'Trailing stop active',
+              'Profit pips:', tracker.profitPips.toFixed(1));
+          }
+        } catch (posError) {
+          console.error('[Smart Monitor] Error processing position', position.symbol, ':', posError);
+        }
+      }
+    } catch (error) {
+      console.error('[Smart Monitor] Error in position monitor:', error);
+    }
   }
 
   private async runScan(): Promise<void> {
@@ -154,7 +290,7 @@ class AISignalScanner {
               this.onSignalCallback(signal);
             }
 
-            if (this.autoExecute && this.canExecuteTrade()) {
+            if (this.autoExecute && this.canExecuteTrade(signal.symbol)) {
               await this.executeSignal(signal);
             }
           }
@@ -322,6 +458,55 @@ class AISignalScanner {
         }
       }
 
+      // Use Smart Trading Engine for additional opportunities (scalping, momentum, grid)
+      try {
+        const smartOpportunities = await smartTradingEngine.analyzeOpportunity(
+          symbol,
+          formattedCandles,
+          this.accountBalance
+        );
+
+        for (const opp of smartOpportunities) {
+          // Check if we can open more positions for this symbol
+          const canOpen = smartTradingEngine.canOpenNewPosition(symbol);
+          if (!canOpen.allowed) continue;
+
+          // Only add if it's a different type of signal or higher confidence
+          const existingSignal = result.signals.find(s => s.action === opp.action);
+          if (!existingSignal || opp.confidence > existingSignal.confidence) {
+            const smartSignal: TradeSignal = {
+              id: `${symbol}-smart-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+              symbol,
+              action: opp.action,
+              confidence: opp.confidence,
+              confluenceScore: opp.indicators.confluenceScore,
+              pattern: opp.reason.split(':')[0] || 'Smart Signal',
+              indicators: opp.indicators,
+              marketRegime: opp.marketRegime,
+              adaptiveTP: opp.takeProfitPips,
+              adaptiveSL: opp.stopLossPips,
+              atrValue: atr,
+              probability: opp.probabilityScore,
+              riskRewardRatio: opp.riskReward,
+              grade: opp.signalStrength === 'STRONG' ? 'A' : opp.signalStrength === 'MEDIUM' ? 'B' : 'C',
+              timestamp: new Date(),
+              executed: false,
+              reason: opp.reason,
+              signalStrength: opp.signalStrength
+            };
+
+            // Don't duplicate
+            if (!existingSignal) {
+              result.signals.push(smartSignal);
+              console.log('[AI Scanner] 🧠 Smart signal:', symbol, opp.action, 
+                'Strength:', opp.signalStrength, 'Reason:', opp.reason.substring(0, 50));
+            }
+          }
+        }
+      } catch (smartError) {
+        console.error('[AI Scanner] Smart engine error for', symbol, ':', smartError);
+      }
+
     } catch (error) {
       console.error('[AI Scanner] Error scanning', symbol, ':', error);
     }
@@ -487,12 +672,22 @@ class AISignalScanner {
     return 'F';
   }
 
-  private canExecuteTrade(): boolean {
+  private canExecuteTrade(symbol?: string): boolean {
     if (!this.metaApiAccountId) return false;
     if (this.dailyTradeCount >= this.maxDailyTrades) {
       console.log('[AI Scanner] Daily trade limit reached:', this.maxDailyTrades);
       return false;
     }
+    
+    // Check smart engine limits for multi-position support
+    if (symbol) {
+      const canOpen = smartTradingEngine.canOpenNewPosition(symbol);
+      if (!canOpen.allowed) {
+        console.log('[AI Scanner]', symbol, '- Cannot open:', canOpen.reason);
+        return false;
+      }
+    }
+    
     return true;
   }
 
@@ -686,6 +881,9 @@ class AISignalScanner {
   }
 
   getStatus() {
+    const smartStats = smartTradingEngine.getDailyStats();
+    const activePositions = smartTradingEngine.getActivePositions();
+    
     return {
       isRunning: this.isRunning,
       autoExecute: this.autoExecute,
@@ -695,8 +893,35 @@ class AISignalScanner {
       totalSignals: this.signalHistory.length,
       lastScanTime: this.lastScanResults.size > 0 
         ? Array.from(this.lastScanResults.values())[0]?.scannedAt 
-        : null
+        : null,
+      // Smart engine stats
+      smartEngine: {
+        config: this.smartConfig,
+        dailyStats: smartStats,
+        activePositions: activePositions.length,
+        positionsBySymbol: this.getPositionCountsBySymbol(),
+        features: {
+          trailingStop: this.smartConfig.useTrailingStop,
+          partialClose: this.smartConfig.usePartialClose,
+          dca: this.smartConfig.useDCA,
+          gridTrading: this.smartConfig.useGridTrading,
+          aggressiveMode: this.smartConfig.aggressiveMode,
+          scalpingMode: this.smartConfig.scalpingMode
+        }
+      }
     };
+  }
+
+  private getPositionCountsBySymbol(): Record<string, number> {
+    const counts: Record<string, number> = {};
+    this.activePositions.forEach((position) => {
+      counts[position.symbol] = (counts[position.symbol] || 0) + 1;
+    });
+    return counts;
+  }
+
+  getSmartConfig() {
+    return this.smartConfig;
   }
 }
 
