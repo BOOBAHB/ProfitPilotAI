@@ -2929,6 +2929,21 @@ export function AutoTrader({ metaApiAccountId, mt5AccountId, balance, onTradeMar
               />
             </div>
             
+            {/* XAUUSD Mode Toggle - Minimized View */}
+            <div className={`flex items-center justify-between p-2 rounded border ${xauusdMode ? 'bg-yellow-500/20 border-yellow-500/40' : 'bg-muted/30 border-border'}`}>
+              <div className="flex items-center gap-2">
+                <Crown className={`h-4 w-4 ${xauusdMode ? 'text-yellow-500' : 'text-muted-foreground'}`} />
+                <span className={`text-xs font-medium ${xauusdMode ? 'text-yellow-500' : 'text-muted-foreground'}`}>
+                  {xauusdMode ? 'GOLD ONLY' : 'All Symbols'}
+                </span>
+              </div>
+              <Switch
+                checked={xauusdMode}
+                onCheckedChange={toggleXauusdMode}
+                data-testid="xauusd-mode-toggle-mini"
+              />
+            </div>
+            
             <div className="grid grid-cols-4 gap-1 text-center">
               <div className="p-1.5 rounded bg-muted/50 border border-border">
                 <p className="text-[9px] text-muted-foreground">Trades</p>
