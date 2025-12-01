@@ -581,8 +581,8 @@ class SmartTradingEngine {
       return decision;
     }
     
-    // Also close if dollar profit is $0.10 or more
-    if (position.profit >= 0.10) {
+    // Also close if dollar profit is $0.50 or more
+    if (position.profit >= 0.50) {
       decision.shouldClose = true;
       decision.closePercent = 100;
       decision.reason = `Dollar profit target: $${position.profit.toFixed(2)}`;

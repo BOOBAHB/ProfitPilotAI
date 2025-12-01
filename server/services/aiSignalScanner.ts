@@ -204,9 +204,9 @@ class AISignalScanner {
 
       for (const position of positions) {
         try {
-          // QUICK PROFIT TAKING: Close any trade with $0.10 to $1.00+ profit
+          // QUICK PROFIT TAKING: Close any trade with $0.50+ profit
           const profit = position.profit || 0;
-          if (profit >= 0.10) {
+          if (profit >= 0.50) {
             console.log(`[Quick Profit] 💰 Taking profit on ${position.symbol}: $${profit.toFixed(2)}`);
             try {
               await metaApi.closePosition(this.metaApiAccountId, position.id);
