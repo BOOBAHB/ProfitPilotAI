@@ -181,12 +181,20 @@ class GoldExpertAdvisor {
   
   // Professional EA Configuration
   private config = {
-    // Risk Management (Professional standards)
-    maxRiskPercent: 0.02,           // 2% max risk per trade
-    minRiskReward: 1.5,             // Minimum 1.5:1 RR
-    atrMultiplierSL: 2.0,           // 2x ATR for stop loss
-    atrMultiplierTP: 3.0,           // 3x ATR for take profit (1.5 RR)
-    trailingAtrMultiplier: 1.0,     // Trail at 1x ATR
+    // Risk Management (Professional standards - TIGHTENED)
+    maxRiskPercent: 0.015,          // 1.5% max risk per trade (reduced)
+    minRiskReward: 2.0,             // Minimum 2:1 RR (increased from 1.5)
+    atrMultiplierSL: 2.5,           // 2.5x ATR for stop loss (wider to avoid whipsaws)
+    atrMultiplierTP: 5.0,           // 5x ATR for take profit (2:1 RR)
+    trailingAtrMultiplier: 1.5,     // Trail at 1.5x ATR (wider)
+    
+    // Volatility-Adjusted Stop Loss Multipliers
+    stopLossMultipliers: {
+      LOW: 2.0,                     // Tight stops in low volatility
+      NORMAL: 2.5,                  // Standard stops
+      HIGH: 3.0,                    // Wider stops in high volatility
+      EXTREME: 0,                   // DO NOT TRADE in extreme volatility
+    },
     
     // Multi-Timeframe Settings
     primaryTimeframe: '5m',         // Primary analysis timeframe
@@ -212,11 +220,15 @@ class GoldExpertAdvisor {
       asian: { start: 0, end: 8, quality: 'FAIR' as const }
     },
     
-    // Entry Requirements
-    minConfidence: 0.90,            // 90% minimum confidence
-    minAlignmentScore: 60,          // 60% multi-TF alignment
+    // Entry Requirements (STRICTER)
+    minConfidence: 0.93,            // 93% minimum confidence (raised from 90%)
+    minAlignmentScore: 70,          // 70% multi-TF alignment (raised from 60%)
     requireTrendAlignment: true,    // Must align with higher TF trend
     avoidLowVolatility: true,       // Skip trades in quiet markets
+    blockExtremeVolatility: true,   // Block trades in EXTREME volatility
+    minPatternWinRate: 0.40,        // 40% minimum pattern win rate (raised from 35%)
+    patternMemoryThreshold: 5,      // Only need 5 trades to evaluate pattern (reduced from 10)
+    allowAcceptableEntry: false,    // Only PREMIUM and STANDARD entries allowed
   };
 
   setAccountId(accountId: string) {
@@ -1653,11 +1665,15 @@ class GoldExpertAdvisor {
       const atr = this.calculateATR(candles);
       const volatilityRegime = this.analyzeVolatilityRegime(candles);
       
-      // Skip trading in extreme volatility
-      if (volatilityRegime.recommendation === 'AVOID') {
-        console.log('[Gold EA] ⏸️ Extreme volatility detected - avoiding trades');
+      // STRICT: Block ALL trades in EXTREME volatility (gold swings $5+ in EXTREME)
+      if (volatilityRegime.type === 'EXTREME' || volatilityRegime.recommendation === 'AVOID') {
+        console.log(`[Gold EA] 🚫 BLOCKED: EXTREME volatility (${volatilityRegime.atrPercentile.toFixed(0)}th percentile) - Gold is too dangerous`);
         return null;
       }
+      
+      // Also be more cautious in HIGH volatility - require stronger signals
+      const isHighVolatility = volatilityRegime.type === 'HIGH';
+      const volatilityConfidenceBoost = isHighVolatility ? 0.05 : 0; // Need 5% extra confidence in high vol
       
       // 2. Fibonacci Retracement Analysis
       const fibLevels = this.calculateFibonacciLevels(candles);
@@ -1809,29 +1825,9 @@ class GoldExpertAdvisor {
         }
       }
 
-      // Priority 6: Strong indicator confluence
-      if (!action) {
-        const confluenceScore = this.calculateConfluenceScore(indicators);
-        
-        if (confluenceScore.score >= 4) {
-          const isBullish = mtfAlignment.recommendation === 'BUY' || mtfAlignment.recommendation === 'STRONG_BUY';
-          const isBearish = mtfAlignment.recommendation === 'SELL' || mtfAlignment.recommendation === 'STRONG_SELL';
-          
-          if (confluenceScore.direction === 'BULLISH' && isBullish) {
-            action = 'BUY';
-            confidence = 0.85 + (confluenceScore.score * 0.02);
-            strategy = 'MOMENTUM';
-            reason = `${confluenceScore.score} indicators bullish with MTF confirmation`;
-            patternName = 'CONFLUENCE_BUY';
-          } else if (confluenceScore.direction === 'BEARISH' && isBearish) {
-            action = 'SELL';
-            confidence = 0.85 + (confluenceScore.score * 0.02);
-            strategy = 'MOMENTUM';
-            reason = `${confluenceScore.score} indicators bearish with MTF confirmation`;
-            patternName = 'CONFLUENCE_SELL';
-          }
-        }
-      }
+      // REMOVED Priority 6: Indicator confluence fallback was allowing too many weak signals through
+      // Only the 5 high-quality strategies above are now allowed
+      // This enforces strict signal hierarchy and prevents losses from weak setups
 
       // No valid signal
       if (!action) {
@@ -1861,16 +1857,19 @@ class GoldExpertAdvisor {
       // Adjust confidence based on AI score
       confidence = Math.min(0.99, (confidence * 0.7) + (aiScore / 100 * 0.3));
 
-      // Check minimum confidence (raised for AI mode)
-      if (confidence < this.config.minConfidence) {
-        console.log(`[Gold EA] ⏸️ Confidence too low: ${(confidence * 100).toFixed(0)}% (need ${(this.config.minConfidence * 100).toFixed(0)}%)`);
+      // In high volatility, require even higher confidence
+      const requiredConfidence = this.config.minConfidence + volatilityConfidenceBoost;
+      
+      // STRICT: Check minimum confidence
+      if (confidence < requiredConfidence) {
+        console.log(`[Gold EA] 🚫 BLOCKED: Confidence too low: ${(confidence * 100).toFixed(0)}% (need ${(requiredConfidence * 100).toFixed(0)}%${isHighVolatility ? ' - HIGH VOL penalty' : ''})`);
         return null;
       }
 
-      // Check pattern historical performance
+      // STRICT: Check pattern historical performance (threshold reduced to learn faster)
       const patternWinRate = this.getPatternWinRate(patternName, action);
-      if (patternWinRate < 0.35 && this.tradeMemory.length >= 10) {
-        console.log(`[Gold EA] ⏸️ Pattern ${patternName} has poor historical performance: ${(patternWinRate * 100).toFixed(0)}% win rate`);
+      if (patternWinRate < this.config.minPatternWinRate && this.tradeMemory.length >= this.config.patternMemoryThreshold) {
+        console.log(`[Gold EA] 🚫 BLOCKED: Pattern ${patternName} has poor history: ${(patternWinRate * 100).toFixed(0)}% win rate (need ${(this.config.minPatternWinRate * 100).toFixed(0)}%)`);
         return null;
       }
 
@@ -1881,18 +1880,42 @@ class GoldExpertAdvisor {
       const currentPrice = candles[candles.length - 1].close;
       const { refinedEntry, entryQuality } = this.refineEntry(action, currentPrice, fibLevels, volumeProfile, atr);
       
-      // Calculate SL/TP with volatility adjustment
-      const adjustedAtr = atr * volatilityRegime.dynamicMultiplier;
+      // STRICT: Only allow PREMIUM and STANDARD entries - reject ACCEPTABLE
+      if (entryQuality === 'ACCEPTABLE' && !this.config.allowAcceptableEntry) {
+        console.log(`[Gold EA] 🚫 BLOCKED: Entry quality too low (${entryQuality}) - waiting for better entry zone`);
+        return null;
+      }
+      
+      // Calculate SL/TP with VOLATILITY-ADJUSTED multipliers (key fix for whipsaws)
+      // Use wider stops in high volatility to avoid being stopped out by normal gold swings
+      const volType = volatilityRegime.type as 'LOW' | 'NORMAL' | 'HIGH' | 'EXTREME';
+      const stopLossMultiplier = this.config.stopLossMultipliers[volType] || this.config.atrMultiplierSL;
+      
+      // If multiplier is 0, we shouldn't be here (EXTREME blocked above), but safety check
+      if (stopLossMultiplier === 0) {
+        console.log(`[Gold EA] 🚫 BLOCKED: No valid SL multiplier for ${volType} volatility`);
+        return null;
+      }
+      
+      const adjustedAtr = atr * stopLossMultiplier;
       const stopLoss = this.calculateDynamicStopLoss(action, refinedEntry, adjustedAtr);
       const takeProfit = this.calculateDynamicTakeProfit(action, refinedEntry, stopLoss, adjustedAtr);
       const stopLossDistance = Math.abs(refinedEntry - stopLoss);
       const takeProfitDistance = Math.abs(takeProfit - refinedEntry);
       const riskReward = takeProfitDistance / stopLossDistance;
       
-      // Adjust lot size based on volatility
+      // STRICT: Ensure minimum Risk:Reward ratio
+      if (riskReward < this.config.minRiskReward) {
+        console.log(`[Gold EA] 🚫 BLOCKED: R:R too low (1:${riskReward.toFixed(2)}) - need minimum 1:${this.config.minRiskReward}`);
+        return null;
+      }
+      
+      // Adjust lot size based on volatility - REDUCE size in high vol
       let lotSize = this.calculateLotSize(stopLossDistance);
-      lotSize = Math.round(lotSize * volatilityRegime.dynamicMultiplier * 100) / 100;
-      lotSize = Math.max(0.01, Math.min(2.0, lotSize));
+      // Invert multiplier for lot sizing: higher vol = smaller lots
+      const lotSizeMultiplier = volType === 'HIGH' ? 0.5 : volType === 'LOW' ? 1.2 : 1.0;
+      lotSize = Math.round(lotSize * lotSizeMultiplier * 100) / 100;
+      lotSize = Math.max(0.01, Math.min(1.0, lotSize)); // Reduced max from 2.0 to 1.0
 
       // Create enhanced signal with AI intelligence
       const signal: GoldSignal = {
@@ -1934,10 +1957,11 @@ class GoldExpertAdvisor {
       console.log(`[Gold EA] 🛡️ Stop Loss: $${stopLoss.toFixed(2)} (-$${stopLossDistance.toFixed(2)})`);
       console.log(`[Gold EA] 🎯 Take Profit: $${takeProfit.toFixed(2)} (+$${takeProfitDistance.toFixed(2)})`);
       console.log(`[Gold EA] 📊 R:R = 1:${riskReward.toFixed(2)}`);
-      console.log(`[Gold EA] 📦 Lot Size: ${lotSize} (Vol Adj: ${volatilityRegime.dynamicMultiplier}x)`);
+      console.log(`[Gold EA] 📦 Lot Size: ${lotSize} (Vol: ${volType}, SL×${stopLossMultiplier})`);
       console.log(`[Gold EA] ═══════════════════════════════════════════════════`);
       console.log(`[Gold EA] 🧠 AI Score: ${aiScore.toFixed(0)}/100`);
-      console.log(`[Gold EA] 💪 Confidence: ${(confidence * 100).toFixed(1)}%`);
+      console.log(`[Gold EA] 💪 Confidence: ${(confidence * 100).toFixed(1)}% (required: ${(requiredConfidence * 100).toFixed(1)}%)`);
+      console.log(`[Gold EA] 📋 Entry Quality: ${entryQuality}`);
       console.log(`[Gold EA] 🎯 Strategy: ${strategy}`);
       console.log(`[Gold EA] 📝 Reason: ${reason}`);
       console.log(`[Gold EA] ═══════════════════════════════════════════════════`);
