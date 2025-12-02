@@ -766,12 +766,8 @@ class AISignalScanner {
         this.lastScanResults.set(symbol, result);
         
         for (const signal of result.signals) {
-          // EXTREMELY HIGH QUALITY SIGNALS ONLY
-          // Gold mode: Grade A only, 95% confidence
-          // Forex mode: Grade A preferred, Grade B only if 4+ confluence
-          const isValidGrade = this.xauusdScalpingMode 
-            ? signal.grade === 'A' 
-            : (signal.grade === 'A' || (signal.grade === 'B' && signal.confluenceScore >= 4));
+          // ONLY A or A+ GRADE SIGNALS - User requirement: Reject everything below A
+          const isValidGrade = signal.grade === 'A' || signal.grade === 'A+';
           
           // Require high confluence for reliable signals
           const requiredConfluence = this.xauusdScalpingMode ? 3 : 4; // Forex needs 4+ indicators
@@ -807,11 +803,8 @@ class AISignalScanner {
               await this.executeSignal(signal);
             }
           } else if (signal.confidence >= 0.85) {
-            // Log rejected signals for transparency
-            const requirement = this.xauusdScalpingMode 
-              ? 'need A grade, 95% conf, 3+ confluence' 
-              : 'need A grade (or B with 4+ conf), 98% conf, 4+ confluence';
-            console.log(`[AI Scanner] ⏸️ Signal rejected - ${signal.symbol} Conf:${(signal.confidence * 100).toFixed(0)}% Grade:${signal.grade} Confluence:${signal.confluenceScore} (${requirement})`);
+            // Log rejected signals for transparency - ONLY A or A+ grades accepted
+            console.log(`[AI Scanner] ⏸️ REJECTED - ${signal.symbol} Grade:${signal.grade} (need A or A+) Conf:${(signal.confidence * 100).toFixed(0)}% Confluence:${signal.confluenceScore}`);
           }
         }
       } catch (error) {
@@ -1334,6 +1327,12 @@ class AISignalScanner {
 
   private async executeSignal(signal: TradeSignal): Promise<void> {
     if (!this.metaApiAccountId || signal.executed) return;
+
+    // STRICT GRADE FILTER: Only execute A or A+ grade signals
+    if (signal.grade !== 'A' && signal.grade !== 'A+') {
+      console.log(`[AI Scanner] ⛔ BLOCKED: ${signal.symbol} grade ${signal.grade} - Only A or A+ grades accepted`);
+      return;
+    }
 
     // SAFEGUARD: In XAUUSD mode, only allow gold trades with 95%+ confidence
     if (this.xauusdScalpingMode) {
