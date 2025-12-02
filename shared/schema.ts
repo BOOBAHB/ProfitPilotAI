@@ -218,45 +218,6 @@ export const insertTradeJournalInsightSchema = createInsertSchema(tradeJournalIn
   updatedAt: true,
 });
 
-// Trade Learning Signatures - AI learns from past trade outcomes
-export const tradeLearningSignatures = pgTable("trade_learning_signatures", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  mt5AccountId: varchar("mt5_account_id").notNull().references(() => mt5Accounts.id),
-  // Signature components (unique combination)
-  symbol: text("symbol").notNull(),
-  tradeDirection: text("trade_direction").notNull(), // BUY or SELL
-  marketRegime: text("market_regime"), // TRENDING, RANGING, VOLATILE, QUIET
-  tradingSession: text("trading_session"), // ASIAN, LONDON, NEWYORK, OVERLAP
-  setupType: text("setup_type"), // Pattern or strategy used
-  // Performance metrics
-  totalTrades: integer("total_trades").notNull().default(0),
-  winningTrades: integer("winning_trades").notNull().default(0),
-  losingTrades: integer("losing_trades").notNull().default(0),
-  totalProfit: decimal("total_profit", { precision: 20, scale: 4 }).default("0"),
-  totalLoss: decimal("total_loss", { precision: 20, scale: 4 }).default("0"),
-  avgWin: decimal("avg_win", { precision: 20, scale: 4 }).default("0"),
-  avgLoss: decimal("avg_loss", { precision: 20, scale: 4 }).default("0"),
-  winRate: decimal("win_rate", { precision: 5, scale: 2 }).default("0"),
-  currentStreak: integer("current_streak").default(0), // Positive for wins, negative for losses
-  maxWinStreak: integer("max_win_streak").default(0),
-  maxLossStreak: integer("max_loss_streak").default(0),
-  // Adaptive parameters
-  confidenceOffset: decimal("confidence_offset", { precision: 5, scale: 4 }).default("0"), // -0.02 to +0.02
-  tpMultiplierOffset: decimal("tp_multiplier_offset", { precision: 5, scale: 4 }).default("0"),
-  // Blacklist
-  isBlacklisted: boolean("is_blacklisted").default(false),
-  blacklistReason: text("blacklist_reason"),
-  blacklistedAt: timestamp("blacklisted_at"),
-  // Timestamps
-  lastTradeAt: timestamp("last_trade_at"),
-  updatedAt: timestamp("updated_at").defaultNow(),
-});
-
-export const insertTradeLearningSignatureSchema = createInsertSchema(tradeLearningSignatures).omit({
-  id: true,
-  updatedAt: true,
-});
-
 // Types
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
@@ -287,6 +248,3 @@ export type TradeJournalEntry = typeof tradeJournalEntries.$inferSelect;
 
 export type InsertTradeJournalInsight = z.infer<typeof insertTradeJournalInsightSchema>;
 export type TradeJournalInsight = typeof tradeJournalInsights.$inferSelect;
-
-export type InsertTradeLearningSignature = z.infer<typeof insertTradeLearningSignatureSchema>;
-export type TradeLearningSignature = typeof tradeLearningSignatures.$inferSelect;

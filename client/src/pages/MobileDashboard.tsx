@@ -17,7 +17,7 @@ import {
   Home, PieChart, Clock, User, Menu, AlertTriangle,
   Check, Loader2, Crown, BookOpen, Award, Lightbulb
 } from "lucide-react";
-import { mt5Api, tradeApi, aiScannerApi, journalApi, type AIScannerStatus, type JournalEntry, type JournalStats, type JournalInsights, type AIImprovementReport } from "@/lib/api";
+import { mt5Api, tradeApi, aiScannerApi, journalApi, type AIScannerStatus, type JournalEntry, type JournalStats, type JournalInsights } from "@/lib/api";
 
 type MobileTab = 'home' | 'positions' | 'trade' | 'ai' | 'journal' | 'account';
 
@@ -38,14 +38,7 @@ interface Position {
 
 export default function MobileDashboard() {
   const { aiEnabled, setAiEnabled, account, setAccount } = useForexMarket();
-  const { 
-    prices, 
-    isConnected, 
-    positions: wsPositions, 
-    accountInfo: wsAccountInfo,
-    aiSignals: wsAiSignals,
-    lastUpdateTime 
-  } = useTradingData();
+  const { prices, isConnected } = useTradingData();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
@@ -118,13 +111,6 @@ export default function MobileDashboard() {
     queryFn: () => mt5AccountId ? journalApi.getInsights(mt5AccountId) : null,
     enabled: !!mt5AccountId && activeTab === 'journal',
     refetchInterval: 60000,
-  });
-
-  const { data: aiReport } = useQuery<AIImprovementReport>({
-    queryKey: ['journal-ai-report', mt5AccountId],
-    queryFn: () => mt5AccountId ? journalApi.getAIReport(mt5AccountId) : null,
-    enabled: !!mt5AccountId && activeTab === 'journal',
-    refetchInterval: 120000,
   });
 
   const closePositionMutation = useMutation({
@@ -249,69 +235,9 @@ export default function MobileDashboard() {
     }
   };
 
-  // Get real-time price for a position from WebSocket prices
-  const getRealtimePositionData = (position: Position) => {
-    // Find real-time price from WebSocket
-    const livePrice = prices.find(p => p.symbol === position.symbol);
-    
-    if (!livePrice) {
-      // Fallback to API data if no live price
-      return {
-        currentPrice: position.currentPrice,
-        profit: position.profit,
-        isLive: false
-      };
-    }
-    
-    // Use bid for SELL positions (we close at bid), ask for BUY positions (we close at ask)
-    const isBuy = position.type?.includes('BUY');
-    const closePrice = isBuy ? livePrice.bid : livePrice.ask;
-    
-    // Calculate real-time profit
-    // For forex: profit = (closePrice - openPrice) * lotSize * contractSize
-    // Standard lot = 100,000 units, mini lot = 10,000, micro lot = 1,000
-    const isJPY = position.symbol.includes('JPY');
-    const isGold = position.symbol.includes('XAU');
-    const isSilver = position.symbol.includes('XAG');
-    
-    let pipValue: number;
-    let priceDiff: number;
-    
-    if (isBuy) {
-      priceDiff = closePrice - position.openPrice;
-    } else {
-      priceDiff = position.openPrice - closePrice;
-    }
-    
-    // Calculate pip value based on symbol type
-    if (isGold) {
-      // Gold: 1 pip = $0.01, contract size = 100 oz
-      pipValue = position.volume * 100 * 0.01;
-      const pips = priceDiff / 0.01;
-      const profit = pips * pipValue;
-      return { currentPrice: closePrice, profit, isLive: true };
-    } else if (isSilver) {
-      // Silver: 1 pip = $0.001, contract size = 5000 oz
-      pipValue = position.volume * 5000 * 0.001;
-      const pips = priceDiff / 0.001;
-      const profit = pips * pipValue;
-      return { currentPrice: closePrice, profit, isLive: true };
-    } else if (isJPY) {
-      // JPY pairs: 1 pip = 0.01, contract size = 100,000
-      const pips = priceDiff / 0.01;
-      const profit = pips * position.volume * 100000 * 0.01 / closePrice;
-      return { currentPrice: closePrice, profit, isLive: true };
-    } else {
-      // Standard forex: 1 pip = 0.0001, contract size = 100,000
-      const pips = priceDiff / 0.0001;
-      const profit = pips * position.volume * 100000 * 0.0001;
-      return { currentPrice: closePrice, profit, isLive: true };
-    }
-  };
-
   // Variable profit thresholds - same as AI scanner
   const meetsVariableProfitThreshold = (position: Position): boolean => {
-    const { profit } = getRealtimePositionData(position);
+    const profit = position.profit || 0;
     if (profit <= 0) return false;
     
     const holdTimeMs = Date.now() - new Date(position.openTime).getTime();
@@ -426,26 +352,13 @@ export default function MobileDashboard() {
     }
   }, [aiScannerStatus, metaApiAccountId, setAiEnabled, refetchAiStatus, toast]);
 
-  // Use real-time WebSocket positions when available, fallback to API query
-  const positionsList: Position[] = (wsPositions && wsPositions.length > 0) 
-    ? wsPositions as Position[]
-    : (positions?.positions || []);
-  
-  // Calculate real-time total profit using live WebSocket prices
-  const totalProfit = positionsList.reduce((sum: number, p: Position) => {
-    const { profit } = getRealtimePositionData(p);
-    return sum + (profit || 0);
-  }, 0);
-  const profitablePositions = positionsList.filter((p: Position) => {
-    const { profit } = getRealtimePositionData(p);
-    return profit > 0;
-  });
+  const positionsList = positions?.positions || [];
+  const totalProfit = positionsList.reduce((sum: number, p: Position) => sum + (p.profit || 0), 0);
+  const profitablePositions = positionsList.filter((p: Position) => p.profit > 0);
   const readyToClosePositions = positionsList.filter((p: Position) => meetsVariableProfitThreshold(p));
-  
-  // Use real-time account info when available
-  const balance = wsAccountInfo?.balance || accountInfo?.balance || 0;
-  const equity = wsAccountInfo?.equity || accountInfo?.equity || 0;
-  const freeMargin = wsAccountInfo?.freeMargin || accountInfo?.freeMargin || 0;
+  const balance = accountInfo?.balance || 0;
+  const equity = accountInfo?.equity || 0;
+  const freeMargin = accountInfo?.freeMargin || 0;
 
   const currentPrice = prices.find(p => p.symbol === selectedSymbol);
   const spread = currentPrice ? ((currentPrice.ask - currentPrice.bid) * 10000).toFixed(1) : '0.0';
@@ -664,10 +577,7 @@ export default function MobileDashboard() {
                 <div className="space-y-2">
                   {positionsList.slice(0, 3).map((position: Position) => {
                     const isBuy = position.type?.includes('BUY');
-                    // Use real-time WebSocket price data for live updates
-                    const { currentPrice: livePrice, profit: liveProfit, isLive } = getRealtimePositionData(position);
-                    const isProfit = liveProfit >= 0;
-                    const decimals = position.symbol.includes('JPY') ? 3 : position.symbol.includes('XAU') ? 2 : 5;
+                    const isProfit = position.profit >= 0;
                     return (
                       <div 
                         key={position.id} 
@@ -688,21 +598,18 @@ export default function MobileDashboard() {
                               )}
                             </div>
                             <div>
-                              <p className="font-semibold text-sm">
-                                {position.symbol}
-                                {isLive && <span className="ml-1 text-primary text-xs">●</span>}
-                              </p>
+                              <p className="font-semibold text-sm">{position.symbol}</p>
                               <p className="text-[10px] text-muted-foreground">
                                 {isBuy ? 'BUY' : 'SELL'} • {position.volume} lots
                               </p>
                             </div>
                           </div>
                           <div className="text-right">
-                            <p className={`font-bold mono-nums transition-all duration-75 ${isProfit ? 'text-primary' : 'text-destructive'}`}>
-                              {isProfit ? '+' : ''}${liveProfit.toFixed(2)}
+                            <p className={`font-bold mono-nums ${isProfit ? 'text-primary' : 'text-destructive'}`}>
+                              {isProfit ? '+' : ''}{position.profit.toFixed(2)}
                             </p>
-                            <p className={`text-[10px] mono-nums transition-all duration-75 ${isLive ? 'text-primary/70' : 'text-muted-foreground'}`}>
-                              @ {livePrice.toFixed(decimals)}
+                            <p className="text-[10px] text-muted-foreground mono-nums">
+                              @ {position.openPrice.toFixed(5)}
                             </p>
                           </div>
                         </div>
@@ -813,11 +720,8 @@ export default function MobileDashboard() {
               <div className="space-y-3">
                 {positionsList.map((position: Position) => {
                   const isBuy = position.type?.includes('BUY');
-                  // Use real-time WebSocket price data for live updates
-                  const { currentPrice: livePrice, profit: liveProfit, isLive } = getRealtimePositionData(position);
-                  const isProfit = liveProfit >= 0;
+                  const isProfit = position.profit >= 0;
                   const isPending = pendingTrade === position.id;
-                  const decimals = position.symbol.includes('JPY') ? 3 : position.symbol.includes('XAU') ? 2 : 5;
                   
                   return (
                     <Card 
@@ -842,13 +746,12 @@ export default function MobileDashboard() {
                             <p className="font-bold text-base">{position.symbol}</p>
                             <p className="text-xs text-muted-foreground">
                               {isBuy ? 'BUY' : 'SELL'} • {position.volume} lots
-                              {isLive && <span className="ml-1 text-primary">●</span>}
                             </p>
                           </div>
                         </div>
                         <div className="text-right">
-                          <p className={`text-lg font-bold mono-nums transition-all duration-75 ${isProfit ? 'text-primary' : 'text-destructive'}`}>
-                            {isProfit ? '+' : ''}${liveProfit.toFixed(2)}
+                          <p className={`text-lg font-bold mono-nums ${isProfit ? 'text-primary' : 'text-destructive'}`}>
+                            {isProfit ? '+' : ''}${position.profit.toFixed(2)}
                           </p>
                         </div>
                       </div>
@@ -856,13 +759,11 @@ export default function MobileDashboard() {
                       <div className="grid grid-cols-3 gap-2 mb-3 text-center">
                         <div className="p-2 rounded-lg bg-secondary/30">
                           <p className="text-[9px] text-muted-foreground uppercase">Entry</p>
-                          <p className="text-xs font-semibold mono-nums">{position.openPrice.toFixed(decimals)}</p>
+                          <p className="text-xs font-semibold mono-nums">{position.openPrice.toFixed(5)}</p>
                         </div>
                         <div className="p-2 rounded-lg bg-secondary/30">
                           <p className="text-[9px] text-muted-foreground uppercase">Current</p>
-                          <p className={`text-xs font-semibold mono-nums transition-all duration-75 ${isLive ? 'text-primary' : ''}`}>
-                            {livePrice.toFixed(decimals)}
-                          </p>
+                          <p className="text-xs font-semibold mono-nums">{position.currentPrice.toFixed(5)}</p>
                         </div>
                         <div className="p-2 rounded-lg bg-secondary/30">
                           <p className="text-[9px] text-muted-foreground uppercase">Swap</p>
@@ -1157,30 +1058,6 @@ export default function MobileDashboard() {
               <h2 className="text-lg font-semibold">Trade Journal</h2>
             </div>
             
-            {/* AI Score Card */}
-            {aiReport && aiReport.overallGrade !== 'N/A' && (
-              <Card className="glass-panel p-4 bg-gradient-to-br from-primary/10 to-chart-2/10 border-primary/30">
-                <div className="flex items-center justify-between mb-3">
-                  <div>
-                    <p className="text-xs text-muted-foreground uppercase">AI Performance Score</p>
-                    <p className="text-3xl font-bold text-primary">{aiReport.overallScore}</p>
-                  </div>
-                  <div className={`text-4xl font-bold ${
-                    aiReport.overallGrade.startsWith('A') ? 'text-primary' :
-                    aiReport.overallGrade.startsWith('B') ? 'text-blue-500' :
-                    aiReport.overallGrade.startsWith('C') ? 'text-yellow-500' :
-                    'text-destructive'
-                  }`}>
-                    {aiReport.overallGrade}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="text-xs">{aiReport.tradingStyle}</Badge>
-                  <Badge variant="outline" className="text-xs">{aiReport.riskProfile.type}</Badge>
-                </div>
-              </Card>
-            )}
-            
             {/* Journal Stats Summary */}
             {journalStats && (
               <div className="grid grid-cols-3 gap-2">
@@ -1203,96 +1080,8 @@ export default function MobileDashboard() {
               </div>
             )}
 
-            {/* AI Behavioral Patterns */}
-            {aiReport && aiReport.behavioralPatterns.length > 0 && (
-              <Card className="glass-panel p-4">
-                <h3 className="font-semibold mb-3 flex items-center gap-2">
-                  <Lightbulb className="h-4 w-4 text-yellow-500" />
-                  AI Trading Analysis
-                </h3>
-                <div className="space-y-2">
-                  {aiReport.behavioralPatterns.map((pattern, idx) => (
-                    <div key={idx} className={`flex items-start gap-2 p-2 rounded-lg ${
-                      pattern.type === 'strength' ? 'bg-primary/10 border border-primary/20' :
-                      pattern.type === 'weakness' ? 'bg-orange-500/10 border border-orange-500/20' :
-                      'bg-muted/50 border border-muted'
-                    }`}>
-                      {pattern.type === 'strength' ? (
-                        <Award className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                      ) : pattern.type === 'weakness' ? (
-                        <AlertTriangle className="h-4 w-4 text-orange-500 shrink-0 mt-0.5" />
-                      ) : (
-                        <Lightbulb className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
-                      )}
-                      <div>
-                        <p className={`text-sm font-medium ${
-                          pattern.type === 'strength' ? 'text-primary' :
-                          pattern.type === 'weakness' ? 'text-orange-500' :
-                          'text-foreground'
-                        }`}>{pattern.pattern}</p>
-                        <p className="text-xs text-muted-foreground">{pattern.description}</p>
-                        {pattern.suggestion && (
-                          <p className="text-xs text-primary mt-1 italic">{pattern.suggestion}</p>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            )}
-
-            {/* Weekly Goals */}
-            {aiReport && aiReport.weeklyGoals.length > 0 && (
-              <Card className="glass-panel p-4">
-                <h3 className="font-semibold mb-3 flex items-center gap-2">
-                  <Target className="h-4 w-4 text-chart-2" />
-                  Weekly Goals
-                </h3>
-                <div className="space-y-2">
-                  {aiReport.weeklyGoals.map((goal, idx) => (
-                    <div key={idx} className="flex items-center gap-2 p-2 rounded-lg bg-chart-2/10 border border-chart-2/20">
-                      <ChevronRight className="h-4 w-4 text-chart-2 shrink-0" />
-                      <p className="text-sm">{goal}</p>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            )}
-
-            {/* Best Patterns */}
-            {aiReport && aiReport.tradingPatternAnalysis && (
-              <Card className="glass-panel p-4">
-                <h3 className="font-semibold mb-3 flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-primary" />
-                  Your Best Trading Patterns
-                </h3>
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div className="p-2 rounded-lg bg-secondary/30">
-                    <p className="text-[10px] text-muted-foreground uppercase">Best Time</p>
-                    <p className="font-medium">{aiReport.tradingPatternAnalysis.mostProfitableTime}</p>
-                  </div>
-                  <div className="p-2 rounded-lg bg-secondary/30">
-                    <p className="text-[10px] text-muted-foreground uppercase">Optimal Hold</p>
-                    <p className="font-medium">{aiReport.tradingPatternAnalysis.optimalHoldTime}</p>
-                  </div>
-                  {aiReport.tradingPatternAnalysis.bestSymbols.length > 0 && (
-                    <div className="p-2 rounded-lg bg-primary/10 col-span-2">
-                      <p className="text-[10px] text-muted-foreground uppercase">Best Symbols</p>
-                      <p className="font-medium text-primary">{aiReport.tradingPatternAnalysis.bestSymbols.join(', ')}</p>
-                    </div>
-                  )}
-                  {aiReport.tradingPatternAnalysis.avoidSymbols.length > 0 && (
-                    <div className="p-2 rounded-lg bg-destructive/10 col-span-2">
-                      <p className="text-[10px] text-muted-foreground uppercase">Avoid These</p>
-                      <p className="font-medium text-destructive">{aiReport.tradingPatternAnalysis.avoidSymbols.join(', ')}</p>
-                    </div>
-                  )}
-                </div>
-              </Card>
-            )}
-
-            {/* Legacy AI Insights */}
-            {journalInsights && (journalInsights.bestPerformers.length > 0 || journalInsights.needsImprovement.length > 0) && !aiReport && (
+            {/* AI Insights */}
+            {journalInsights && (journalInsights.bestPerformers.length > 0 || journalInsights.needsImprovement.length > 0) && (
               <Card className="glass-panel p-4">
                 <h3 className="font-semibold mb-3 flex items-center gap-2">
                   <Lightbulb className="h-4 w-4 text-yellow-500" />

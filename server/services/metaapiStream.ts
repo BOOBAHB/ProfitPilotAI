@@ -102,21 +102,31 @@ export class MetaApiStreamService {
           this.startSynchronization();
         });
 
-        // Handle all MetaAPI responses - NO LOGGING for speed
+        // Log ALL incoming events for debugging (only if method exists)
+        if (typeof this.socket.onAny === 'function') {
+          this.socket.onAny((eventName: string, ...args: any[]) => {
+            console.log(`[MetaAPI Stream] Event: ${eventName}`, JSON.stringify(args).substring(0, 200));
+          });
+        }
+
+        // Handle all MetaAPI responses
         this.socket.on('response', (data: any) => {
+          console.log('[MetaAPI Stream] Response received:', data?.type || 'unknown');
           this.handleResponse(data);
         });
 
         // Handle synchronization events
         this.socket.on('synchronization', (event: any) => {
+          console.log('[MetaAPI Stream] Sync event:', event?.type || 'unknown');
           this.handleSynchronization(event);
         });
 
-        // Handle price quotes - ZERO LATENCY - direct price events
+        // Handle price quotes - direct price events
         this.socket.on('prices', (data: any) => {
+          console.log('[MetaAPI Stream] 📊 Prices event received:', data?.prices?.length || 0, 'prices');
           if (data && data.prices) {
-            for (let i = 0; i < data.prices.length; i++) {
-              const price = data.prices[i];
+            data.prices.forEach((price: any) => {
+              console.log(`[MetaAPI Stream] 💰 Price: ${price.symbol} bid=${price.bid} ask=${price.ask}`);
               this.callbacks.onPrice({
                 symbol: price.symbol,
                 bid: price.bid,
@@ -124,13 +134,14 @@ export class MetaApiStreamService {
                 time: price.time || new Date().toISOString(),
                 brokerTime: price.brokerTime || ''
               });
-            }
+            });
           }
         });
 
-        // Handle tick quotes - ZERO LATENCY
+        // Handle tick quotes
         this.socket.on('tick', (tick: any) => {
           if (tick) {
+            console.log(`[MetaAPI Stream] 📈 Tick: ${tick.symbol} bid=${tick.bid} ask=${tick.ask}`);
             this.callbacks.onPrice({
               symbol: tick.symbol,
               bid: tick.bid,
@@ -141,9 +152,10 @@ export class MetaApiStreamService {
           }
         });
 
-        // Handle quote events - ZERO LATENCY
+        // Handle quote events (alternative MetaAPI price event name)
         this.socket.on('quote', (quote: any) => {
           if (quote) {
+            console.log(`[MetaAPI Stream] 💵 Quote: ${quote.symbol} bid=${quote.bid} ask=${quote.ask}`);
             this.callbacks.onPrice({
               symbol: quote.symbol,
               bid: quote.bid,
@@ -154,9 +166,10 @@ export class MetaApiStreamService {
           }
         });
 
-        // Handle onQuote events - ZERO LATENCY
+        // Handle onQuote events (MetaAPI SDK format)
         this.socket.on('onQuote', (quote: any) => {
           if (quote) {
+            console.log(`[MetaAPI Stream] 🔷 OnQuote: ${quote.symbol} bid=${quote.bid} ask=${quote.ask}`);
             this.callbacks.onPrice({
               symbol: quote.symbol,
               bid: quote.bid,
@@ -167,11 +180,12 @@ export class MetaApiStreamService {
           }
         });
 
-        // Handle stream events - ZERO LATENCY batch updates
+        // Handle stream events (MetaAPI batch updates)
         this.socket.on('stream', (data: any) => {
+          console.log('[MetaAPI Stream] 🌊 Stream event received');
           if (data && data.quotes) {
-            for (let i = 0; i < data.quotes.length; i++) {
-              const quote = data.quotes[i];
+            data.quotes.forEach((quote: any) => {
+              console.log(`[MetaAPI Stream] 🌊 Stream Quote: ${quote.symbol} bid=${quote.bid} ask=${quote.ask}`);
               this.callbacks.onPrice({
                 symbol: quote.symbol,
                 bid: quote.bid,
@@ -179,13 +193,13 @@ export class MetaApiStreamService {
                 time: quote.time || new Date().toISOString(),
                 brokerTime: quote.brokerTime || ''
               });
-            }
+            });
           }
         });
 
-        // Handle candle/bar events
+        // Handle candle/bar events (for candlestick data)
         this.socket.on('candle', (candle: any) => {
-          // Silent - no logging needed
+          console.log(`[MetaAPI Stream] 🕯️ Candle received: ${candle?.symbol}`);
         });
 
         // Timeout for initial connection
@@ -231,10 +245,11 @@ export class MetaApiStreamService {
 
     switch (data.type) {
       case 'authenticated':
-        // Silent - connection already logged
+        console.log('[MetaAPI Stream] ✓ Authenticated successfully');
         break;
 
       case 'accountInformation':
+        console.log('[MetaAPI Stream] Account info received');
         this.callbacks.onAccountUpdate({
           balance: data.accountInformation?.balance,
           equity: data.accountInformation?.equity,
@@ -246,17 +261,17 @@ export class MetaApiStreamService {
         break;
 
       case 'positions':
+        console.log('[MetaAPI Stream] Positions received:', data.positions?.length || 0);
         this.callbacks.onPositionUpdate(data.positions || []);
         break;
 
       case 'orders':
-        // Silent - orders handled separately
+        console.log('[MetaAPI Stream] Orders received:', data.orders?.length || 0);
         break;
 
       case 'prices':
         if (data.prices) {
-          for (let i = 0; i < data.prices.length; i++) {
-            const price = data.prices[i];
+          data.prices.forEach((price: any) => {
             this.callbacks.onPrice({
               symbol: price.symbol,
               bid: price.bid,
@@ -264,7 +279,7 @@ export class MetaApiStreamService {
               time: price.time || new Date().toISOString(),
               brokerTime: price.brokerTime || ''
             });
-          }
+          });
         }
         break;
 
@@ -274,17 +289,21 @@ export class MetaApiStreamService {
         break;
 
       default:
-        // Silent - unknown types ignored for speed
-        break;
+        // Log unknown response types for debugging
+        if (data.type) {
+          console.log('[MetaAPI Stream] Response type:', data.type);
+        }
     }
   }
 
   private handleSynchronization(event: any) {
     if (!event) return;
 
+    console.log('[MetaAPI Stream] Sync event:', event.type);
+
     switch (event.type) {
       case 'authenticated':
-        // Silent
+        console.log('[MetaAPI Stream] ✓ Authentication confirmed');
         break;
 
       case 'accountInformation':
@@ -297,9 +316,12 @@ export class MetaApiStreamService {
 
       case 'dealSynchronizationFinished':
       case 'orderSynchronizationFinished':
-        console.log('[MetaAPI Stream] Sync complete - subscribing to symbols');
+        console.log('[MetaAPI Stream] ✓ Synchronization complete!');
         this.isSynchronized = true;
+        
+        // Subscribe to price updates for all symbols after sync
         this.subscribeToAllSymbols();
+        
         if (this.callbacks.onSynchronized) {
           this.callbacks.onSynchronized();
         }

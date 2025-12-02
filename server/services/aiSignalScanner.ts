@@ -3,7 +3,6 @@ import { getMetaApiService, hasMetaApiToken } from './metaapi';
 import { storage } from '../storage';
 import { smartTradingEngine, type TradeOpportunity, type PositionTracker, type SmartTradeConfig } from './smartTradingEngine';
 import { journalAnalysis } from './journalAnalysis';
-import { createLearningEngine } from './learningEngine';
 
 export interface TradeSignal {
   id: string;
@@ -57,10 +56,8 @@ const XAUUSD_ONLY = ['XAUUSD'];
 // Faster scanning for more opportunities
 const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
 const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
-const MIN_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for ALL AI trading (strict)
-const XAUUSD_MODE_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for Gold-only mode
-const MIN_CONFLUENCE_SCORE = 4; // Require at least 4 indicators in agreement (strict)
-const XAUUSD_MODE_CONFLUENCE_SCORE = 4; // Stricter: require 4+ indicators for Gold mode
+const MIN_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for regular AI trading
+const MIN_CONFLUENCE_SCORE = 3; // Require at least 3 indicators in agreement for stronger signals
 
 // SAFE MODE RECOVERY CONFIGURATION
 const MAX_LOSS_PER_SYMBOL = 5.00; // Maximum $5 loss per symbol before hard stop
@@ -68,48 +65,6 @@ const MAX_RECOVERY_POSITIONS = 3; // Maximum recovery positions per symbol
 const RECOVERY_SPACING_GOLD = 1.50; // Gold: wait for $1.50 adverse move before recovery
 const RECOVERY_SPACING_FOREX = 0.0012; // Forex: wait for 12 pips adverse move
 const RECOVERY_LOT_MULTIPLIERS = [1.0, 1.3, 1.7]; // Geometric scaling for recovery lots
-
-// FAST DIP REVERSAL CONFIGURATION - 10x counter-trade on momentum reversal
-const FAST_DIP_REVERSAL_MULTIPLIER = 10; // 10x lot size for reversal trades
-const FAST_DIP_MIN_PROFIT = 1.00; // Minimum profit on SELL before triggering reversal
-const FAST_DIP_GOLD_MIN_PROFIT = 2.00; // Higher threshold for gold
-const FAST_DIP_QUICK_PROFIT_TARGET = 1.50; // Quick profit target for reversal
-const FAST_DIP_MAX_HOLD_SECONDS = 90; // Maximum 90 seconds hold for reversal
-const FAST_DIP_STOP_LOSS = 1.50; // Max loss on reversal trade
-const FAST_DIP_COOLDOWN_MS = 60000; // 60 second cooldown between reversals
-
-// PROFIT MULTIPLIER CONFIGURATION - 10x position add when winning
-const PROFIT_MULTIPLIER_ENABLED = true; // Enable profit multiplier feature
-const PROFIT_MULTIPLIER_SIZE = 10; // 10x the original lot size
-const PROFIT_MULTIPLIER_MIN_PROFIT_FOREX = 0.50; // Minimum $0.50 profit to trigger for forex
-const PROFIT_MULTIPLIER_MIN_PROFIT_GOLD = 1.50; // Minimum $1.50 profit to trigger for gold
-const PROFIT_MULTIPLIER_PROFIT_TARGET = 3.00; // Close multiplier position at $3 profit
-const PROFIT_MULTIPLIER_STOP_LOSS = 1.00; // Max $1 loss on multiplier position
-const PROFIT_MULTIPLIER_MAX_HOLD_SECONDS = 120; // Maximum 2 minute hold for multiplier
-const PROFIT_MULTIPLIER_COOLDOWN_MS = 90000; // 90 second cooldown between multipliers per symbol
-
-interface ProfitMultiplierState {
-  symbol: string;
-  originalPositionId: string;
-  multiplierPositionId: string | null;
-  originalType: 'BUY' | 'SELL';
-  multiplierLotSize: number;
-  multiplierEntryPrice: number;
-  multiplierOpenTime: Date;
-  isActive: boolean;
-  lastMultiplierTime: Date;
-}
-
-interface FastDipReversalState {
-  symbol: string;
-  originalSellId: string;
-  reversalBuyId: string | null;
-  reversalLotSize: number;
-  reversalEntryPrice: number;
-  reversalOpenTime: Date;
-  isActive: boolean;
-  lastReversalTime: Date;
-}
 
 interface RecoveryState {
   symbol: string;
@@ -146,8 +101,6 @@ class AISignalScanner {
   private activePositions: Map<string, PositionTracker> = new Map();
   private xauusdScalpingMode: boolean = false; // XAUUSD-only scalping mode
   private recoveryStates: Map<string, RecoveryState> = new Map(); // Safe Mode Recovery tracking
-  private fastDipReversals: Map<string, FastDipReversalState> = new Map(); // Fast Dip Reversal tracking
-  private profitMultipliers: Map<string, ProfitMultiplierState> = new Map(); // Profit Multiplier tracking
   private smartConfig: Partial<SmartTradeConfig> = {
     maxPositionsPerSymbol: 3,
     maxTotalPositions: 25, // Maximum 25 positions open at a time
@@ -195,15 +148,6 @@ class AISignalScanner {
   setXauusdScalpingMode(enabled: boolean) {
     this.xauusdScalpingMode = enabled;
     console.log('[AI Scanner] XAUUSD Scalping Mode:', enabled ? 'ENABLED - Only trading GOLD' : 'DISABLED - All symbols');
-    if (enabled) {
-      console.log('[AI Scanner] 🥇 GOLD MODE - STRICT & CONSERVATIVE:');
-      console.log('[AI Scanner]   - 98% Confidence Required (STRICT)');
-      console.log('[AI Scanner]   - 4+ Indicator Confluence Required (STRICT)');
-      console.log('[AI Scanner]   - Only A-Grade Signals Accepted');
-      console.log('[AI Scanner]   - Conservative Take Profit (quick lock-in)');
-      console.log('[AI Scanner]   - 10x Profit Multiplier: ACTIVE (triggers at $1.13+ profit)');
-      console.log('[AI Scanner]   - 10x Recovery System: ACTIVE (DCA with $5 max loss)');
-    }
   }
 
   isXauusdScalpingMode(): boolean {
@@ -440,33 +384,6 @@ class AISignalScanner {
 
           const indicators = patternRecognitionService.getIndicatorConfluence(formattedCandles);
           const marketRegime = patternRecognitionService.detectMarketRegime(formattedCandles);
-
-          // ═══════════════════════════════════════════════════════════════
-          // FAST DIP REVERSAL - 10x BUY when SELL is profiting from fast dip
-          // ═══════════════════════════════════════════════════════════════
-          const positionType = position.type === 'POSITION_TYPE_BUY' ? 'BUY' : 'SELL';
-          if (positionType === 'SELL' && profit > 0) {
-            const reversalResult = await this.evaluateFastDipReversal(position, metaApi, formattedCandles, indicators);
-            if (reversalResult.actionTaken) {
-              console.log(`[Fast Dip] ${reversalResult.action} on ${position.symbol}: ${reversalResult.reason}`);
-            }
-          }
-          
-          // Also check and manage active reversal positions
-          await this.manageActiveReversals(metaApi);
-
-          // ═══════════════════════════════════════════════════════════════
-          // PROFIT MULTIPLIER - 10x add when trade is winning (ride momentum)
-          // ═══════════════════════════════════════════════════════════════
-          if (PROFIT_MULTIPLIER_ENABLED && profit > 0) {
-            const multiplierResult = await this.evaluateProfitMultiplier(position, metaApi, formattedCandles, indicators);
-            if (multiplierResult.actionTaken) {
-              console.log(`[Profit Multiplier] ${multiplierResult.action} on ${position.symbol}: ${multiplierResult.reason}`);
-            }
-          }
-          
-          // Also check and manage active multiplier positions
-          await this.manageActiveMultipliers(metaApi);
 
           // Create position tracker
           const tracker: PositionTracker = {
@@ -718,468 +635,6 @@ class AISignalScanner {
     }
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // FAST DIP REVERSAL SYSTEM
-  // When SELL is profiting from a fast dip, open 10x BUY to catch the bounce
-  // ═══════════════════════════════════════════════════════════════════════════
-  private async evaluateFastDipReversal(
-    position: any,
-    metaApi: any,
-    candles: Candle[],
-    indicators: IndicatorConfluence
-  ): Promise<{ actionTaken: boolean; action: string; reason: string }> {
-    const symbol = position.symbol;
-    const profit = position.profit || 0;
-    const currentPrice = position.currentPrice;
-    const lotSize = position.volume || 0.01;
-    
-    const isGold = symbol.includes('XAU');
-    const isSilver = symbol.includes('XAG');
-    
-    // Check if we already have an active reversal for this symbol
-    const existingReversal = this.fastDipReversals.get(symbol);
-    if (existingReversal?.isActive) {
-      return { actionTaken: false, action: 'ACTIVE', reason: 'Reversal already active for this symbol' };
-    }
-    
-    // Check cooldown
-    if (existingReversal && Date.now() - existingReversal.lastReversalTime.getTime() < FAST_DIP_COOLDOWN_MS) {
-      return { actionTaken: false, action: 'COOLDOWN', reason: 'Reversal cooldown active' };
-    }
-    
-    // Minimum profit threshold - SELL must be profiting well
-    const minProfit = isGold ? FAST_DIP_GOLD_MIN_PROFIT : FAST_DIP_MIN_PROFIT;
-    if (profit < minProfit) {
-      return { actionTaken: false, action: 'LOW_PROFIT', reason: `SELL profit $${profit.toFixed(2)} below $${minProfit} threshold` };
-    }
-    
-    // Detect if the dip is slowing/reversing - look for bullish signals
-    const lastCandles = candles.slice(-5);
-    const recentLows = lastCandles.map(c => c.low);
-    const recentCloses = lastCandles.map(c => c.close);
-    
-    // Check for higher lows (dip slowing)
-    let higherLows = 0;
-    for (let i = 1; i < recentLows.length; i++) {
-      if (recentLows[i] > recentLows[i-1]) higherLows++;
-    }
-    
-    // Check for bullish close pattern (closes higher than opens)
-    let bullishCandles = 0;
-    for (const candle of lastCandles.slice(-3)) {
-      if (candle.close > candle.open) bullishCandles++;
-    }
-    
-    // Check RSI for oversold bounce
-    const rsiOversold = indicators.rsi.value < 35;
-    const macdRising = indicators.macd.histogram > -0.0001; // MACD starting to rise
-    
-    // Need at least 2 signals of reversal
-    const reversalSignals = (higherLows >= 2 ? 1 : 0) + 
-                           (bullishCandles >= 2 ? 1 : 0) + 
-                           (rsiOversold ? 1 : 0) + 
-                           (macdRising ? 1 : 0);
-    
-    if (reversalSignals < 2) {
-      return { actionTaken: false, action: 'NO_REVERSAL', reason: `Only ${reversalSignals}/2 reversal signals detected` };
-    }
-    
-    // Calculate 10x reversal lot size (capped for safety)
-    const reversalLotSize = Math.min(
-      lotSize * FAST_DIP_REVERSAL_MULTIPLIER,
-      isGold ? 1.0 : 0.5  // Max 1.0 lot for gold, 0.5 for forex
-    );
-    
-    // Execute the reversal BUY
-    try {
-      console.log(`[Fast Dip] 🔄 Opening 10x REVERSAL BUY on ${symbol}: ${reversalLotSize} lots (original SELL: ${lotSize})`);
-      
-      const tradeResult = await metaApi.executeTrade(
-        this.metaApiAccountId!,
-        symbol,
-        'BUY',
-        reversalLotSize
-      );
-      
-      if (tradeResult && tradeResult.positionId) {
-        // Track the reversal
-        this.fastDipReversals.set(symbol, {
-          symbol,
-          originalSellId: position.id,
-          reversalBuyId: tradeResult.positionId,
-          reversalLotSize,
-          reversalEntryPrice: currentPrice,
-          reversalOpenTime: new Date(),
-          isActive: true,
-          lastReversalTime: new Date()
-        });
-        
-        if (this.onTradeExecutedCallback) {
-          this.onTradeExecutedCallback({
-            type: 'FAST_DIP_REVERSAL',
-            symbol,
-            lotSize: reversalLotSize,
-            reason: `10x reversal BUY to catch bounce (${reversalSignals} signals)`,
-            originalSellProfit: profit
-          });
-        }
-        
-        return {
-          actionTaken: true,
-          action: 'REVERSAL_OPENED',
-          reason: `10x BUY opened: ${reversalLotSize} lots at ${currentPrice.toFixed(isGold ? 2 : 5)}`
-        };
-      }
-    } catch (error) {
-      console.error('[Fast Dip] Reversal trade failed:', error);
-      return { actionTaken: false, action: 'TRADE_FAILED', reason: 'Reversal trade execution failed' };
-    }
-    
-    return { actionTaken: false, action: 'NONE', reason: 'No action taken' };
-  }
-
-  // Manage active reversal positions - quick profit taking and stop loss
-  private async manageActiveReversals(metaApi: any): Promise<void> {
-    for (const [symbol, reversal] of Array.from(this.fastDipReversals.entries())) {
-      if (!reversal.isActive || !reversal.reversalBuyId) continue;
-      
-      try {
-        // Get current position info
-        const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
-        const reversalPosition = positions?.find((p: any) => p.id === reversal.reversalBuyId);
-        
-        if (!reversalPosition) {
-          // Position was closed (manually or by SL/TP)
-          console.log(`[Fast Dip] ✅ Reversal position ${symbol} no longer open - clearing state`);
-          reversal.isActive = false;
-          this.fastDipReversals.set(symbol, reversal);
-          continue;
-        }
-        
-        const profit = reversalPosition.profit || 0;
-        const holdTimeSeconds = (Date.now() - reversal.reversalOpenTime.getTime()) / 1000;
-        const isGold = symbol.includes('XAU');
-        
-        let shouldClose = false;
-        let closeReason = '';
-        
-        // Quick profit target - close immediately with any decent profit
-        if (profit >= FAST_DIP_QUICK_PROFIT_TARGET) {
-          shouldClose = true;
-          closeReason = `Quick profit target hit: +$${profit.toFixed(2)}`;
-        }
-        // Even small profit after 30 seconds - take it
-        else if (profit >= 0.50 && holdTimeSeconds >= 30) {
-          shouldClose = true;
-          closeReason = `Securing quick profit: +$${profit.toFixed(2)} in ${holdTimeSeconds.toFixed(0)}s`;
-        }
-        // Any profit after 60 seconds - close
-        else if (profit > 0 && holdTimeSeconds >= 60) {
-          shouldClose = true;
-          closeReason = `Time limit profit: +$${profit.toFixed(2)} in ${holdTimeSeconds.toFixed(0)}s`;
-        }
-        // Max hold time exceeded - close regardless
-        else if (holdTimeSeconds >= FAST_DIP_MAX_HOLD_SECONDS) {
-          shouldClose = true;
-          closeReason = `Max hold time ${FAST_DIP_MAX_HOLD_SECONDS}s exceeded: P&L $${profit.toFixed(2)}`;
-        }
-        // Stop loss hit
-        else if (profit <= -FAST_DIP_STOP_LOSS) {
-          shouldClose = true;
-          closeReason = `Reversal stop loss hit: -$${Math.abs(profit).toFixed(2)}`;
-        }
-        
-        if (shouldClose) {
-          console.log(`[Fast Dip] 💰 Closing reversal ${symbol}: ${closeReason}`);
-          try {
-            await metaApi.closePosition(this.metaApiAccountId, reversal.reversalBuyId);
-            console.log(`[Fast Dip] ✅ Reversal closed: ${symbol} P&L: $${profit.toFixed(2)}`);
-            
-            reversal.isActive = false;
-            this.fastDipReversals.set(symbol, reversal);
-            
-            await this.createJournalEntry(reversalPosition, `Fast Dip Reversal: ${closeReason}`);
-            
-            if (this.onTradeExecutedCallback) {
-              this.onTradeExecutedCallback({
-                type: 'FAST_DIP_CLOSE',
-                symbol,
-                reason: closeReason,
-                profit
-              });
-            }
-          } catch (closeError) {
-            console.error('[Fast Dip] Error closing reversal:', closeError);
-          }
-        } else {
-          // Log status
-          console.log(`[Fast Dip] 📊 ${symbol} reversal: $${profit.toFixed(2)} held ${holdTimeSeconds.toFixed(0)}s (target: $${FAST_DIP_QUICK_PROFIT_TARGET})`);
-        }
-      } catch (error) {
-        console.error('[Fast Dip] Error managing reversal:', error);
-      }
-    }
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════
-  // PROFIT MULTIPLIER SYSTEM - 10x position add when winning
-  // When a trade is profiting, add a 10x position in the same direction
-  // to ride the momentum and maximize gains
-  // ═══════════════════════════════════════════════════════════════════════
-  private async evaluateProfitMultiplier(
-    position: any,
-    metaApi: any,
-    candles: Candle[],
-    indicators: IndicatorConfluence
-  ): Promise<{ actionTaken: boolean; action: string; reason: string }> {
-    const symbol = position.symbol;
-    const profit = position.profit || 0;
-    const currentPrice = position.currentPrice;
-    const lotSize = position.volume || 0.01;
-    const positionType = position.type === 'POSITION_TYPE_BUY' ? 'BUY' : 'SELL';
-    
-    const isGold = symbol.includes('XAU');
-    const isSilver = symbol.includes('XAG');
-    
-    // Check if we already have an active multiplier for this position
-    const existingMultiplier = this.profitMultipliers.get(position.id);
-    if (existingMultiplier?.isActive) {
-      return { actionTaken: false, action: 'ACTIVE', reason: 'Multiplier already active for this position' };
-    }
-    
-    // Check cooldown
-    if (existingMultiplier && Date.now() - existingMultiplier.lastMultiplierTime.getTime() < PROFIT_MULTIPLIER_COOLDOWN_MS) {
-      return { actionTaken: false, action: 'COOLDOWN', reason: 'Multiplier cooldown active' };
-    }
-    
-    // Minimum profit threshold - trade must be profiting well
-    // In XAUUSD mode, use lower threshold to trigger multiplier faster
-    const minProfit = isGold 
-      ? (this.xauusdScalpingMode ? PROFIT_MULTIPLIER_MIN_PROFIT_GOLD * 0.75 : PROFIT_MULTIPLIER_MIN_PROFIT_GOLD) 
-      : PROFIT_MULTIPLIER_MIN_PROFIT_FOREX;
-    
-    if (profit < minProfit) {
-      return { actionTaken: false, action: 'LOW_PROFIT', reason: `Profit $${profit.toFixed(2)} below $${minProfit.toFixed(2)} threshold` };
-    }
-    
-    if (this.xauusdScalpingMode && isGold) {
-      console.log(`[Profit Multiplier] 🥇 GOLD MODE: Checking 10x bonus for ${symbol} with +$${profit.toFixed(2)}`);
-    }
-    
-    // Check momentum - ensure trend is continuing in trade direction
-    const lastCandles = candles.slice(-5);
-    let momentumConfirmed = false;
-    
-    if (positionType === 'BUY') {
-      // For BUY, check for bullish momentum
-      let higherCloses = 0;
-      for (let i = 1; i < lastCandles.length; i++) {
-        if (lastCandles[i].close > lastCandles[i-1].close) higherCloses++;
-      }
-      momentumConfirmed = higherCloses >= 3;
-      
-      // Also check RSI not overbought and MACD bullish
-      if (indicators.rsi.value > 75) {
-        return { actionTaken: false, action: 'OVERBOUGHT', reason: 'RSI overbought, momentum may reverse' };
-      }
-    } else {
-      // For SELL, check for bearish momentum
-      let lowerCloses = 0;
-      for (let i = 1; i < lastCandles.length; i++) {
-        if (lastCandles[i].close < lastCandles[i-1].close) lowerCloses++;
-      }
-      momentumConfirmed = lowerCloses >= 3;
-      
-      // Also check RSI not oversold
-      if (indicators.rsi.value < 25) {
-        return { actionTaken: false, action: 'OVERSOLD', reason: 'RSI oversold, momentum may reverse' };
-      }
-    }
-    
-    if (!momentumConfirmed) {
-      return { actionTaken: false, action: 'NO_MOMENTUM', reason: 'Price momentum not confirmed' };
-    }
-    
-    // Check ADX for trend strength
-    if (indicators.adx.adx < 20) {
-      return { actionTaken: false, action: 'WEAK_TREND', reason: `ADX ${indicators.adx.adx.toFixed(0)} too weak for multiplier` };
-    }
-    
-    // ═══════════════════════════════════════════════════════════════
-    // RISK CHECKS - Ensure we don't exceed position limits
-    // ═══════════════════════════════════════════════════════════════
-    
-    // Get current positions to check limits
-    const currentPositions = await metaApi.getOpenPositions(this.metaApiAccountId);
-    const totalPositions = currentPositions?.length || 0;
-    const maxTotal = this.smartConfig.maxTotalPositions || 25;
-    
-    // Check total position limit
-    if (totalPositions >= maxTotal) {
-      return { actionTaken: false, action: 'MAX_POSITIONS', reason: `Total positions ${totalPositions}/${maxTotal} at limit` };
-    }
-    
-    // Check per-symbol position limit
-    const symbolPositions = currentPositions?.filter((p: any) => p.symbol === symbol).length || 0;
-    const maxPerSymbol = this.smartConfig.maxPositionsPerSymbol || 3;
-    
-    if (symbolPositions >= maxPerSymbol) {
-      return { actionTaken: false, action: 'MAX_SYMBOL_POSITIONS', reason: `${symbol} positions ${symbolPositions}/${maxPerSymbol} at limit` };
-    }
-    
-    // Calculate multiplier lot size with risk management
-    // Apply 3% risk cap: lot size should not exceed risk per trade
-    const riskPercent = this.smartConfig.riskPerTrade || 0.03;
-    const maxRiskLotSize = (this.accountBalance * riskPercent) / (isGold ? 10 : 100); // Rough pip value estimate
-    
-    // Calculate multiplier lot size (10x original, capped by risk and absolute max)
-    const baseMultiplierLot = lotSize * PROFIT_MULTIPLIER_SIZE;
-    const multiplierLotSize = Math.min(
-      baseMultiplierLot,
-      maxRiskLotSize,
-      isGold ? 0.5 : 0.1 // Absolute maximum cap
-    );
-    
-    // Don't open if lot size is too small to be meaningful
-    if (multiplierLotSize < 0.01) {
-      return { actionTaken: false, action: 'LOT_TOO_SMALL', reason: 'Calculated lot size below minimum 0.01' };
-    }
-    
-    // Execute multiplier trade
-    try {
-      console.log(`[Profit Multiplier] 🚀 Opening ${PROFIT_MULTIPLIER_SIZE}x ${positionType} on ${symbol}: ${multiplierLotSize.toFixed(2)} lots (risk-adjusted)`);
-      
-      const tradeResult = await metaApi.executeTrade(
-        this.metaApiAccountId!,
-        symbol,
-        positionType,
-        multiplierLotSize
-      );
-      
-      if (tradeResult && tradeResult.positionId) {
-        // Track the multiplier position
-        this.profitMultipliers.set(position.id, {
-          symbol,
-          originalPositionId: position.id,
-          multiplierPositionId: tradeResult.positionId,
-          originalType: positionType,
-          multiplierLotSize,
-          multiplierEntryPrice: currentPrice,
-          multiplierOpenTime: new Date(),
-          isActive: true,
-          lastMultiplierTime: new Date()
-        });
-        
-        console.log(`[Profit Multiplier] ✅ ${PROFIT_MULTIPLIER_SIZE}x ${positionType} opened on ${symbol} at ${currentPrice}`);
-        
-        if (this.onTradeExecutedCallback) {
-          this.onTradeExecutedCallback({
-            type: 'PROFIT_MULTIPLIER_OPEN',
-            symbol,
-            action: positionType,
-            lotSize: multiplierLotSize,
-            price: currentPrice
-          });
-        }
-        
-        return { actionTaken: true, action: 'MULTIPLIER_OPENED', reason: `${PROFIT_MULTIPLIER_SIZE}x ${positionType} at ${currentPrice}` };
-      }
-    } catch (error) {
-      console.error('[Profit Multiplier] Trade execution failed:', error);
-      return { actionTaken: false, action: 'TRADE_FAILED', reason: 'Multiplier trade execution failed' };
-    }
-    
-    return { actionTaken: false, action: 'NONE', reason: 'No action taken' };
-  }
-
-  // Manage active multiplier positions - quick profit taking and stop loss
-  private async manageActiveMultipliers(metaApi: any): Promise<void> {
-    for (const [originalPositionId, multiplier] of Array.from(this.profitMultipliers.entries())) {
-      if (!multiplier.isActive || !multiplier.multiplierPositionId) continue;
-      
-      try {
-        // Get current position info
-        const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
-        const multiplierPosition = positions?.find((p: any) => p.id === multiplier.multiplierPositionId);
-        
-        if (!multiplierPosition) {
-          // Position was closed (manually or by SL/TP)
-          console.log(`[Profit Multiplier] ✅ Multiplier position ${multiplier.symbol} no longer open - clearing state`);
-          multiplier.isActive = false;
-          this.profitMultipliers.set(originalPositionId, multiplier);
-          continue;
-        }
-        
-        const profit = multiplierPosition.profit || 0;
-        const holdTimeSeconds = (Date.now() - multiplier.multiplierOpenTime.getTime()) / 1000;
-        const isGold = multiplier.symbol.includes('XAU');
-        
-        let shouldClose = false;
-        let closeReason = '';
-        
-        // Profit target - close with good profit
-        if (profit >= PROFIT_MULTIPLIER_PROFIT_TARGET) {
-          shouldClose = true;
-          closeReason = `Profit target hit: +$${profit.toFixed(2)}`;
-        }
-        // Good profit after 45 seconds - take it
-        else if (profit >= 1.50 && holdTimeSeconds >= 45) {
-          shouldClose = true;
-          closeReason = `Securing good profit: +$${profit.toFixed(2)} in ${holdTimeSeconds.toFixed(0)}s`;
-        }
-        // Decent profit after 90 seconds - close
-        else if (profit >= 0.75 && holdTimeSeconds >= 90) {
-          shouldClose = true;
-          closeReason = `Time-based close: +$${profit.toFixed(2)} in ${holdTimeSeconds.toFixed(0)}s`;
-        }
-        // Any profit after max hold time - close
-        else if (profit > 0 && holdTimeSeconds >= PROFIT_MULTIPLIER_MAX_HOLD_SECONDS) {
-          shouldClose = true;
-          closeReason = `Max hold time with profit: +$${profit.toFixed(2)}`;
-        }
-        // Max hold time exceeded - close regardless
-        else if (holdTimeSeconds >= PROFIT_MULTIPLIER_MAX_HOLD_SECONDS + 30) {
-          shouldClose = true;
-          closeReason = `Max hold time ${PROFIT_MULTIPLIER_MAX_HOLD_SECONDS}s exceeded: P&L $${profit.toFixed(2)}`;
-        }
-        // Stop loss hit
-        else if (profit <= -PROFIT_MULTIPLIER_STOP_LOSS) {
-          shouldClose = true;
-          closeReason = `Multiplier stop loss hit: -$${Math.abs(profit).toFixed(2)}`;
-        }
-        
-        if (shouldClose) {
-          console.log(`[Profit Multiplier] 💰 Closing multiplier ${multiplier.symbol}: ${closeReason}`);
-          try {
-            await metaApi.closePosition(this.metaApiAccountId, multiplier.multiplierPositionId);
-            console.log(`[Profit Multiplier] ✅ Multiplier closed: ${multiplier.symbol} P&L: $${profit.toFixed(2)}`);
-            
-            multiplier.isActive = false;
-            this.profitMultipliers.set(originalPositionId, multiplier);
-            
-            await this.createJournalEntry(multiplierPosition, `Profit Multiplier: ${closeReason}`);
-            
-            if (this.onTradeExecutedCallback) {
-              this.onTradeExecutedCallback({
-                type: 'PROFIT_MULTIPLIER_CLOSE',
-                symbol: multiplier.symbol,
-                reason: closeReason,
-                profit
-              });
-            }
-          } catch (closeError) {
-            console.error('[Profit Multiplier] Error closing:', closeError);
-          }
-        } else {
-          // Log status
-          console.log(`[Profit Multiplier] 📊 ${multiplier.symbol} x${PROFIT_MULTIPLIER_SIZE}: $${profit.toFixed(2)} held ${holdTimeSeconds.toFixed(0)}s (target: $${PROFIT_MULTIPLIER_PROFIT_TARGET})`);
-        }
-      } catch (error) {
-        console.error('[Profit Multiplier] Error managing multiplier:', error);
-      }
-    }
-  }
-
   private async runScan(): Promise<void> {
     const today = new Date().toISOString().split('T')[0];
     if (today !== this.lastTradeDate) {
@@ -1189,12 +644,11 @@ class AISignalScanner {
 
     const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
     
-    // Both modes now require 98% confidence + 4 confluence (STRICT)
-    const minConfidence = this.xauusdScalpingMode ? XAUUSD_MODE_CONFIDENCE_THRESHOLD : MIN_CONFIDENCE_THRESHOLD;
-    const minConfluence = this.xauusdScalpingMode ? XAUUSD_MODE_CONFLUENCE_SCORE : MIN_CONFLUENCE_SCORE;
+    // XAUUSD mode requires 95% confidence, normal mode uses 55%
+    const minConfidence = this.xauusdScalpingMode ? 0.95 : MIN_CONFIDENCE_THRESHOLD;
 
     console.log('[AI Scanner] ═══════════════════════════════════════');
-    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? `XAUUSD SCALPING (98% conf, ${minConfluence}+ confluence)` : `STRICT SCAN (98% conf, ${minConfluence}+ confluence)`, 'at', new Date().toISOString());
+    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING (95% conf required)' : 'full market', 'scan at', new Date().toISOString());
     
     // Stagger requests to avoid rate limits (100ms between symbols)
     for (let i = 0; i < activeSymbols.length; i++) {
@@ -1205,14 +659,14 @@ class AISignalScanner {
         this.lastScanResults.set(symbol, result);
         
         for (const signal of result.signals) {
-          // XAUUSD mode: Only A grade allowed with 98% confidence + 4 confluence (STRICT)
+          // XAUUSD mode: Only A grade allowed with 95% confidence
           // Normal mode: Only A and B grades allowed (reject C, D, F for smarter trading)
           const isValidGrade = this.xauusdScalpingMode 
             ? signal.grade === 'A' 
             : (signal.grade === 'A' || signal.grade === 'B');
           
           const meetsThreshold = signal.confidence >= minConfidence && 
-                                 signal.confluenceScore >= minConfluence;
+                                 signal.confluenceScore >= MIN_CONFLUENCE_SCORE;
           
           // Extra validation for XAUUSD mode - must be gold symbol
           if (this.xauusdScalpingMode && signal.symbol !== 'XAUUSD') {
@@ -1239,7 +693,7 @@ class AISignalScanner {
             }
           } else if (signal.confidence >= 0.8) {
             // Log rejected medium-confidence signals for transparency
-            console.log(`[AI Scanner] ⏸️ Signal rejected - ${signal.symbol} Conf:${(signal.confidence * 100).toFixed(0)}% Grade:${signal.grade} Confluence:${signal.confluenceScore} (need A/B grade, 95% conf, 3+ confluence)`);
+            console.log(`[AI Scanner] ⏸️ Signal rejected - ${signal.symbol} Conf:${(signal.confidence * 100).toFixed(0)}% Grade:${signal.grade} Confluence:${signal.confluenceScore} (need A/B grade, 98% conf, 3+ confluence)`);
           }
         }
       } catch (error) {
@@ -1519,43 +973,43 @@ class AISignalScanner {
     let tpMultiplier = 1.5;
     let slMultiplier = 1.0;
     
-    // ALL AI TRADING - STRICT & CONSERVATIVE profit targets (98% confidence)
-    // Lock in profits quickly - don't chase big moves
-    if (patternConfidence >= 0.98) {
-      // Ultra-high confidence - CONSERVATIVE quick profits for ALL symbols
-      tpMultiplier = 1.0; // Conservative TP for guaranteed profits
-      slMultiplier = 1.2; // Wider SL to avoid being stopped out
+    // GOLD MODE SPECIAL HANDLING - 95% confidence = aggressive profit targets
+    if (isGold && this.xauusdScalpingMode && patternConfidence >= 0.95) {
+      // Ultra-high confidence gold signal - maximize profit potential
+      // Use momentum-based TP: let winners run with trailing stop
+      tpMultiplier = 2.5; // Larger TP target for big moves
+      slMultiplier = 0.8; // Tighter SL for 95% confidence signals
       
-      // Gold gets slightly different handling
-      if (isGold) {
-        tpMultiplier = 0.9; // Even tighter for gold
-        console.log('[AI Scanner] 🥇 GOLD (CONSERVATIVE): TP multiplier:', tpMultiplier.toFixed(2));
-      } else {
-        console.log('[AI Scanner] 📊 STRICT MODE (CONSERVATIVE): TP multiplier:', tpMultiplier.toFixed(2));
-      }
-      
-      // Adjust based on market regime - always stay conservative
+      // Further boost based on market regime
       if (regime.regime === 'TRENDING') {
-        tpMultiplier *= 1.1; // Slightly wider in trends but still conservative
+        tpMultiplier = 3.0; // Let it run in trends
       } else if (regime.regime === 'VOLATILE') {
-        tpMultiplier *= 0.8; // Very quick scalp in volatile - lock profit fast
-        slMultiplier = 1.5; // Wider SL in volatile conditions
-      } else if (regime.regime === 'RANGING') {
-        tpMultiplier *= 0.9; // Quick range scalp
+        tpMultiplier = 2.0; // Quick scalp in volatile
+        slMultiplier = 1.0;
       }
       
-      // Strong confluence = take profit even faster
+      // Confluence boost for gold
       if (indicators.confluenceScore >= 5) {
-        tpMultiplier *= 0.85; // Very strong signal - take profit quickly
+        tpMultiplier *= 1.2; // Strong confluence = bigger targets
       }
+      
+      console.log('[AI Scanner] 🥇 GOLD MODE: High-confidence TP multiplier:', tpMultiplier.toFixed(2));
     }
-    // Fallback for lower confidence (shouldn't happen with 98% threshold)
+    // ADAPTIVE TP BASED ON PATTERN CONFIDENCE (normal mode)
+    // Higher confidence = we're more certain, so use tighter TP to lock in quick profits
+    // Lower confidence = wider TP to let winners run if we're less sure
     else if (patternConfidence >= 0.80) {
-      tpMultiplier = 0.8; // Quick scalp
+      // Very high confidence - tight TP for quick profit capture
+      tpMultiplier = 0.8; // Quick 8-pip scalp on majors
     } else if (patternConfidence >= 0.70) {
+      // High confidence - moderate TP
       tpMultiplier = 1.0;
-    } else {
+    } else if (patternConfidence >= 0.60) {
+      // Good confidence - standard TP
       tpMultiplier = 1.2;
+    } else {
+      // Lower confidence - wider TP, let it run
+      tpMultiplier = 1.5;
     }
     
     // Adjust for market regime
@@ -1733,36 +1187,6 @@ class AISignalScanner {
         console.log(`[AI Scanner] ⛔ XAUUSD trade blocked - grade ${signal.grade} (need A grade)`);
         return;
       }
-    }
-
-    // LEARNING ENGINE CHECK - Block patterns that have performed poorly
-    try {
-      const learningEngine = createLearningEngine(this.metaApiAccountId);
-      const learningCheck = await learningEngine.checkBeforeTrade({
-        symbol: signal.symbol,
-        tradeDirection: signal.action,
-        marketRegime: signal.marketRegime.regime,
-        tradingSession: this.getCurrentTradingSession(),
-        setupType: signal.pattern,
-      });
-      
-      if (!learningCheck.canTrade) {
-        console.log(`[AI Scanner] 🧠 LEARNING BLOCK: ${signal.symbol} ${signal.action} - ${learningCheck.reason}`);
-        return;
-      }
-      
-      if (learningCheck.reason) {
-        console.log(`[AI Scanner] 🧠 Learning note: ${learningCheck.reason}`);
-      }
-      
-      // Apply positive TP adjustment only (boost winning patterns)
-      if (learningCheck.tpMultiplierAdjustment > 0) {
-        const originalTP = signal.adaptiveTP;
-        signal.adaptiveTP = signal.adaptiveTP * (1 + learningCheck.tpMultiplierAdjustment);
-        console.log(`[AI Scanner] 🧠 Learning boosted TP: ${originalTP.toFixed(1)} -> ${signal.adaptiveTP.toFixed(1)} pips (winning pattern)`);
-      }
-    } catch (learningError) {
-      console.log('[AI Scanner] Learning check skipped:', learningError instanceof Error ? learningError.message : 'Unknown error');
     }
 
     try {
@@ -1952,16 +1376,6 @@ class AISignalScanner {
     }
 
     return { close: false, reason: '' };
-  }
-
-  private getCurrentTradingSession(): string {
-    const hour = new Date().getUTCHours();
-    
-    if (hour >= 0 && hour < 8) return 'ASIAN';
-    if (hour >= 8 && hour < 13) return 'LONDON';
-    if (hour >= 13 && hour < 17) return 'OVERLAP';
-    if (hour >= 17 && hour < 22) return 'NEWYORK';
-    return 'OVERNIGHT';
   }
 
   getSignalHistory(): TradeSignal[] {
