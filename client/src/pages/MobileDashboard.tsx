@@ -90,23 +90,23 @@ export default function MobileDashboard() {
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 10000,
-    staleTime: 5000,
+    refetchInterval: 500,
+    staleTime: 100,
   });
 
   const { data: restPositions, refetch: refetchPositions } = useQuery({
     queryKey: ['positions', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : { positions: [] },
     enabled: !!metaApiAccountId,
-    refetchInterval: 5000,
-    staleTime: 2000,
+    refetchInterval: 500,
+    staleTime: 100,
   });
 
   const { data: restAiStatus, refetch: refetchAiStatus } = useQuery<AIScannerStatus>({
     queryKey: ['ai-scanner-status'],
     queryFn: aiScannerApi.getStatus,
-    refetchInterval: 3000,
-    staleTime: 1000,
+    refetchInterval: 500,
+    staleTime: 100,
   });
 
   const accountInfo = wsAccountInfo || restAccountInfo;

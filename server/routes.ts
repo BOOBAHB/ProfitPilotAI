@@ -1313,15 +1313,15 @@ export async function registerRoutes(
         const forexSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'USDCAD', 'USDCHF', 'NZDUSD', 'XAGUSD'];
         const symbols = forexSymbols;
         
-        // HIGH-FREQUENCY position broadcast - every 500ms for ultra-fast P/L updates like MetaTrader
+        // ULTRA-FAST position broadcast - 50ms for maximum responsiveness
         let positionCache: any[] = [];
         let lastPositionFetch = 0;
         
         const positionBroadcastInterval = setInterval(async () => {
           try {
-            // Fetch positions every 2 seconds, broadcast cached data in between
+            // Fetch positions every 500ms, broadcast cached data in between
             const now = Date.now();
-            if (now - lastPositionFetch > 2000) {
+            if (now - lastPositionFetch > 500) {
               const positions = await metaApiCache.fetchWithCacheResponse(
                 `positions-${metaApiAccountId}`,
                 'positions',
@@ -1342,37 +1342,48 @@ export async function registerRoutes(
               });
             }
           } catch (e) { /* Silent fail for position updates */ }
-        }, 500); // 500ms for ultra-fast updates
+        }, 50); // 50ms = 20 FPS position updates
         
-        // Account info broadcast every 2 seconds
+        // Account info broadcast every 100ms for near real-time
+        let accountCache: any = null;
+        let lastAccountFetch = 0;
+        
         const accountBroadcastInterval = setInterval(async () => {
           try {
-            const accountInfo = await metaApiCache.fetchWithCacheResponse(
-              `account-${metaApiAccountId}`,
-              'account',
-              'live',
-              () => metaApi.getAccountInformation(metaApiAccountId)
-            );
-            if (accountInfo) {
+            const now = Date.now();
+            if (now - lastAccountFetch > 500) {
+              const accountInfo = await metaApiCache.fetchWithCacheResponse(
+                `account-${metaApiAccountId}`,
+                'account',
+                'live',
+                () => metaApi.getAccountInformation(metaApiAccountId)
+              );
+              if (accountInfo) {
+                accountCache = accountInfo;
+                lastAccountFetch = now;
+              }
+            }
+            
+            if (accountCache) {
               broadcast({
                 type: "ACCOUNT_UPDATE",
                 account: {
-                  balance: accountInfo.balance,
-                  equity: accountInfo.equity,
-                  margin: accountInfo.margin,
-                  freeMargin: accountInfo.freeMargin,
-                  leverage: accountInfo.leverage,
-                  currency: accountInfo.currency,
-                  broker: accountInfo.broker,
-                  server: accountInfo.server,
-                  platform: accountInfo.platform
+                  balance: accountCache.balance,
+                  equity: accountCache.equity,
+                  margin: accountCache.margin,
+                  freeMargin: accountCache.freeMargin,
+                  leverage: accountCache.leverage,
+                  currency: accountCache.currency,
+                  broker: accountCache.broker,
+                  server: accountCache.server,
+                  platform: accountCache.platform
                 }
               });
             }
           } catch (e) { /* Silent fail */ }
-        }, 2000);
+        }, 100); // 100ms = 10 FPS account updates
         
-        // AI Status broadcast every 1 second
+        // AI Status broadcast every 100ms for instant feedback
         const aiStatusBroadcastInterval = setInterval(async () => {
           try {
             const scanner = aiSignalScanner;
@@ -1384,7 +1395,7 @@ export async function registerRoutes(
               });
             }
           } catch (e) { /* Silent fail */ }
-        }, 1000);
+        }, 100); // 100ms = 10 FPS AI status
         
         // Pattern analysis every 10 seconds
         const patternInterval = setInterval(async () => {
