@@ -1309,12 +1309,84 @@ export async function registerRoutes(
       const wsCleanup = await startWebSocketStreaming(metaApiAccountId, mt5AccountId);
       if (wsCleanup) {
         console.log('[Real-Time] Using WebSocket streaming for zero latency');
-        // Still run pattern analysis on interval
         const metaApi = getMetaApiService();
-        // Forex and CFD symbols for pattern analysis
         const forexSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'USDCAD', 'USDCHF', 'NZDUSD', 'XAGUSD'];
         const symbols = forexSymbols;
         
+        // HIGH-FREQUENCY position broadcast - every 500ms for ultra-fast P/L updates like MetaTrader
+        let positionCache: any[] = [];
+        let lastPositionFetch = 0;
+        
+        const positionBroadcastInterval = setInterval(async () => {
+          try {
+            // Fetch positions every 2 seconds, broadcast cached data in between
+            const now = Date.now();
+            if (now - lastPositionFetch > 2000) {
+              const positions = await metaApiCache.fetchWithCacheResponse(
+                `positions-${metaApiAccountId}`,
+                'positions',
+                'live',
+                () => metaApi.getOpenPositions(metaApiAccountId)
+              );
+              if (positions) {
+                positionCache = positions || [];
+                lastPositionFetch = now;
+              }
+            }
+            
+            // Always broadcast positions (with latest prices computed client-side)
+            if (positionCache.length > 0) {
+              broadcast({
+                type: "POSITIONS_UPDATE",
+                positions: positionCache
+              });
+            }
+          } catch (e) { /* Silent fail for position updates */ }
+        }, 500); // 500ms for ultra-fast updates
+        
+        // Account info broadcast every 2 seconds
+        const accountBroadcastInterval = setInterval(async () => {
+          try {
+            const accountInfo = await metaApiCache.fetchWithCacheResponse(
+              `account-${metaApiAccountId}`,
+              'account',
+              'live',
+              () => metaApi.getAccountInformation(metaApiAccountId)
+            );
+            if (accountInfo) {
+              broadcast({
+                type: "ACCOUNT_UPDATE",
+                account: {
+                  balance: accountInfo.balance,
+                  equity: accountInfo.equity,
+                  margin: accountInfo.margin,
+                  freeMargin: accountInfo.freeMargin,
+                  leverage: accountInfo.leverage,
+                  currency: accountInfo.currency,
+                  broker: accountInfo.broker,
+                  server: accountInfo.server,
+                  platform: accountInfo.platform
+                }
+              });
+            }
+          } catch (e) { /* Silent fail */ }
+        }, 2000);
+        
+        // AI Status broadcast every 1 second
+        const aiStatusBroadcastInterval = setInterval(async () => {
+          try {
+            const scanner = aiSignalScanner;
+            if (scanner) {
+              const status = scanner.getStatus();
+              broadcast({
+                type: "AI_STATUS_UPDATE",
+                status
+              });
+            }
+          } catch (e) { /* Silent fail */ }
+        }, 1000);
+        
+        // Pattern analysis every 10 seconds
         const patternInterval = setInterval(async () => {
           for (const symbol of symbols) {
             try {
@@ -1329,11 +1401,14 @@ export async function registerRoutes(
                   broadcast({ type: "PATTERNS_UPDATE", symbol, patterns: analysisResult.patterns });
                 }
               }
-            } catch (e) { /* Silent fail for pattern analysis */ }
+            } catch (e) { /* Silent fail */ }
           }
-        }, 10000); // 10s pattern analysis
+        }, 10000);
 
         return () => {
+          clearInterval(positionBroadcastInterval);
+          clearInterval(accountBroadcastInterval);
+          clearInterval(aiStatusBroadcastInterval);
           clearInterval(patternInterval);
           wsCleanup();
         };

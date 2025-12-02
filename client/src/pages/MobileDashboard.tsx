@@ -1,7 +1,7 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForexMarket } from "@/contexts/MarketContext";
-import { useTradingData } from "@/hooks/useTradingData";
+import { useTradingData, LivePosition } from "@/hooks/useTradingData";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
@@ -34,11 +34,24 @@ interface Position {
   stopLoss?: number;
   takeProfit?: number;
   openTime: string;
+  liveProfit?: number;
+  pipsGain?: number;
 }
 
 export default function MobileDashboard() {
   const { aiEnabled, setAiEnabled, account, setAccount } = useForexMarket();
-  const { prices, isConnected } = useTradingData();
+  const { 
+    prices, 
+    pricesMap,
+    isConnected, 
+    positions: wsPositions, 
+    accountInfo: wsAccountInfo,
+    aiStatus: wsAiStatus,
+    totalProfit: wsTotalProfit,
+    liveEquity: wsLiveEquity,
+    lastPositionUpdate,
+    getPrice
+  } = useTradingData();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
@@ -72,28 +85,64 @@ export default function MobileDashboard() {
   const metaApiAccountId = account?.metaApiAccountId || connectedAccount?.metaApiAccountId || null;
   const mt5AccountId = account?.mt5AccountId || connectedAccount?.id || null;
 
-  const { data: accountInfo, refetch: refetchAccount } = useQuery({
+  const { data: restAccountInfo, refetch: refetchAccount } = useQuery({
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
+    refetchInterval: 10000,
+    staleTime: 5000,
+  });
+
+  const { data: restPositions, refetch: refetchPositions } = useQuery({
+    queryKey: ['positions', metaApiAccountId],
+    queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : { positions: [] },
+    enabled: !!metaApiAccountId,
+    refetchInterval: 5000,
+    staleTime: 2000,
+  });
+
+  const { data: restAiStatus, refetch: refetchAiStatus } = useQuery<AIScannerStatus>({
+    queryKey: ['ai-scanner-status'],
+    queryFn: aiScannerApi.getStatus,
     refetchInterval: 3000,
     staleTime: 1000,
   });
 
-  const { data: positions, refetch: refetchPositions } = useQuery({
-    queryKey: ['positions', metaApiAccountId],
-    queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : { positions: [] },
-    enabled: !!metaApiAccountId,
-    refetchInterval: 1500,
-    staleTime: 500,
-  });
-
-  const { data: aiScannerStatus, refetch: refetchAiStatus } = useQuery<AIScannerStatus>({
-    queryKey: ['ai-scanner-status'],
-    queryFn: aiScannerApi.getStatus,
-    refetchInterval: 2000,
-    staleTime: 500,
-  });
+  const accountInfo = wsAccountInfo || restAccountInfo;
+  const aiScannerStatus = wsAiStatus || restAiStatus;
+  
+  const livePositions = useMemo(() => {
+    const basePositions = wsPositions.length > 0 ? wsPositions : (restPositions?.positions || []);
+    
+    return basePositions.map((pos: any) => {
+      const priceData = getPrice(pos.symbol);
+      if (!priceData) return pos;
+      
+      const currentPrice = pos.type?.includes('BUY') ? priceData.bid : priceData.ask;
+      
+      const isGold = pos.symbol?.includes('XAU');
+      const isSilver = pos.symbol?.includes('XAG');
+      const isJPY = pos.symbol?.includes('JPY');
+      
+      const pipMultiplier = isGold ? 1 : isSilver ? 1 : isJPY ? 100 : 10000;
+      const pipValue = isGold ? 10 : isSilver ? 50 : isJPY ? 0.0093 : 10;
+      
+      const priceDiff = pos.type?.includes('BUY') 
+        ? currentPrice - pos.openPrice 
+        : pos.openPrice - currentPrice;
+      
+      const pipsGain = priceDiff * pipMultiplier;
+      const liveProfit = pipsGain * pipValue * pos.volume;
+      
+      return {
+        ...pos,
+        currentPrice,
+        profit: Math.round(liveProfit * 100) / 100,
+        liveProfit: Math.round(liveProfit * 100) / 100,
+        pipsGain: Math.round(pipsGain * 10) / 10,
+      };
+    });
+  }, [wsPositions, restPositions, pricesMap, getPrice]);
 
   const { data: journalEntries, refetch: refetchJournal } = useQuery({
     queryKey: ['journal-entries', mt5AccountId],
@@ -356,12 +405,16 @@ export default function MobileDashboard() {
     }
   }, [aiScannerStatus, metaApiAccountId, setAiEnabled, refetchAiStatus, toast]);
 
-  const positionsList = positions?.positions || [];
-  const totalProfit = positionsList.reduce((sum: number, p: Position) => sum + (p.profit || 0), 0);
+  const positionsList = livePositions;
+  const totalProfit = useMemo(() => 
+    positionsList.reduce((sum: number, p: Position) => sum + (p.profit || 0), 0),
+    [positionsList]
+  );
   const profitablePositions = positionsList.filter((p: Position) => p.profit > 0);
   const readyToClosePositions = positionsList.filter((p: Position) => meetsVariableProfitThreshold(p));
   const balance = accountInfo?.balance || 0;
-  const equity = accountInfo?.equity || 0;
+  const liveEquity = useMemo(() => balance + totalProfit, [balance, totalProfit]);
+  const equity = liveEquity || accountInfo?.equity || 0;
   const freeMargin = accountInfo?.freeMargin || 0;
 
   const currentPrice = prices.find(p => p.symbol === selectedSymbol);

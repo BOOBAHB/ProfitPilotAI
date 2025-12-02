@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { tradingWS, WebSocketMessage } from '@/lib/websocket';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { tradingWS, WebSocketMessage, Position, AccountInfo, AIScannerStatus } from '@/lib/websocket';
 
 export interface PriceData {
   symbol: string;
@@ -47,6 +47,12 @@ export interface TradeClosedData {
   time: Date;
 }
 
+export interface LivePosition extends Position {
+  liveProfit: number;
+  liveProfitPercent: number;
+  pipsGain: number;
+}
+
 export function useTradingData() {
   const [prices, setPrices] = useState<Map<string, PriceData>>(new Map());
   const [patterns, setPatterns] = useState<PatternData[]>([]);
@@ -55,7 +61,61 @@ export function useTradingData() {
   const [tradeClosed, setTradeClosed] = useState<TradeClosedData | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [hasReceivedData, setHasReceivedData] = useState(false);
+  
+  const [rawPositions, setRawPositions] = useState<Position[]>([]);
+  const [accountInfo, setAccountInfo] = useState<AccountInfo | null>(null);
+  const [aiStatus, setAiStatus] = useState<AIScannerStatus | null>(null);
+  const [lastPositionUpdate, setLastPositionUpdate] = useState<number>(0);
+  const [lastAccountUpdate, setLastAccountUpdate] = useState<number>(0);
+  
   const mountedRef = useRef(true);
+  const pricesRef = useRef<Map<string, PriceData>>(new Map());
+
+  const livePositions = useMemo((): LivePosition[] => {
+    return rawPositions.map(pos => {
+      const priceData = pricesRef.current.get(pos.symbol);
+      
+      let currentPrice = pos.currentPrice;
+      if (priceData) {
+        currentPrice = pos.type.includes('BUY') ? priceData.bid : priceData.ask;
+      }
+      
+      const isGold = pos.symbol.includes('XAU');
+      const isSilver = pos.symbol.includes('XAG');
+      const isJPY = pos.symbol.includes('JPY');
+      
+      const pipMultiplier = isGold ? 1 : isSilver ? 1 : isJPY ? 100 : 10000;
+      const pipValue = isGold ? 10 : isSilver ? 50 : isJPY ? 0.0093 : 10;
+      
+      let priceDiff: number;
+      if (pos.type.includes('BUY')) {
+        priceDiff = currentPrice - pos.openPrice;
+      } else {
+        priceDiff = pos.openPrice - currentPrice;
+      }
+      
+      const pipsGain = priceDiff * pipMultiplier;
+      const liveProfit = pipsGain * pipValue * pos.volume;
+      const liveProfitPercent = (liveProfit / (pos.openPrice * pos.volume * 100000)) * 100;
+      
+      return {
+        ...pos,
+        currentPrice,
+        liveProfit: Math.round(liveProfit * 100) / 100,
+        liveProfitPercent: Math.round(liveProfitPercent * 100) / 100,
+        pipsGain: Math.round(pipsGain * 10) / 10,
+      };
+    });
+  }, [rawPositions, prices]);
+
+  const totalProfit = useMemo(() => {
+    return livePositions.reduce((sum, pos) => sum + pos.liveProfit, 0);
+  }, [livePositions]);
+
+  const liveEquity = useMemo(() => {
+    if (!accountInfo) return 0;
+    return accountInfo.balance + totalProfit;
+  }, [accountInfo, totalProfit]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -74,17 +134,14 @@ export function useTradingData() {
       
       switch (message.type) {
         case 'PRICE_UPDATE':
-          setPrices(prev => {
-            const newPrices = new Map(prev);
-            newPrices.set(message.symbol, {
-              symbol: message.symbol,
-              bid: message.bid,
-              ask: message.ask,
-              time: message.time,
-              source: message.source || 'metaapi',
-            });
-            return newPrices;
+          pricesRef.current.set(message.symbol, {
+            symbol: message.symbol,
+            bid: message.bid,
+            ask: message.ask,
+            time: message.time,
+            source: message.source || 'metaapi',
           });
+          setPrices(new Map(pricesRef.current));
           break;
 
         case 'PATTERN_DETECTED':
@@ -120,6 +177,20 @@ export function useTradingData() {
             time: new Date(),
           });
           break;
+
+        case 'POSITIONS_UPDATE':
+          setRawPositions(message.positions);
+          setLastPositionUpdate(Date.now());
+          break;
+
+        case 'ACCOUNT_UPDATE':
+          setAccountInfo(message.account);
+          setLastAccountUpdate(Date.now());
+          break;
+
+        case 'AI_STATUS_UPDATE':
+          setAiStatus(message.status);
+          break;
       }
     });
 
@@ -130,13 +201,14 @@ export function useTradingData() {
     };
   }, []);
 
-  const getPrice = useCallback((symbol: string) => prices.get(symbol), [prices]);
+  const getPrice = useCallback((symbol: string) => pricesRef.current.get(symbol), []);
   
   const clearTradeExecuted = useCallback(() => setTradeExecuted(null), []);
   const clearTradeClosed = useCallback(() => setTradeClosed(null), []);
 
   return {
     prices: Array.from(prices.values()),
+    pricesMap: prices,
     patterns,
     signals,
     tradeExecuted,
@@ -146,5 +218,14 @@ export function useTradingData() {
     isConnected,
     hasReceivedData,
     getPrice,
+    
+    positions: livePositions,
+    rawPositions,
+    accountInfo,
+    aiStatus,
+    totalProfit,
+    liveEquity,
+    lastPositionUpdate,
+    lastAccountUpdate,
   };
 }

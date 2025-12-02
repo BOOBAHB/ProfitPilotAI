@@ -1,9 +1,57 @@
+export interface Position {
+  id: string;
+  symbol: string;
+  type: string;
+  volume: number;
+  openPrice: number;
+  currentPrice: number;
+  profit: number;
+  swap: number;
+  commission: number;
+  stopLoss?: number;
+  takeProfit?: number;
+  openTime: string;
+}
+
+export interface AccountInfo {
+  balance: number;
+  equity: number;
+  margin: number;
+  freeMargin: number;
+  leverage: number;
+  currency: string;
+  broker: string;
+  server: string;
+  platform: string;
+}
+
+export interface AIScannerStatus {
+  isRunning: boolean;
+  autoExecute: boolean;
+  xauusdScalpingMode: boolean;
+  dailyTradeCount: number;
+  maxDailyTrades: number;
+  activeSignals: number;
+  totalSignals: number;
+  lastScanTime: string | null;
+  smartEngine?: {
+    config: any;
+    dailyStats: any;
+    activePositions: number;
+    positionsBySymbol: Record<string, number>;
+    features: any;
+  };
+}
+
 export type WebSocketMessage = 
   | { type: 'PRICE_UPDATE'; symbol: string; bid: number; ask: number; time: string; source?: 'metaapi' }
   | { type: 'PATTERN_DETECTED'; symbol: string; pattern: string; patternType: 'BULLISH' | 'BEARISH' | 'NEUTRAL'; confidence: number }
   | { type: 'TRADE_SIGNAL'; symbol: string; action: 'BUY' | 'SELL'; confidence: number; pattern: string }
   | { type: 'TRADE_EXECUTED'; trade: any }
-  | { type: 'TRADE_CLOSED'; trade: { symbol: string; type: string; volume: number; closePrice: number; profit: number } };
+  | { type: 'TRADE_CLOSED'; trade: { symbol: string; type: string; volume: number; closePrice: number; profit: number } }
+  | { type: 'POSITIONS_UPDATE'; positions: Position[] }
+  | { type: 'ACCOUNT_UPDATE'; account: AccountInfo }
+  | { type: 'AI_STATUS_UPDATE'; status: AIScannerStatus };
 
 type MessageHandler = (message: WebSocketMessage) => void;
 type ConnectionHandler = (connected: boolean) => void;
@@ -14,7 +62,7 @@ class TradingWebSocket {
   private connectionHandlers: Set<ConnectionHandler> = new Set();
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 10;
-  private reconnectDelay = 2000;
+  private reconnectDelay = 1000;
   private isConnectedState = false;
 
   connect() {
