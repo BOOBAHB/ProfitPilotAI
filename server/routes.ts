@@ -1257,7 +1257,17 @@ export async function registerRoutes(
       onAccountUpdate: (data: any) => {
         broadcast({
           type: "ACCOUNT_UPDATE",
-          ...data,
+          account: {
+            balance: data.balance,
+            equity: data.equity,
+            margin: data.margin,
+            freeMargin: data.freeMargin,
+            leverage: data.leverage,
+            currency: data.currency,
+            broker: data.broker,
+            server: data.server,
+            platform: data.platform
+          },
           realtime: true
         });
       },
