@@ -79,7 +79,7 @@ const DEFAULT_CONFIG: SmartTradeConfig = {
   useGridTrading: true,
   aggressiveMode: true,
   scalpingMode: true,
-  riskPerTrade: 0.02, // 2% risk per trade for higher pips
+  riskPerTrade: 0.01, // 1% risk per trade - REDUCED to improve win rate
   trailingStopPips: 10,
   breakEvenPips: 15,
   partialClosePercent: 50,

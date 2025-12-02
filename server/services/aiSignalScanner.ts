@@ -60,7 +60,8 @@ const XAUUSD_ONLY = ['XAUUSD'];
 const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
 const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
 const MIN_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for regular AI trading
-const MIN_CONFLUENCE_SCORE = 3; // Require at least 3 indicators in agreement for stronger signals
+const MIN_CONFLUENCE_SCORE = 4; // STRICT: Require 4+ indicators in agreement to reduce losing trades
+const MIN_PATTERN_CONFIDENCE = 0.75; // STRICT: Minimum 75% pattern confidence to generate signal
 
 // SAFE MODE RECOVERY CONFIGURATION
 const MAX_LOSS_PER_SYMBOL = 5.00; // Maximum $5 loss per symbol before hard stop
@@ -114,7 +115,7 @@ class AISignalScanner {
     useGridTrading: true,
     aggressiveMode: true,
     scalpingMode: true,
-    riskPerTrade: 0.02  // 2% risk per trade for higher pips
+    riskPerTrade: 0.01  // 1% risk per trade - REDUCED to improve win rate
   };
 
   setSignalCallback(callback: (signal: TradeSignal) => void) {
@@ -888,8 +889,10 @@ class AISignalScanner {
       }
 
       for (const pattern of patternAnalysis.patterns) {
-        // Pattern must have reasonable confidence and be directional
-        if (pattern.confidence >= 0.50 && pattern.type !== 'NEUTRAL') {
+        // STRICT: Pattern must have HIGH confidence and be directional
+        // Also require TRENDING market for better win rate
+        const isTrendingMarket = marketRegime.regime === 'TRENDING';
+        if (pattern.confidence >= MIN_PATTERN_CONFIDENCE && pattern.type !== 'NEUTRAL' && isTrendingMarket) {
           const adaptiveRisk = this.calculateAdaptiveRisk(
             symbol,
             pattern.type === 'BULLISH' ? 'BUY' : 'SELL',
@@ -935,14 +938,17 @@ class AISignalScanner {
       }
 
       // Also generate signals from indicator confluence (even without patterns)
-      if (result.signals.length === 0 && indicators.confluenceScore >= MIN_CONFLUENCE_SCORE) {
+      // STRICT: Only in TRENDING markets with STRONG direction
+      const isTrendingMarket = marketRegime.regime === 'TRENDING';
+      if (result.signals.length === 0 && indicators.confluenceScore >= MIN_CONFLUENCE_SCORE && isTrendingMarket) {
         const isStrongDirection = indicators.direction === 'STRONG_BUY' || indicators.direction === 'STRONG_SELL';
         const isBuyDirection = indicators.direction === 'STRONG_BUY' || indicators.direction === 'BUY';
         
-        // Require either strong direction or good confluence during optimal session
-        if (isStrongDirection || (tradingSession.isOptimal && indicators.confluenceScore >= 3)) {
+        // STRICT: Only trade STRONG direction signals in TRENDING markets
+        if (isStrongDirection && tradingSession.isOptimal) {
           const action = isBuyDirection ? 'BUY' : 'SELL';
-          const confidence = Math.min(0.85, 0.5 + (indicators.confluenceScore * 0.07));
+          // Higher base confidence for stricter signals
+          const confidence = Math.min(0.90, 0.6 + (indicators.confluenceScore * 0.06));
           
           const adaptiveRisk = this.calculateAdaptiveRisk(
             symbol,
@@ -998,6 +1004,15 @@ class AISignalScanner {
         );
 
         for (const opp of smartOpportunities) {
+          // STRICT: Only accept STRONG signals from smart engine
+          if (opp.signalStrength !== 'STRONG') continue;
+          
+          // STRICT: Require TRENDING market regime
+          if (opp.marketRegime?.regime !== 'TRENDING') continue;
+          
+          // STRICT: Require high confluence
+          if (opp.indicators?.confluenceScore < MIN_CONFLUENCE_SCORE) continue;
+          
           // Check if we can open more positions for this symbol
           const canOpen = smartTradingEngine.canOpenNewPosition(symbol);
           if (!canOpen.allowed) continue;
@@ -1272,22 +1287,22 @@ class AISignalScanner {
     return { grade, score };
   }
   
-  // Calculate adaptive risk percentage based on signal grade
+  // Calculate adaptive risk percentage based on signal grade - REDUCED FOR BETTER WIN RATE
   private getAdaptiveRiskPercent(grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F', isGold: boolean): number {
-    // A+ and A signals get higher risk for bigger profits
+    // REDUCED RISK - Lower risk per trade to preserve capital
     switch (grade) {
       case 'A+':
-        console.log('[AI Scanner] 🌟 A+ SIGNAL: Using 4% risk for maximum profit potential');
-        return 0.04; // 4% risk for exceptional signals
+        console.log('[AI Scanner] 🌟 A+ SIGNAL: Using 2% risk (reduced from 4%)');
+        return 0.02; // 2% risk for exceptional signals (was 4%)
       case 'A':
-        console.log('[AI Scanner] ⭐ A SIGNAL: Using 3% risk for enhanced profit');
-        return 0.03; // 3% risk for A-grade signals
+        console.log('[AI Scanner] ⭐ A SIGNAL: Using 1.5% risk (reduced from 3%)');
+        return 0.015; // 1.5% risk for A-grade signals (was 3%)
       case 'B':
-        return 0.02; // 2% standard risk
+        return 0.01; // 1% standard risk (was 2%)
       case 'C':
-        return 0.015; // 1.5% reduced risk for lower quality
+        return 0.008; // 0.8% reduced risk for lower quality
       default:
-        return 0.01; // 1% minimal risk
+        return 0.005; // 0.5% minimal risk
     }
   }
 
