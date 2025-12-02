@@ -3,6 +3,7 @@ import { getMetaApiService, hasMetaApiToken } from './metaapi';
 import { storage } from '../storage';
 import { smartTradingEngine, type TradeOpportunity, type PositionTracker, type SmartTradeConfig } from './smartTradingEngine';
 import { journalAnalysis } from './journalAnalysis';
+import { createLearningEngine } from './learningEngine';
 
 export interface TradeSignal {
   id: string;
@@ -1734,6 +1735,36 @@ class AISignalScanner {
       }
     }
 
+    // LEARNING ENGINE CHECK - Block patterns that have performed poorly
+    try {
+      const learningEngine = createLearningEngine(this.metaApiAccountId);
+      const learningCheck = await learningEngine.checkBeforeTrade({
+        symbol: signal.symbol,
+        tradeDirection: signal.action,
+        marketRegime: signal.marketRegime.regime,
+        tradingSession: this.getCurrentTradingSession(),
+        setupType: signal.pattern,
+      });
+      
+      if (!learningCheck.canTrade) {
+        console.log(`[AI Scanner] 🧠 LEARNING BLOCK: ${signal.symbol} ${signal.action} - ${learningCheck.reason}`);
+        return;
+      }
+      
+      if (learningCheck.reason) {
+        console.log(`[AI Scanner] 🧠 Learning note: ${learningCheck.reason}`);
+      }
+      
+      // Apply positive TP adjustment only (boost winning patterns)
+      if (learningCheck.tpMultiplierAdjustment > 0) {
+        const originalTP = signal.adaptiveTP;
+        signal.adaptiveTP = signal.adaptiveTP * (1 + learningCheck.tpMultiplierAdjustment);
+        console.log(`[AI Scanner] 🧠 Learning boosted TP: ${originalTP.toFixed(1)} -> ${signal.adaptiveTP.toFixed(1)} pips (winning pattern)`);
+      }
+    } catch (learningError) {
+      console.log('[AI Scanner] Learning check skipped:', learningError instanceof Error ? learningError.message : 'Unknown error');
+    }
+
     try {
       console.log('[AI Scanner] 🚀 Executing trade:', signal.symbol, signal.action, 
         this.xauusdScalpingMode ? '(GOLD MODE - 95% conf)' : '');
@@ -1921,6 +1952,16 @@ class AISignalScanner {
     }
 
     return { close: false, reason: '' };
+  }
+
+  private getCurrentTradingSession(): string {
+    const hour = new Date().getUTCHours();
+    
+    if (hour >= 0 && hour < 8) return 'ASIAN';
+    if (hour >= 8 && hour < 13) return 'LONDON';
+    if (hour >= 13 && hour < 17) return 'OVERLAP';
+    if (hour >= 17 && hour < 22) return 'NEWYORK';
+    return 'OVERNIGHT';
   }
 
   getSignalHistory(): TradeSignal[] {

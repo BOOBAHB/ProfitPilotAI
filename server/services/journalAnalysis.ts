@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import type { TradeJournalEntry, InsertTradeJournalEntry, InsertTradeJournalInsight } from "@shared/schema";
+import { createLearningEngine } from "./learningEngine";
 
 export interface TradeData {
   positionId: string;
@@ -297,9 +298,41 @@ class JournalAnalysisService {
     const updatedEntry = await storage.getJournalEntry(entry.id);
     if (updatedEntry) {
       await this.updateInsights(entry.mt5AccountId, updatedEntry);
+      
+      await this.recordToLearningEngine(entry.mt5AccountId, updatedEntry);
     }
     
     return updatedEntry;
+  }
+
+  private async recordToLearningEngine(mt5AccountId: string, entry: TradeJournalEntry): Promise<void> {
+    try {
+      const hasRequiredContext = entry.marketCondition && entry.tradingSession && entry.setupType;
+      if (!hasRequiredContext) {
+        console.log('[JournalAnalysis] Skipping learning update - missing required context (regime/session/setup)');
+        return;
+      }
+      
+      const learningEngine = createLearningEngine(mt5AccountId);
+      const profit = parseFloat(entry.profit || '0');
+      const isWin = profit > 0;
+      
+      await learningEngine.recordTradeOutcome(
+        {
+          symbol: entry.symbol,
+          tradeDirection: entry.tradeType as 'BUY' | 'SELL',
+          marketRegime: entry.marketCondition || undefined,
+          tradingSession: entry.tradingSession || undefined,
+          setupType: entry.setupType || undefined,
+        },
+        {
+          profit,
+          isWin,
+        }
+      );
+    } catch (error) {
+      console.error('[JournalAnalysis] Failed to record to learning engine:', error);
+    }
   }
 
   async updateInsights(mt5AccountId: string, entry: TradeJournalEntry): Promise<void> {

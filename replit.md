@@ -128,3 +128,12 @@ Each detected pattern includes confidence score, type classification, and recomm
 - Meta image plugin for OpenGraph tags
 
 **Environment Configuration**: Requires `DATABASE_URL` for PostgreSQL connection. Optional MetaAPI token for MT5 integration. Uses standard Node.js environment variable loading.
+
+**Continuous Learning Engine** (`server/services/learningEngine.ts`): AI learns from past trade outcomes to improve future decisions:
+- **Trade Signatures**: Stores performance patterns by symbol, direction, market regime, trading session, and setup type in `trade_learning_signatures` table
+- **Adaptive Blocking**: Patterns with negative performance history (4+ consecutive losses, <25% win rate after 8 trades, or $50+ net loss after 6 trades) are automatically blacklisted for 24 hours
+- **Win Rate Tracking**: Calculates running win rate, average win/loss amounts, and streak tracking per signature
+- **24-Hour Reset**: After cooldown period, all metrics are reset to zero for a fresh start
+- **Context-Aware Matching**: Only matches signatures with the same context (regime/session/setup) - null-context rows are ignored when richer context is provided
+- **Journal Integration**: Trades are recorded to learning engine only when full context (marketCondition, tradingSession, setupType) is available
+- **Scanner Integration**: Before trade execution, the learning engine checks if the pattern is blacklisted or has negative performance - blocks trades accordingly
