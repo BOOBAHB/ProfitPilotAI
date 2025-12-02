@@ -3,6 +3,7 @@ import { getMetaApiService, hasMetaApiToken } from './metaapi';
 import { storage } from '../storage';
 import { smartTradingEngine, type TradeOpportunity, type PositionTracker, type SmartTradeConfig } from './smartTradingEngine';
 import { journalAnalysis } from './journalAnalysis';
+import { goldExpertAdvisor, type GoldSignal } from './goldExpertAdvisor';
 
 export interface TradeSignal {
   id: string;
@@ -748,14 +749,20 @@ class AISignalScanner {
       this.lastTradeDate = today;
     }
 
-    // Gold-only mode = XAUUSD only, Regular mode = Forex pairs (NO GOLD)
-    const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS_NO_GOLD;
-    
-    // Both modes require extremely high quality signals - 98% confidence minimum
-    const minConfidence = this.xauusdScalpingMode ? 0.95 : MIN_CONFIDENCE_THRESHOLD;
-
     console.log('[AI Scanner] ═══════════════════════════════════════');
-    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'GOLD ONLY MODE (95% conf)' : 'FOREX ONLY MODE (no gold, 98% conf)', 'scan at', new Date().toISOString());
+    
+    // GOLD EXPERT ADVISOR MODE - Professional institutional-grade gold trading
+    if (this.xauusdScalpingMode) {
+      console.log('[AI Scanner] 🥇 GOLD EXPERT ADVISOR MODE - Professional Trading');
+      await this.runGoldExpertAdvisorScan();
+      return;
+    }
+
+    // FOREX ONLY MODE - Regular forex pairs (NO GOLD)
+    const activeSymbols = FOREX_SYMBOLS_NO_GOLD;
+    const minConfidence = MIN_CONFIDENCE_THRESHOLD;
+
+    console.log('[AI Scanner] Running FOREX ONLY MODE (no gold, 98% conf) scan at', new Date().toISOString());
     
     // Stagger requests to avoid rate limits (100ms between symbols)
     for (let i = 0; i < activeSymbols.length; i++) {
@@ -815,6 +822,157 @@ class AISignalScanner {
     await this.monitorOpenPositions();
 
     console.log('[AI Scanner] Scan complete - Active signals:', this.signalHistory.filter(s => !s.executed).length);
+  }
+
+  // GOLD EXPERT ADVISOR - Professional institutional-grade gold trading
+  private async runGoldExpertAdvisorScan(): Promise<void> {
+    try {
+      // Initialize Gold EA with account details
+      if (this.metaApiAccountId) {
+        goldExpertAdvisor.setAccountId(this.metaApiAccountId);
+        goldExpertAdvisor.setBalance(this.accountBalance);
+      }
+
+      // Run professional gold analysis
+      const goldSignal = await goldExpertAdvisor.analyzeGold();
+      
+      if (goldSignal && goldSignal.confidence >= 0.95) {
+        // Convert Gold EA signal to standard TradeSignal format
+        const signal: TradeSignal = {
+          id: goldSignal.id,
+          symbol: 'XAUUSD',
+          action: goldSignal.action,
+          confidence: goldSignal.confidence,
+          confluenceScore: goldSignal.multiTimeframeAlignment.alignmentScore >= 80 ? 5 : 
+                           goldSignal.multiTimeframeAlignment.alignmentScore >= 60 ? 4 : 3,
+          pattern: `Gold EA: ${goldSignal.strategy} - ${goldSignal.reason}`,
+          indicators: {
+            rsi: { value: 50, signal: 'NEUTRAL' },
+            macd: { histogram: 0, signal: 'NEUTRAL', macdLine: 0, signalLine: 0 },
+            bollinger: { upper: 0, middle: 0, lower: 0, bandwidth: 0, position: 'MIDDLE', squeeze: false },
+            stochastic: { k: 50, d: 50, signal: 'NEUTRAL' },
+            adx: { adx: 25, plusDI: 25, minusDI: 25, trendStrength: 'MODERATE' },
+            confluenceScore: 5,
+            direction: goldSignal.action === 'BUY' ? 'STRONG_BUY' : 'STRONG_SELL'
+          },
+          marketRegime: {
+            regime: 'TRENDING',
+            trendDirection: goldSignal.action === 'BUY' ? 'UP' : 'DOWN',
+            volatilityLevel: 'MEDIUM',
+            recommendedStrategy: goldSignal.strategy,
+            confidence: goldSignal.confidence
+          },
+          adaptiveTP: Math.abs(goldSignal.takeProfit - goldSignal.entryPrice),
+          adaptiveSL: Math.abs(goldSignal.entryPrice - goldSignal.stopLoss),
+          atrValue: goldSignal.atrValue,
+          probability: goldSignal.confidence,
+          riskRewardRatio: goldSignal.riskRewardRatio,
+          grade: goldSignal.confidence >= 0.95 ? 'A+' : 'A',
+          gradeScore: goldSignal.confidence * 100,
+          timestamp: goldSignal.timestamp,
+          executed: false,
+          reason: goldSignal.reason,
+          signalStrength: 'STRONG'
+        };
+
+        const emoji = signal.action === 'BUY' ? '🟢' : '🔴';
+        console.log(`[Gold EA] ${emoji} EXPERT SIGNAL: XAUUSD ${signal.action}`);
+        console.log(`[Gold EA] Strategy: ${goldSignal.strategy} | R:R: 1:${goldSignal.riskRewardRatio.toFixed(2)}`);
+        console.log(`[Gold EA] Session: ${goldSignal.sessionQuality} | MTF: ${goldSignal.multiTimeframeAlignment.recommendation}`);
+        
+        if (goldSignal.smartMoneySignal) {
+          console.log(`[Gold EA] 🏦 SMC: ${goldSignal.smartMoneySignal.type} @ ${goldSignal.smartMoneySignal.level.toFixed(2)}`);
+        }
+
+        this.signalHistory.unshift(signal);
+        if (this.signalHistory.length > 100) {
+          this.signalHistory.pop();
+        }
+
+        if (this.onSignalCallback) {
+          this.onSignalCallback(signal);
+        }
+
+        if (this.autoExecute && this.canExecuteTrade('XAUUSD')) {
+          await this.executeGoldEASignal(goldSignal);
+        }
+      } else {
+        console.log('[Gold EA] ⏸️ No high-quality gold signal detected');
+      }
+
+      await this.monitorOpenPositions();
+      
+    } catch (error) {
+      console.error('[Gold EA] Expert Advisor scan error:', error);
+    }
+  }
+
+  // Execute Gold EA signal with professional risk management
+  private async executeGoldEASignal(signal: GoldSignal): Promise<void> {
+    if (!this.metaApiAccountId) return;
+
+    try {
+      console.log('[Gold EA] 🚀 Executing professional gold trade...');
+      
+      const metaApi = getMetaApiService();
+      
+      // Use Gold EA calculated lot size and levels
+      const result = await metaApi.executeTrade(
+        this.metaApiAccountId,
+        'XAUUSD',
+        signal.action,
+        signal.lotSize,
+        signal.stopLoss,
+        signal.takeProfit
+      );
+
+      if (result?.positionId) {
+        console.log('[Gold EA] ✅ Trade executed successfully');
+        console.log(`[Gold EA] Position ID: ${result.positionId}`);
+        console.log(`[Gold EA] Entry: $${signal.entryPrice.toFixed(2)} | SL: $${signal.stopLoss.toFixed(2)} | TP: $${signal.takeProfit.toFixed(2)}`);
+        
+        this.dailyTradeCount++;
+        
+        // Track position with proper PositionTracker type
+        this.activePositions.set(result.positionId, {
+          symbol: 'XAUUSD',
+          positionId: result.positionId,
+          type: signal.action,
+          openPrice: signal.entryPrice,
+          currentPrice: signal.entryPrice,
+          lotSize: signal.lotSize,
+          profit: 0,
+          profitPips: 0,
+          profitPercent: 0,
+          peakProfit: 0,
+          peakProfitPercent: 0,
+          trailDownActive: false,
+          trailDownThreshold: 40,
+          openTime: new Date(),
+          hasTrailingStop: false,
+          trailingStopPrice: null,
+          hasBreakEven: false,
+          partialClosed: false,
+          gridLevel: 0,
+          dcaLevel: 0
+        });
+
+        // Log Gold EA trade details
+        console.log(`[Gold EA] 📊 Trade Details: ${signal.strategy} strategy, Session: ${signal.sessionQuality}`);
+
+        if (this.onTradeExecutedCallback) {
+          this.onTradeExecutedCallback({
+            positionId: result.positionId,
+            symbol: 'XAUUSD',
+            action: signal.action,
+            lotSize: signal.lotSize,
+            strategy: signal.strategy
+          });
+        }
+      }
+    } catch (error) {
+      console.error('[Gold EA] Trade execution failed:', error);
+    }
   }
 
   private async scanSymbol(symbol: string): Promise<ScanResult> {
