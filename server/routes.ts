@@ -1326,9 +1326,39 @@ export async function registerRoutes(
         const forexSymbols = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY', 'USDCAD', 'USDCHF', 'NZDUSD', 'XAGUSD'];
         const symbols = forexSymbols;
         
-        // ULTRA-FAST position broadcast - 50ms for maximum responsiveness
+        // ULTRA-FAST position broadcast with LIVE PRICE COMPUTATION
         let positionCache: any[] = [];
         let lastPositionFetch = 0;
+        const livePriceCache: Map<string, { bid: number; ask: number; time: number }> = new Map();
+        
+        // Fast price polling for position symbols - get real-time prices
+        const pricePollingInterval = setInterval(async () => {
+          try {
+            // Get unique symbols from positions
+            const positionSymbols = new Set(positionCache.map((p: any) => p.symbol));
+            if (positionSymbols.size === 0) return;
+            
+            // Fetch prices for each position symbol
+            for (const symbol of positionSymbols) {
+              try {
+                const price = await metaApi.getSymbolPrice(metaApiAccountId, symbol);
+                if (price) {
+                  livePriceCache.set(symbol, { bid: price.bid, ask: price.ask, time: Date.now() });
+                  
+                  // Broadcast price update for this symbol
+                  broadcast({
+                    type: "PRICE_UPDATE",
+                    symbol,
+                    bid: price.bid,
+                    ask: price.ask,
+                    time: new Date().toISOString(),
+                    source: 'metaapi'
+                  });
+                }
+              } catch (e) { /* Silent fail for individual symbol */ }
+            }
+          } catch (e) { /* Silent fail */ }
+        }, 200); // Poll prices every 200ms for position symbols
         
         const positionBroadcastInterval = setInterval(async () => {
           try {
@@ -1347,16 +1377,40 @@ export async function registerRoutes(
               }
             }
             
-            // Always broadcast positions with analytics merged in
+            // Always broadcast positions with LIVE PRICES and analytics
             if (positionCache.length > 0) {
-              // Get analytics from AI scanner for peak profit, trail-down, etc.
               const analytics = aiSignalScanner.getPositionAnalytics();
               
-              // Merge analytics with positions
-              const positionsWithAnalytics = positionCache.map((p: any) => {
+              // Compute live profit using cached prices
+              const positionsWithLivePrices = positionCache.map((p: any) => {
+                const priceData = livePriceCache.get(p.symbol);
                 const posAnalytics = analytics.get(p.id);
+                
+                // Use live price if available, otherwise use position's current price
+                let currentPrice = p.currentPrice;
+                let liveProfit = p.profit;
+                
+                if (priceData) {
+                  currentPrice = p.type?.includes('BUY') ? priceData.bid : priceData.ask;
+                  
+                  // Recompute profit from live price
+                  const isGold = p.symbol?.includes('XAU');
+                  const isSilver = p.symbol?.includes('XAG');
+                  const isJPY = p.symbol?.includes('JPY');
+                  const pipMultiplier = isGold ? 1 : isSilver ? 1 : isJPY ? 100 : 10000;
+                  const pipValue = isGold ? 10 : isSilver ? 50 : isJPY ? 0.0093 : 10;
+                  
+                  const priceDiff = p.type?.includes('BUY') 
+                    ? currentPrice - p.openPrice 
+                    : p.openPrice - currentPrice;
+                  const pipsGain = priceDiff * pipMultiplier;
+                  liveProfit = Math.round(pipsGain * pipValue * p.volume * 100) / 100;
+                }
+                
                 return {
                   ...p,
+                  currentPrice,
+                  profit: liveProfit,
                   profitPercent: posAnalytics?.profitPercent || 0,
                   peakProfit: posAnalytics?.peakProfit || 0,
                   peakProfitPercent: posAnalytics?.peakProfitPercent || 0,
@@ -1368,7 +1422,7 @@ export async function registerRoutes(
               
               broadcast({
                 type: "POSITIONS_UPDATE",
-                positions: positionsWithAnalytics
+                positions: positionsWithLivePrices
               });
             }
           } catch (e) { /* Silent fail for position updates */ }
@@ -1447,6 +1501,7 @@ export async function registerRoutes(
         }, 10000);
 
         return () => {
+          clearInterval(pricePollingInterval);
           clearInterval(positionBroadcastInterval);
           clearInterval(accountBroadcastInterval);
           clearInterval(aiStatusBroadcastInterval);
