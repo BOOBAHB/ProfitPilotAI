@@ -912,6 +912,59 @@ class AISignalScanner {
     if (!this.metaApiAccountId) return;
 
     try {
+      // Check if this is a BULK MODE signal
+      if (signal.bulkMode && signal.bulkPositions && signal.bulkPositions > 1) {
+        console.log('[Gold EA] 💎 ═══════════════════════════════════════════════════');
+        console.log('[Gold EA] 💎 BULK MODE EXECUTION - Maximum Profits!');
+        console.log(`[Gold EA] 💎 Opening ${signal.bulkPositions} positions at once`);
+        console.log('[Gold EA] 💎 ═══════════════════════════════════════════════════');
+        
+        const bulkResult = await goldExpertAdvisor.executeBulkEntry(signal);
+        
+        if (bulkResult.success) {
+          this.dailyTradeCount += bulkResult.positionIds.length;
+          
+          // Track all bulk positions
+          for (const positionId of bulkResult.positionIds) {
+            this.activePositions.set(positionId, {
+              symbol: 'XAUUSD',
+              positionId,
+              type: signal.action,
+              openPrice: signal.entryPrice,
+              currentPrice: signal.entryPrice,
+              lotSize: signal.lotSize * 1.5, // Bulk lot size
+              profit: 0,
+              profitPips: 0,
+              profitPercent: 0,
+              peakProfit: 0,
+              peakProfitPercent: 0,
+              trailDownActive: false,
+              trailDownThreshold: 40,
+              openTime: new Date(),
+              hasTrailingStop: false,
+              trailingStopPrice: null,
+              hasBreakEven: false,
+              partialClosed: false,
+              gridLevel: 0,
+              dcaLevel: 0
+            });
+          }
+          
+          if (this.onTradeExecutedCallback) {
+            this.onTradeExecutedCallback({
+              positionId: bulkResult.positionIds[0],
+              symbol: 'XAUUSD',
+              action: signal.action,
+              lotSize: signal.lotSize * signal.bulkPositions,
+              strategy: `BULK_${signal.strategy}`,
+              bulkCount: bulkResult.positionIds.length
+            });
+          }
+        }
+        return;
+      }
+      
+      // Standard single trade execution
       console.log('[Gold EA] 🚀 Executing professional gold trade...');
       
       const metaApi = getMetaApiService();

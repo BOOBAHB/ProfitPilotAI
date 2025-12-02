@@ -9,6 +9,7 @@ import { fromZodError } from "zod-validation-error";
 import { metaApiCache } from "./services/metaapiCache";
 import { MetaApiStreamService, type TickData } from "./services/metaapiStream";
 import { aiSignalScanner, type TradeSignal } from "./services/aiSignalScanner";
+import { goldExpertAdvisor } from "./services/goldExpertAdvisor";
 import { encrypt, decrypt, isEncrypted } from "./utils/encryption";
 
 // Store active WebSocket connections
@@ -1166,6 +1167,72 @@ export async function registerRoutes(
       status: aiSignalScanner.getStatus()
     });
   });
+
+  // ==================== GOLD EA BULK TRADING ROUTES ====================
+  
+  // Get Gold EA bulk position status
+  app.get("/api/gold-ea/bulk-status", (req, res) => {
+    try {
+      const status = goldExpertAdvisor.getBulkPositionStatus();
+      const config = goldExpertAdvisor.getConfig();
+      res.json({
+        ...status,
+        bulkConfig: config.bulkTrading
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  // Close all Gold EA bulk positions
+  app.post("/api/gold-ea/bulk-close", async (req, res) => {
+    try {
+      const { reason } = req.body;
+      const result = await goldExpertAdvisor.closeAllBulkPositions(reason || 'Manual bulk close');
+      
+      // Broadcast bulk close event
+      broadcast({
+        type: "GOLD_BULK_CLOSED",
+        data: result
+      });
+      
+      res.json({ 
+        success: true, 
+        ...result,
+        message: `Closed ${result.closed} bulk positions`
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  // Update Gold EA bulk trading config
+  app.post("/api/gold-ea/bulk-config", (req, res) => {
+    try {
+      const { enabled, minAIScoreForBulk, positionsPerBulk, lotSizeMultiplier } = req.body;
+      
+      const currentConfig = goldExpertAdvisor.getConfig();
+      const updatedBulkConfig = {
+        ...currentConfig.bulkTrading,
+        ...(enabled !== undefined && { enabled }),
+        ...(minAIScoreForBulk !== undefined && { minAIScoreForBulk }),
+        ...(positionsPerBulk !== undefined && { positionsPerBulk }),
+        ...(lotSizeMultiplier !== undefined && { lotSizeMultiplier })
+      };
+      
+      goldExpertAdvisor.updateConfig({ bulkTrading: updatedBulkConfig });
+      
+      res.json({ 
+        success: true, 
+        message: 'Bulk trading configuration updated',
+        bulkConfig: updatedBulkConfig
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  // ==================== END GOLD EA BULK TRADING ROUTES ====================
 
   // Get signal history
   app.get("/api/ai-scanner/signals", (req, res) => {

@@ -38,6 +38,9 @@ export interface GoldSignal {
   volatilityRegime?: string;
   divergenceDetected?: string | null;
   patternWinRate?: number;
+  // Bulk trading mode
+  bulkMode?: boolean;
+  bulkPositions?: number;
 }
 
 export type GoldStrategy = 
@@ -229,7 +232,36 @@ class GoldExpertAdvisor {
     minPatternWinRate: 0.40,        // 40% minimum pattern win rate (raised from 35%)
     patternMemoryThreshold: 5,      // Only need 5 trades to evaluate pattern (reduced from 10)
     allowAcceptableEntry: false,    // Only PREMIUM and STANDARD entries allowed
+    
+    // BULK TRADING MODE - Big profits on exceptional signals
+    bulkTrading: {
+      enabled: true,                  // Enable bulk trading mode
+      minAIScoreForBulk: 85,          // Minimum AI score to trigger bulk mode (85+/100)
+      minConfidenceForBulk: 0.96,     // Minimum confidence for bulk (96%+)
+      requirePremiumEntry: true,      // Only PREMIUM entries qualify for bulk
+      requirePrimeSession: true,      // Only during London-NY overlap
+      
+      // Position sizing for bulk
+      positionsPerBulk: 3,            // Open 3 positions at once
+      lotSizeMultiplier: 1.5,         // 1.5x normal lot size per position
+      maxBulkPositions: 6,            // Maximum 6 bulk positions at once (2 bulk entries)
+      
+      // Bulk close settings
+      bulkTakeProfitMultiplier: 1.2,  // Close all when avg profit reaches 1.2x normal TP
+      bulkStopLossMultiplier: 0.8,    // Close all if avg loss hits 0.8x normal SL
+      trailingProfitLock: 0.5,        // Lock in 50% of max profit with trailing
+    }
   };
+  
+  // Track active bulk positions
+  private activeBulkPositions: Array<{
+    id: string;
+    entryPrice: number;
+    lotSize: number;
+    stopLoss: number;
+    takeProfit: number;
+    openTime: Date;
+  }> = [];
 
   setAccountId(accountId: string) {
     this.metaApiAccountId = accountId;
@@ -247,6 +279,208 @@ class GoldExpertAdvisor {
 
   getConfig() {
     return this.config;
+  }
+
+  // ============================================
+  // BULK TRADING MODE - Maximum profits on exceptional signals
+  // ============================================
+  
+  private shouldUseBulkMode(
+    aiScore: number, 
+    confidence: number, 
+    entryQuality: string, 
+    sessionQuality: string
+  ): boolean {
+    if (!this.config.bulkTrading.enabled) return false;
+    
+    const bulk = this.config.bulkTrading;
+    
+    // Check all conditions for bulk mode
+    const meetsAIScore = aiScore >= bulk.minAIScoreForBulk;
+    const meetsConfidence = confidence >= bulk.minConfidenceForBulk;
+    const meetsPremiumEntry = !bulk.requirePremiumEntry || entryQuality === 'PREMIUM';
+    const meetsPrimeSession = !bulk.requirePrimeSession || sessionQuality === 'PRIME';
+    const hasCapacity = this.activeBulkPositions.length < bulk.maxBulkPositions;
+    
+    const qualifies = meetsAIScore && meetsConfidence && meetsPremiumEntry && meetsPrimeSession && hasCapacity;
+    
+    if (qualifies) {
+      console.log(`[Gold EA] 💎 ═══════════════════════════════════════════════════`);
+      console.log(`[Gold EA] 💎 BULK MODE ACTIVATED - Exceptional Signal Detected!`);
+      console.log(`[Gold EA] 💎 AI Score: ${aiScore.toFixed(0)}/100 (need ${bulk.minAIScoreForBulk}+)`);
+      console.log(`[Gold EA] 💎 Confidence: ${(confidence * 100).toFixed(1)}% (need ${(bulk.minConfidenceForBulk * 100).toFixed(0)}%+)`);
+      console.log(`[Gold EA] 💎 Entry Quality: ${entryQuality}`);
+      console.log(`[Gold EA] 💎 Session: ${sessionQuality}`);
+      console.log(`[Gold EA] 💎 Opening ${bulk.positionsPerBulk} positions at ${bulk.lotSizeMultiplier}x lot size!`);
+      console.log(`[Gold EA] 💎 ═══════════════════════════════════════════════════`);
+    }
+    
+    return qualifies;
+  }
+  
+  async executeBulkEntry(signal: GoldSignal): Promise<{ success: boolean; positionIds: string[] }> {
+    if (!this.metaApiAccountId) {
+      return { success: false, positionIds: [] };
+    }
+    
+    const bulk = this.config.bulkTrading;
+    const positionIds: string[] = [];
+    const bulkLotSize = Math.round(signal.lotSize * bulk.lotSizeMultiplier * 100) / 100;
+    
+    console.log(`[Gold EA] 💎 Executing BULK ENTRY: ${bulk.positionsPerBulk}x ${bulkLotSize} lots`);
+    
+    const metaApi = getMetaApiService();
+    
+    for (let i = 0; i < bulk.positionsPerBulk; i++) {
+      try {
+        // Slight price variation for each position to avoid same-tick execution
+        const priceOffset = i * 0.05; // $0.05 increments
+        const adjustedEntry = signal.action === 'BUY' 
+          ? signal.entryPrice + priceOffset 
+          : signal.entryPrice - priceOffset;
+        
+        const result = await metaApi.executeTrade(
+          this.metaApiAccountId,
+          this.SYMBOL,
+          signal.action,
+          bulkLotSize,
+          signal.stopLoss,
+          signal.takeProfit
+        );
+        
+        if (result && result.positionId) {
+          positionIds.push(result.positionId);
+          
+          // Track bulk position
+          this.activeBulkPositions.push({
+            id: result.positionId,
+            entryPrice: adjustedEntry,
+            lotSize: bulkLotSize,
+            stopLoss: signal.stopLoss,
+            takeProfit: signal.takeProfit,
+            openTime: new Date()
+          });
+          
+          console.log(`[Gold EA] 💎 Bulk position ${i + 1}/${bulk.positionsPerBulk} opened: ${result.positionId}`);
+        }
+        
+        // Small delay between orders
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
+      } catch (error) {
+        console.error(`[Gold EA] ❌ Bulk position ${i + 1} failed:`, error);
+      }
+    }
+    
+    const totalLots = bulkLotSize * positionIds.length;
+    console.log(`[Gold EA] 💎 BULK ENTRY COMPLETE: ${positionIds.length}/${bulk.positionsPerBulk} positions, ${totalLots} total lots`);
+    
+    return { success: positionIds.length > 0, positionIds };
+  }
+  
+  async closeAllBulkPositions(reason: string = 'Manual close'): Promise<{ closed: number; totalProfit: number }> {
+    if (!this.metaApiAccountId || this.activeBulkPositions.length === 0) {
+      return { closed: 0, totalProfit: 0 };
+    }
+    
+    console.log(`[Gold EA] 💰 ═══════════════════════════════════════════════════`);
+    console.log(`[Gold EA] 💰 BULK CLOSE - Closing ${this.activeBulkPositions.length} positions`);
+    console.log(`[Gold EA] 💰 Reason: ${reason}`);
+    console.log(`[Gold EA] 💰 ═══════════════════════════════════════════════════`);
+    
+    const metaApi = getMetaApiService();
+    let closedCount = 0;
+    let totalProfit = 0;
+    
+    for (const position of this.activeBulkPositions) {
+      try {
+        await metaApi.closePosition(this.metaApiAccountId, position.id);
+        closedCount++;
+        console.log(`[Gold EA] 💰 Closed position ${position.id}`);
+        
+        // Small delay between closes
+        await new Promise(resolve => setTimeout(resolve, 50));
+        
+      } catch (error) {
+        console.error(`[Gold EA] ❌ Failed to close ${position.id}:`, error);
+      }
+    }
+    
+    // Clear tracked positions
+    this.activeBulkPositions = [];
+    
+    const emoji = totalProfit >= 0 ? '🎉' : '😞';
+    console.log(`[Gold EA] ${emoji} BULK CLOSE COMPLETE: ${closedCount} positions, $${totalProfit.toFixed(2)} total P/L`);
+    
+    return { closed: closedCount, totalProfit };
+  }
+  
+  async manageBulkPositions(currentPrice: number): Promise<void> {
+    if (this.activeBulkPositions.length === 0) return;
+    
+    const bulk = this.config.bulkTrading;
+    
+    // Calculate average entry and current P/L
+    const avgEntry = this.activeBulkPositions.reduce((sum, p) => sum + p.entryPrice, 0) / this.activeBulkPositions.length;
+    const avgSL = this.activeBulkPositions[0].stopLoss;
+    const avgTP = this.activeBulkPositions[0].takeProfit;
+    const totalLots = this.activeBulkPositions.reduce((sum, p) => sum + p.lotSize, 0);
+    
+    // Determine if positions are BUY or SELL based on SL position
+    const isBuy = avgSL < avgEntry;
+    
+    // Calculate current profit/loss per pip
+    const priceDiff = isBuy ? (currentPrice - avgEntry) : (avgEntry - currentPrice);
+    const targetProfit = Math.abs(avgTP - avgEntry);
+    const targetLoss = Math.abs(avgEntry - avgSL);
+    
+    // Check bulk take profit (close all when avg profit reaches target)
+    const bulkTPLevel = targetProfit * bulk.bulkTakeProfitMultiplier;
+    if (priceDiff >= bulkTPLevel) {
+      console.log(`[Gold EA] 💎 Bulk TP triggered at $${currentPrice.toFixed(2)} (+$${priceDiff.toFixed(2)})`);
+      await this.closeAllBulkPositions(`Bulk Take Profit (+$${priceDiff.toFixed(2)})`);
+      return;
+    }
+    
+    // Check bulk stop loss (close all if avg loss hits threshold)
+    const bulkSLLevel = targetLoss * bulk.bulkStopLossMultiplier;
+    if (priceDiff <= -bulkSLLevel) {
+      console.log(`[Gold EA] 💎 Bulk SL triggered at $${currentPrice.toFixed(2)} (-$${Math.abs(priceDiff).toFixed(2)})`);
+      await this.closeAllBulkPositions(`Bulk Stop Loss (-$${Math.abs(priceDiff).toFixed(2)})`);
+      return;
+    }
+    
+    // Trailing profit lock - if we've made good profit, lock in 50%
+    if (priceDiff > targetProfit * 0.5) {
+      const lockLevel = priceDiff * bulk.trailingProfitLock;
+      if (priceDiff - lockLevel > targetProfit * 0.3) {
+        // Price has retraced 50% of max profit, close to lock in gains
+        console.log(`[Gold EA] 💎 Profit lock triggered - locking in gains`);
+        await this.closeAllBulkPositions(`Trailing Profit Lock (+$${priceDiff.toFixed(2)})`);
+        return;
+      }
+    }
+  }
+  
+  getBulkPositionStatus(): { 
+    active: boolean; 
+    positions: number; 
+    totalLots: number;
+    avgEntry: number;
+  } {
+    if (this.activeBulkPositions.length === 0) {
+      return { active: false, positions: 0, totalLots: 0, avgEntry: 0 };
+    }
+    
+    const totalLots = this.activeBulkPositions.reduce((sum, p) => sum + p.lotSize, 0);
+    const avgEntry = this.activeBulkPositions.reduce((sum, p) => sum + p.entryPrice, 0) / this.activeBulkPositions.length;
+    
+    return {
+      active: true,
+      positions: this.activeBulkPositions.length,
+      totalLots: Math.round(totalLots * 100) / 100,
+      avgEntry: Math.round(avgEntry * 100) / 100
+    };
   }
 
   // ============================================
@@ -1917,6 +2151,10 @@ class GoldExpertAdvisor {
       lotSize = Math.round(lotSize * lotSizeMultiplier * 100) / 100;
       lotSize = Math.max(0.01, Math.min(1.0, lotSize)); // Reduced max from 2.0 to 1.0
 
+      // Check if this qualifies for BULK MODE (exceptional signal)
+      const useBulkMode = this.shouldUseBulkMode(aiScore, confidence, entryQuality, session.quality);
+      const bulkPositionCount = useBulkMode ? this.config.bulkTrading.positionsPerBulk : 1;
+      
       // Create enhanced signal with AI intelligence
       const signal: GoldSignal = {
         id: `GOLD_AI_${Date.now()}`,
@@ -1926,7 +2164,7 @@ class GoldExpertAdvisor {
         stopLoss,
         takeProfit,
         lotSize,
-        reason,
+        reason: useBulkMode ? `💎 BULK: ${reason}` : reason,
         strategy,
         timeframe: this.config.primaryTimeframe,
         atrValue: atr,
@@ -1942,7 +2180,10 @@ class GoldExpertAdvisor {
         marketStructureTrend: marketStructure ? `${marketStructure.trend} (${marketStructure.pattern})` : 'N/A',
         volatilityRegime: volatilityRegime.type,
         divergenceDetected: divergences.length > 0 ? divergences[0].type : null,
-        patternWinRate
+        patternWinRate,
+        // Bulk mode
+        bulkMode: useBulkMode,
+        bulkPositions: bulkPositionCount
       };
 
       // ============================================
@@ -1958,12 +2199,17 @@ class GoldExpertAdvisor {
       console.log(`[Gold EA] 🎯 Take Profit: $${takeProfit.toFixed(2)} (+$${takeProfitDistance.toFixed(2)})`);
       console.log(`[Gold EA] 📊 R:R = 1:${riskReward.toFixed(2)}`);
       console.log(`[Gold EA] 📦 Lot Size: ${lotSize} (Vol: ${volType}, SL×${stopLossMultiplier})`);
+      if (useBulkMode) {
+        const bulkLotSize = Math.round(lotSize * this.config.bulkTrading.lotSizeMultiplier * 100) / 100;
+        const totalLots = bulkLotSize * bulkPositionCount;
+        console.log(`[Gold EA] 💎 BULK MODE: ${bulkPositionCount} positions × ${bulkLotSize} lots = ${totalLots} TOTAL`);
+      }
       console.log(`[Gold EA] ═══════════════════════════════════════════════════`);
       console.log(`[Gold EA] 🧠 AI Score: ${aiScore.toFixed(0)}/100`);
       console.log(`[Gold EA] 💪 Confidence: ${(confidence * 100).toFixed(1)}% (required: ${(requiredConfidence * 100).toFixed(1)}%)`);
       console.log(`[Gold EA] 📋 Entry Quality: ${entryQuality}`);
       console.log(`[Gold EA] 🎯 Strategy: ${strategy}`);
-      console.log(`[Gold EA] 📝 Reason: ${reason}`);
+      console.log(`[Gold EA] 📝 Reason: ${signal.reason}`);
       console.log(`[Gold EA] ═══════════════════════════════════════════════════`);
       console.log(`[Gold EA] 📐 Fib Zone: ${fibLevels?.currentZone || 'N/A'}`);
       console.log(`[Gold EA] 📊 Structure: ${marketStructure?.trend || 'N/A'} (${marketStructure?.pattern || 'N/A'})`);
