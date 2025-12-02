@@ -113,7 +113,7 @@ class AISignalScanner {
     useGridTrading: true,
     aggressiveMode: true,
     scalpingMode: true,
-    riskPerTrade: 0.03  // 3% risk per trade
+    riskPerTrade: 0.02  // 2% risk per trade for higher pips
   };
 
   setSignalCallback(callback: (signal: TradeSignal) => void) {
@@ -1100,14 +1100,14 @@ class AISignalScanner {
 
     probability = Math.min(0.85, Math.max(0.35, probability));
 
-    // GOLD MODE: Higher risk for higher profit returns (95% confidence = 3% risk)
-    // Normal mode: 1% risk per trade
-    let riskPercent = 0.01; // Default 1%
+    // ALL TRADES: 2% risk per trade for higher pip values
+    // Gold mode with 95%+ confidence can go slightly higher
+    let riskPercent = 0.02; // Standard 2% risk for all trades
     
     if (isGold && this.xauusdScalpingMode && patternConfidence >= 0.95) {
-      // High-confidence gold trades get 3% risk for bigger returns
-      riskPercent = 0.03;
-      console.log('[AI Scanner] 🥇 GOLD MODE: Using 3% risk for high-confidence signal');
+      // High-confidence gold trades can use 2.5% for bigger returns
+      riskPercent = 0.025;
+      console.log('[AI Scanner] 🥇 GOLD MODE: Using 2.5% risk for high-confidence signal');
     }
     
     const accountRisk = this.accountBalance * riskPercent;
@@ -1223,19 +1223,22 @@ class AISignalScanner {
       const accountInfo = await metaApi.getAccountInformation(this.metaApiAccountId);
       const balance = accountInfo?.balance || this.accountBalance;
       
-      // GOLD MODE: 3% risk for 95%+ confidence gold trades, otherwise 1%
+      // ALL TRADES: 2% risk for higher pip values
+      // Gold high-confidence mode: 2.5% risk
       const isGoldHighConfidence = isGold && this.xauusdScalpingMode && signal.confidence >= 0.95;
-      const riskPercent = isGoldHighConfidence ? 0.03 : 0.01;
+      const riskPercent = isGoldHighConfidence ? 0.025 : 0.02;
       
       const pipValue = isGold ? 10 : isSilver ? 50 : 10;
       let lotSize = (balance * riskPercent) / (signal.adaptiveSL * pipValue);
       
-      // Gold mode: max 1.5 lots, normal mode: max 0.5 lots
-      const maxLots = isGoldHighConfidence ? 1.5 : 0.5;
+      // Gold mode: max 1.5 lots, normal mode: max 1.0 lots
+      const maxLots = isGoldHighConfidence ? 1.5 : 1.0;
       lotSize = Math.max(0.01, Math.min(maxLots, Math.round(lotSize * 100) / 100));
       
+      console.log('[AI Scanner] 💹 TRADE: Risk:', (riskPercent * 100) + '%', 'Lot:', lotSize, 'TP:', signal.adaptiveTP + ' pips');
+      
       if (isGoldHighConfidence) {
-        console.log('[AI Scanner] 🥇 GOLD MODE TRADE: Risk:', (riskPercent * 100) + '%', 'Lot:', lotSize, 'TP:', signal.adaptiveTP + ' pips');
+        console.log('[AI Scanner] 🥇 GOLD MODE ACTIVE');
       }
 
       // Use cached price to avoid rate limits
