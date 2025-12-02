@@ -70,20 +70,20 @@ export interface SmartExitDecision {
 }
 
 const DEFAULT_CONFIG: SmartTradeConfig = {
-  maxPositionsPerSymbol: 3,
-  maxTotalPositions: 25, // Maximum 25 positions at a time
-  maxDailyTrades: Number.MAX_SAFE_INTEGER, // Unlimited
+  maxPositionsPerSymbol: 999999, // UNLIMITED positions per symbol
+  maxTotalPositions: 999999, // UNLIMITED total positions
+  maxDailyTrades: Number.MAX_SAFE_INTEGER, // Unlimited daily trades
   useTrailingStop: true,
   usePartialClose: true,
   useDCA: true,
   useGridTrading: true,
   aggressiveMode: true,
   scalpingMode: true,
-  riskPerTrade: 0.01, // 1% risk per trade - REDUCED to improve win rate
-  trailingStopPips: 10,
-  breakEvenPips: 15,
+  riskPerTrade: 0.01, // 1% risk per trade - conservative per position
+  trailingStopPips: 8, // Tighter trailing for scalping
+  breakEvenPips: 12,
   partialClosePercent: 50,
-  gridSpacingPips: 15,
+  gridSpacingPips: 12, // Tighter grid for more entries
   dcaMultiplier: 1.5
 };
 

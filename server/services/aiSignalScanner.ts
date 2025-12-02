@@ -107,16 +107,16 @@ class AISignalScanner {
   private xauusdScalpingMode: boolean = false; // XAUUSD-only scalping mode
   private recoveryStates: Map<string, RecoveryState> = new Map(); // Safe Mode Recovery tracking
   private smartConfig: Partial<SmartTradeConfig> = {
-    maxPositionsPerSymbol: 3,
-    maxTotalPositions: 25, // Maximum 25 positions open at a time
-    maxDailyTrades: Number.MAX_SAFE_INTEGER,
+    maxPositionsPerSymbol: 999999, // UNLIMITED positions per symbol
+    maxTotalPositions: 999999, // UNLIMITED total positions
+    maxDailyTrades: Number.MAX_SAFE_INTEGER, // Unlimited daily trades
     useTrailingStop: true,
     usePartialClose: true,
     useDCA: true,
     useGridTrading: true,
     aggressiveMode: true,
     scalpingMode: true,
-    riskPerTrade: 0.01  // 1% risk per trade - REDUCED to improve win rate
+    riskPerTrade: 0.01  // 1% risk per trade - conservative per position
   };
 
   setSignalCallback(callback: (signal: TradeSignal) => void) {

@@ -233,28 +233,28 @@ class GoldExpertAdvisor {
     patternMemoryThreshold: 5,      // Only need 5 trades to evaluate pattern (reduced from 10)
     allowAcceptableEntry: false,    // Only PREMIUM and STANDARD entries allowed
     
-    // BULK TRADING MODE - Big profits on exceptional signals
+    // BULK TRADING MODE - UNLIMITED POSITIONS for maximum scalping profits
     bulkTrading: {
       enabled: true,                  // Enable bulk trading mode
-      minAIScoreForBulk: 80,          // Minimum AI score to trigger bulk mode (80+/100) - more aggressive
-      minConfidenceForBulk: 0.94,     // Minimum confidence for bulk (94%+) - winning signals
+      minAIScoreForBulk: 75,          // Minimum AI score to trigger bulk mode (75+/100) - aggressive
+      minConfidenceForBulk: 0.92,     // Minimum confidence for bulk (92%+) - capture more winners
       requirePremiumEntry: false,     // Allow STANDARD entries for bulk - capture more winners
       requirePrimeSession: false,     // Allow all good sessions - not just prime time
       
-      // Position sizing for bulk - BEEFY PROFITS
-      positionsPerBulk: 4,            // Open 4 positions at once for maximum impact
+      // Position sizing for bulk - UNLIMITED SCALPING
+      positionsPerBulk: 5,            // Open 5 positions at once for maximum impact
       lotSizeMultiplier: 1.5,         // 1.5x normal lot size per position
-      maxBulkPositions: 12,           // Maximum 12 bulk positions at once (3 bulk entries)
+      maxBulkPositions: 999999,       // UNLIMITED bulk positions - no cap!
       
-      // Bulk close settings - CLOSE WHEN PROFITABLE
-      bulkTakeProfitMultiplier: 0.8,  // Close all when avg profit reaches 80% of TP (take profits early)
-      bulkStopLossMultiplier: 0.6,    // Close all if avg loss hits 60% of SL (cut losses quick)
-      trailingProfitLock: 0.4,        // Lock in 40% of max profit with trailing
+      // Bulk close settings - SCALP PROFIT QUICKLY
+      bulkTakeProfitMultiplier: 0.7,  // Close all when avg profit reaches 70% of TP (scalp early)
+      bulkStopLossMultiplier: 0.5,    // Close all if avg loss hits 50% of SL (cut losses quick)
+      trailingProfitLock: 0.35,       // Lock in 35% of max profit with trailing
       
-      // Auto profit-taking
+      // Auto profit-taking - SCALP MODE
       autoProfitClose: true,          // Auto-close all when total profit hits target
-      minProfitToClose: 15.0,         // Close all when combined profit >= $15
-      profitCheckInterval: 5000,      // Check profit every 5 seconds
+      minProfitToClose: 10.0,         // Close all when combined profit >= $10 (faster scalping)
+      profitCheckInterval: 3000,      // Check profit every 3 seconds (faster monitoring)
     }
   };
   
