@@ -10,6 +10,7 @@ import { metaApiCache } from "./services/metaapiCache";
 import { MetaApiStreamService, type TickData } from "./services/metaapiStream";
 import { aiSignalScanner, type TradeSignal } from "./services/aiSignalScanner";
 import { goldExpertAdvisor } from "./services/goldExpertAdvisor";
+import { hedgedGoldScalper } from "./services/hedgedGoldScalper";
 import { encrypt, decrypt, isEncrypted } from "./utils/encryption";
 
 // Store active WebSocket connections
@@ -1234,6 +1235,90 @@ export async function registerRoutes(
   
   // ==================== END GOLD EA BULK TRADING ROUTES ====================
 
+  // ==================== HEDGED GOLD SCALPER ROUTES ====================
+  
+  // Get hedged bot status
+  app.get("/api/hedge-bot/status", (req, res) => {
+    try {
+      const status = hedgedGoldScalper.getStatus();
+      res.json(status);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  // Start hedged bot
+  app.post("/api/hedge-bot/start", async (req, res) => {
+    try {
+      const { metaApiAccountId } = req.body;
+      
+      if (metaApiAccountId) {
+        hedgedGoldScalper.setAccountId(metaApiAccountId);
+      }
+      
+      await hedgedGoldScalper.start();
+      
+      broadcast({
+        type: "HEDGE_BOT_STARTED",
+        data: hedgedGoldScalper.getStatus()
+      });
+      
+      res.json({ 
+        success: true, 
+        message: 'Hedged Gold Scalper started',
+        status: hedgedGoldScalper.getStatus()
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  // Stop hedged bot
+  app.post("/api/hedge-bot/stop", async (req, res) => {
+    try {
+      await hedgedGoldScalper.stop();
+      
+      broadcast({
+        type: "HEDGE_BOT_STOPPED",
+        data: hedgedGoldScalper.getStatus()
+      });
+      
+      res.json({ 
+        success: true, 
+        message: 'Hedged Gold Scalper stopped',
+        status: hedgedGoldScalper.getStatus()
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  // Update hedged bot config
+  app.post("/api/hedge-bot/config", (req, res) => {
+    try {
+      const { enabled, lotSize, winThreshold, lossThresholdAbs, takeProfitPips, cooldownSeconds } = req.body;
+      
+      hedgedGoldScalper.updateConfig({
+        ...(enabled !== undefined && { enabled }),
+        ...(lotSize !== undefined && { lotSize: Math.abs(lotSize) }),
+        ...(winThreshold !== undefined && { winThreshold: Math.abs(winThreshold) }),
+        ...(lossThresholdAbs !== undefined && { lossThresholdAbs: Math.abs(lossThresholdAbs) }),
+        ...(takeProfitPips !== undefined && { takeProfitPips: Math.abs(takeProfitPips) }),
+        ...(cooldownSeconds !== undefined && { cooldownSeconds: Math.abs(cooldownSeconds) })
+      });
+      
+      res.json({ 
+        success: true, 
+        message: 'Hedge bot configuration updated',
+        config: hedgedGoldScalper.getConfig()
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  // ==================== END HEDGED GOLD SCALPER ROUTES ====================
+
   // Get signal history
   app.get("/api/ai-scanner/signals", (req, res) => {
     const signals = aiSignalScanner.getSignalHistory();
@@ -1993,6 +2078,22 @@ export async function registerRoutes(
         console.log('[AUTO-START] ✓ Auto-Execute: ENABLED');
         console.log('[AUTO-START] ✓ Gold-Only Mode: ENABLED');  
         console.log('[AUTO-START] ✓ Bulk Trading: Ready for winning signals');
+        console.log('[AUTO-START] ═══════════════════════════════════════════════════');
+        
+        // ═══════════════════════════════════════════════════════════════
+        // AUTO-START HEDGED GOLD SCALPER - BUY+SELL Simultaneous Strategy
+        // ═══════════════════════════════════════════════════════════════
+        console.log('[AUTO-START] 🔄 Initializing Hedged Gold Scalper...');
+        hedgedGoldScalper.setAccountId(connectedAccount.metaApiAccountId);
+        
+        // Start the hedged bot with default config
+        await hedgedGoldScalper.start();
+        
+        console.log('[AUTO-START] ═══════════════════════════════════════════════════');
+        console.log('[AUTO-START] 🔄 HEDGED GOLD SCALPER ACTIVATED!');
+        console.log('[AUTO-START] ✓ Strategy: BUY + SELL simultaneously');
+        console.log('[AUTO-START] ✓ Close loser, scalp winner');
+        console.log('[AUTO-START] ✓ Symbol: XAUUSD only');
         console.log('[AUTO-START] ═══════════════════════════════════════════════════');
         
       } else {
