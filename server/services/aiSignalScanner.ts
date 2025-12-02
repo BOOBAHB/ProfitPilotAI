@@ -18,7 +18,8 @@ export interface TradeSignal {
   atrValue: number;
   probability: number;
   riskRewardRatio: number;
-  grade: 'A' | 'B' | 'C' | 'D' | 'F';
+  grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F';  // A+ for exceptional signals
+  gradeScore?: number;  // Raw score for grade calculation
   timestamp: Date;
   executed: boolean;
   reason: string;
@@ -803,7 +804,7 @@ class AISignalScanner {
             pattern.confidence // Pass pattern confidence for adaptive TP
           );
 
-          const grade = this.calculateTradeGrade(
+          const gradeResult = this.calculateTradeGrade(
             pattern.confidence,
             indicators.confluenceScore,
             tradingSession.isOptimal,
@@ -825,11 +826,12 @@ class AISignalScanner {
             atrValue: atr,
             probability: adaptiveRisk.probability,
             riskRewardRatio: adaptiveRisk.riskRewardRatio,
-            grade,
+            grade: gradeResult.grade,
+            gradeScore: gradeResult.score,
             timestamp: new Date(),
             executed: false,
             reason: `${pattern.pattern} detected with ${(pattern.confidence * 100).toFixed(0)}% confidence. ` +
-                   `Indicators: ${indicators.direction}. Session: ${tradingSession.session}.`
+                   `Indicators: ${indicators.direction}. Session: ${tradingSession.session}. Grade: ${gradeResult.grade} (${gradeResult.score}pts)`
           };
 
           result.signals.push(signal);
@@ -856,7 +858,7 @@ class AISignalScanner {
             confidence // Pass calculated confidence for adaptive TP
           );
 
-          const grade = this.calculateTradeGrade(
+          const gradeResult = this.calculateTradeGrade(
             confidence,
             indicators.confluenceScore,
             tradingSession.isOptimal,
@@ -878,12 +880,13 @@ class AISignalScanner {
             atrValue: atr,
             probability: adaptiveRisk.probability,
             riskRewardRatio: adaptiveRisk.riskRewardRatio,
-            grade,
+            grade: gradeResult.grade,
+            gradeScore: gradeResult.score,
             timestamp: new Date(),
             executed: false,
             reason: `Strong indicator confluence (${indicators.confluenceScore}) - ${indicators.direction}. ` +
                    `RSI: ${indicators.rsi.signal}, MACD: ${indicators.macd.signal}, ` +
-                   `Stoch: ${indicators.stochastic.signal}. Session: ${tradingSession.session}.`
+                   `Stoch: ${indicators.stochastic.signal}. Session: ${tradingSession.session}. Grade: ${gradeResult.grade} (${gradeResult.score}pts)`
           };
 
           result.signals.push(signal);
@@ -1100,14 +1103,18 @@ class AISignalScanner {
 
     probability = Math.min(0.85, Math.max(0.35, probability));
 
-    // ALL TRADES: 2% risk per trade for higher pip values
-    // Gold mode with 95%+ confidence can go slightly higher
-    let riskPercent = 0.02; // Standard 2% risk for all trades
+    // ADAPTIVE LOT SIZING: Risk percentage varies by signal grade
+    // A+ signals = 4%, A signals = 3%, B signals = 2%, lower = 1-1.5%
+    // The grade parameter is optional for backward compatibility
+    let riskPercent = 0.02; // Default 2% risk
+    
+    // Grade-based adaptive risk is applied in executeSignal after grade is known
+    // This base calculation uses 2% - actual execution will adjust based on grade
     
     if (isGold && this.xauusdScalpingMode && patternConfidence >= 0.95) {
       // High-confidence gold trades can use 2.5% for bigger returns
       riskPercent = 0.025;
-      console.log('[AI Scanner] 🥇 GOLD MODE: Using 2.5% risk for high-confidence signal');
+      console.log('[AI Scanner] 🥇 GOLD MODE: Using 2.5% base risk for high-confidence signal');
     }
     
     const accountRisk = this.accountBalance * riskPercent;
@@ -1133,7 +1140,7 @@ class AISignalScanner {
     isOptimalSession: boolean,
     regime: string,
     riskRewardRatio: number
-  ): 'A' | 'B' | 'C' | 'D' | 'F' {
+  ): { grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F'; score: number } {
     let score = 0;
 
     if (confidence >= 0.8) score += 25;
@@ -1157,11 +1164,35 @@ class AISignalScanner {
     else if (riskRewardRatio >= 1.5) score += 10;
     else if (riskRewardRatio >= 1.2) score += 5;
 
-    if (score >= 85) return 'A';
-    if (score >= 70) return 'B';
-    if (score >= 55) return 'C';
-    if (score >= 40) return 'D';
-    return 'F';
+    // A+ grade for exceptional signals (score >= 92)
+    let grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F';
+    if (score >= 92) grade = 'A+';
+    else if (score >= 85) grade = 'A';
+    else if (score >= 70) grade = 'B';
+    else if (score >= 55) grade = 'C';
+    else if (score >= 40) grade = 'D';
+    else grade = 'F';
+    
+    return { grade, score };
+  }
+  
+  // Calculate adaptive risk percentage based on signal grade
+  private getAdaptiveRiskPercent(grade: 'A+' | 'A' | 'B' | 'C' | 'D' | 'F', isGold: boolean): number {
+    // A+ and A signals get higher risk for bigger profits
+    switch (grade) {
+      case 'A+':
+        console.log('[AI Scanner] 🌟 A+ SIGNAL: Using 4% risk for maximum profit potential');
+        return 0.04; // 4% risk for exceptional signals
+      case 'A':
+        console.log('[AI Scanner] ⭐ A SIGNAL: Using 3% risk for enhanced profit');
+        return 0.03; // 3% risk for A-grade signals
+      case 'B':
+        return 0.02; // 2% standard risk
+      case 'C':
+        return 0.015; // 1.5% reduced risk for lower quality
+      default:
+        return 0.01; // 1% minimal risk
+    }
   }
 
   private canExecuteTrade(symbol?: string): boolean {
@@ -1203,8 +1234,8 @@ class AISignalScanner {
         console.log(`[AI Scanner] ⛔ XAUUSD trade blocked - confidence ${(signal.confidence * 100).toFixed(0)}% < 95% required`);
         return;
       }
-      if (signal.grade !== 'A') {
-        console.log(`[AI Scanner] ⛔ XAUUSD trade blocked - grade ${signal.grade} (need A grade)`);
+      if (signal.grade !== 'A' && signal.grade !== 'A+') {
+        console.log(`[AI Scanner] ⛔ XAUUSD trade blocked - grade ${signal.grade} (need A or A+ grade)`);
         return;
       }
     }
@@ -1223,20 +1254,32 @@ class AISignalScanner {
       const accountInfo = await metaApi.getAccountInformation(this.metaApiAccountId);
       const balance = accountInfo?.balance || this.accountBalance;
       
-      // ALL TRADES: 2% risk for higher pip values
-      // Gold high-confidence mode: 2.5% risk
+      // ADAPTIVE LOT SIZING: Risk percentage varies by signal grade
+      // A+ = 4% risk (bigger profits), A = 3%, B = 2%, lower grades = 1-1.5%
+      const baseRiskPercent = this.getAdaptiveRiskPercent(signal.grade, isGold);
+      
+      // Gold high-confidence mode gets additional 0.5% bonus
       const isGoldHighConfidence = isGold && this.xauusdScalpingMode && signal.confidence >= 0.95;
-      const riskPercent = isGoldHighConfidence ? 0.025 : 0.02;
+      const riskPercent = isGoldHighConfidence ? Math.min(0.05, baseRiskPercent + 0.005) : baseRiskPercent;
       
       const pipValue = isGold ? 10 : isSilver ? 50 : 10;
       let lotSize = (balance * riskPercent) / (signal.adaptiveSL * pipValue);
       
-      // Gold mode: max 1.5 lots, normal mode: max 1.0 lots
-      const maxLots = isGoldHighConfidence ? 1.5 : 1.0;
+      // Higher grade signals get higher max lot sizes
+      let maxLots = 1.0;
+      if (signal.grade === 'A+') maxLots = 2.0;  // A+ can go up to 2 lots
+      else if (signal.grade === 'A') maxLots = 1.5;  // A can go up to 1.5 lots
+      else if (isGoldHighConfidence) maxLots = 1.5;
+      
       lotSize = Math.max(0.01, Math.min(maxLots, Math.round(lotSize * 100) / 100));
       
-      console.log('[AI Scanner] 💹 TRADE: Risk:', (riskPercent * 100) + '%', 'Lot:', lotSize, 'TP:', signal.adaptiveTP + ' pips');
+      console.log(`[AI Scanner] 💹 ADAPTIVE LOT: Grade ${signal.grade} → Risk: ${(riskPercent * 100).toFixed(1)}%, Lot: ${lotSize}, TP: ${signal.adaptiveTP} pips`);
       
+      if (signal.grade === 'A+') {
+        console.log('[AI Scanner] 🌟 A+ SIGNAL - MAXIMUM PROFIT POTENTIAL');
+      } else if (signal.grade === 'A') {
+        console.log('[AI Scanner] ⭐ A SIGNAL - ENHANCED LOT SIZE');
+      }
       if (isGoldHighConfidence) {
         console.log('[AI Scanner] 🥇 GOLD MODE ACTIVE');
       }
