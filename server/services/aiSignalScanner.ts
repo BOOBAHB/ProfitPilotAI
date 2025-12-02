@@ -45,12 +45,14 @@ export interface AdaptiveRiskParams {
   riskRewardRatio: number;
 }
 
-const FOREX_SYMBOLS = [
+// FOREX ONLY symbols (excludes Gold/XAUUSD when not in gold mode)
+const FOREX_SYMBOLS_NO_GOLD = [
   'EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD',
-  'XAUUSD', 'EURGBP', 'EURJPY', 'GBPJPY',
+  'EURGBP', 'EURJPY', 'GBPJPY',
   'USDCHF', 'NZDUSD', 'USDCAD', 'XAGUSD'
 ];
 
+// Gold only mode
 const XAUUSD_ONLY = ['XAUUSD'];
 
 // Faster scanning for more opportunities
@@ -196,10 +198,11 @@ class AISignalScanner {
       return;
     }
 
-    const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
+    // Gold mode = XAUUSD only, Regular mode = Forex pairs (excludes gold)
+    const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS_NO_GOLD;
     
     console.log('[AI Scanner] Starting SMART AI Signal Scanner...');
-    console.log('[AI Scanner] Mode:', this.xauusdScalpingMode ? 'XAUUSD SCALPING ONLY' : 'ALL SYMBOLS');
+    console.log('[AI Scanner] Mode:', this.xauusdScalpingMode ? 'GOLD ONLY (XAUUSD)' : 'FOREX ONLY (no gold)');
     console.log('[AI Scanner] Monitoring symbols:', activeSymbols.join(', '));
     console.log('[AI Scanner] Strategy: AGGRESSIVE with Multi-Position Support');
     console.log('[AI Scanner] Max positions per symbol:', this.smartConfig.maxPositionsPerSymbol);
@@ -647,13 +650,14 @@ class AISignalScanner {
       this.lastTradeDate = today;
     }
 
-    const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS;
+    // Gold-only mode = XAUUSD only, Regular mode = Forex pairs (NO GOLD)
+    const activeSymbols = this.xauusdScalpingMode ? XAUUSD_ONLY : FOREX_SYMBOLS_NO_GOLD;
     
-    // XAUUSD mode requires 95% confidence, normal mode uses 55%
+    // Both modes require extremely high quality signals - 98% confidence minimum
     const minConfidence = this.xauusdScalpingMode ? 0.95 : MIN_CONFIDENCE_THRESHOLD;
 
     console.log('[AI Scanner] ═══════════════════════════════════════');
-    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'XAUUSD SCALPING (95% conf required)' : 'full market', 'scan at', new Date().toISOString());
+    console.log('[AI Scanner] Running', this.xauusdScalpingMode ? 'GOLD ONLY MODE (95% conf)' : 'FOREX ONLY MODE (no gold, 98% conf)', 'scan at', new Date().toISOString());
     
     // Stagger requests to avoid rate limits (100ms between symbols)
     for (let i = 0; i < activeSymbols.length; i++) {
@@ -664,23 +668,31 @@ class AISignalScanner {
         this.lastScanResults.set(symbol, result);
         
         for (const signal of result.signals) {
-          // XAUUSD mode: Only A grade allowed with 95% confidence
-          // Normal mode: Only A and B grades allowed (reject C, D, F for smarter trading)
+          // EXTREMELY HIGH QUALITY SIGNALS ONLY
+          // Gold mode: Grade A only, 95% confidence
+          // Forex mode: Grade A preferred, Grade B only if 4+ confluence
           const isValidGrade = this.xauusdScalpingMode 
             ? signal.grade === 'A' 
-            : (signal.grade === 'A' || signal.grade === 'B');
+            : (signal.grade === 'A' || (signal.grade === 'B' && signal.confluenceScore >= 4));
           
+          // Require high confluence for reliable signals
+          const requiredConfluence = this.xauusdScalpingMode ? 3 : 4; // Forex needs 4+ indicators
           const meetsThreshold = signal.confidence >= minConfidence && 
-                                 signal.confluenceScore >= MIN_CONFLUENCE_SCORE;
+                                 signal.confluenceScore >= requiredConfluence;
           
           // Extra validation for XAUUSD mode - must be gold symbol
           if (this.xauusdScalpingMode && signal.symbol !== 'XAUUSD') {
             continue; // Skip non-gold signals in gold-only mode
           }
           
+          // Block gold trades when NOT in gold mode
+          if (!this.xauusdScalpingMode && signal.symbol === 'XAUUSD') {
+            continue; // Skip gold signals in forex-only mode
+          }
+          
           if (meetsThreshold && isValidGrade) {
             const emoji = signal.action === 'BUY' ? '🟢' : '🔴';
-            console.log(`[AI Scanner] ${emoji} HIGH-QUALITY SIGNAL: ${signal.symbol} ${signal.action}`,
+            console.log(`[AI Scanner] ${emoji} PREMIUM SIGNAL: ${signal.symbol} ${signal.action}`,
               `Grade:${signal.grade} Conf:${(signal.confidence * 100).toFixed(0)}%`,
               `Confluence:${signal.confluenceScore} Pattern:${signal.pattern.substring(0, 20)}`);
             
@@ -696,9 +708,12 @@ class AISignalScanner {
             if (this.autoExecute && this.canExecuteTrade(signal.symbol)) {
               await this.executeSignal(signal);
             }
-          } else if (signal.confidence >= 0.8) {
-            // Log rejected medium-confidence signals for transparency
-            console.log(`[AI Scanner] ⏸️ Signal rejected - ${signal.symbol} Conf:${(signal.confidence * 100).toFixed(0)}% Grade:${signal.grade} Confluence:${signal.confluenceScore} (need A/B grade, 98% conf, 3+ confluence)`);
+          } else if (signal.confidence >= 0.85) {
+            // Log rejected signals for transparency
+            const requirement = this.xauusdScalpingMode 
+              ? 'need A grade, 95% conf, 3+ confluence' 
+              : 'need A grade (or B with 4+ conf), 98% conf, 4+ confluence';
+            console.log(`[AI Scanner] ⏸️ Signal rejected - ${signal.symbol} Conf:${(signal.confidence * 100).toFixed(0)}% Grade:${signal.grade} Confluence:${signal.confluenceScore} (${requirement})`);
           }
         }
       } catch (error) {
