@@ -2284,6 +2284,318 @@ export class PatternRecognitionService {
     };
   }
 
+  // Rising Three Methods - Bullish continuation (5 candles)
+  detectRisingThreeMethods(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 6) return null;
+    const first = candles[candles.length - 5];
+    const second = candles[candles.length - 4];
+    const third = candles[candles.length - 3];
+    const fourth = candles[candles.length - 2];
+    const fifth = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(fifth);
+    
+    // First candle: Long bullish
+    if (!this.isBullish(first) || this.getBodyPercentage(first) < 50) return null;
+    
+    // Middle 3 candles: Small bearish candles within first candle's range
+    const smallCandles = [second, third, fourth];
+    for (const c of smallCandles) {
+      if (this.isBullish(c)) return null; // Must be bearish
+      if (c.high > first.high || c.low < first.low) return null; // Within range
+    }
+    
+    // Fifth candle: Long bullish closing above first's high
+    if (!this.isBullish(fifth) || fifth.close <= first.high) return null;
+    
+    const confirmationFactors: string[] = ['Rising three methods - bullish continuation'];
+    let baseConfidence = 75;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Aligned with uptrend');
+      baseConfidence += 12;
+    }
+    
+    return {
+      pattern: 'Rising Three Methods',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: fifth,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Falling Three Methods - Bearish continuation (5 candles)
+  detectFallingThreeMethods(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 6) return null;
+    const first = candles[candles.length - 5];
+    const second = candles[candles.length - 4];
+    const third = candles[candles.length - 3];
+    const fourth = candles[candles.length - 2];
+    const fifth = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(fifth);
+    
+    // First candle: Long bearish
+    if (!this.isBearish(first) || this.getBodyPercentage(first) < 50) return null;
+    
+    // Middle 3 candles: Small bullish candles within first candle's range
+    const smallCandles = [second, third, fourth];
+    for (const c of smallCandles) {
+      if (this.isBearish(c)) return null; // Must be bullish
+      if (c.high > first.high || c.low < first.low) return null; // Within range
+    }
+    
+    // Fifth candle: Long bearish closing below first's low
+    if (!this.isBearish(fifth) || fifth.close >= first.low) return null;
+    
+    const confirmationFactors: string[] = ['Falling three methods - bearish continuation'];
+    let baseConfidence = 75;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Aligned with downtrend');
+      baseConfidence += 12;
+    }
+    
+    return {
+      pattern: 'Falling Three Methods',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: fifth,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Upside Tasuki Gap - Bullish continuation
+  detectUpsideTasukiGap(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 4) return null;
+    const first = candles[candles.length - 3];
+    const second = candles[candles.length - 2];
+    const third = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(third);
+    
+    // First two candles: Bullish with gap up
+    if (!this.isBullish(first) || !this.isBullish(second)) return null;
+    if (second.open <= first.close) return null; // Must gap up
+    
+    // Third candle: Bearish that opens within second and closes within gap but doesn't fill it
+    if (!this.isBearish(third)) return null;
+    if (third.open < second.open || third.open > second.close) return null;
+    if (third.close <= first.close) return null; // Must not fill gap completely
+    
+    const confirmationFactors: string[] = ['Upside Tasuki gap - bullish continuation'];
+    let baseConfidence = 70;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Aligned with uptrend');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Upside Tasuki Gap',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: third,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Downside Tasuki Gap - Bearish continuation
+  detectDownsideTasukiGap(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 4) return null;
+    const first = candles[candles.length - 3];
+    const second = candles[candles.length - 2];
+    const third = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(third);
+    
+    // First two candles: Bearish with gap down
+    if (!this.isBearish(first) || !this.isBearish(second)) return null;
+    if (second.open >= first.close) return null; // Must gap down
+    
+    // Third candle: Bullish that opens within second and closes within gap but doesn't fill it
+    if (!this.isBullish(third)) return null;
+    if (third.open > second.open || third.open < second.close) return null;
+    if (third.close >= first.close) return null; // Must not fill gap completely
+    
+    const confirmationFactors: string[] = ['Downside Tasuki gap - bearish continuation'];
+    let baseConfidence = 70;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Aligned with downtrend');
+      baseConfidence += 10;
+    }
+    
+    return {
+      pattern: 'Downside Tasuki Gap',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: third,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Bullish Mat Hold - Strong bullish continuation (5 candles)
+  detectBullishMatHold(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 6) return null;
+    const first = candles[candles.length - 5];
+    const second = candles[candles.length - 4];
+    const third = candles[candles.length - 3];
+    const fourth = candles[candles.length - 2];
+    const fifth = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(fifth);
+    
+    // First: Long bullish candle
+    if (!this.isBullish(first) || this.getBodyPercentage(first) < 50) return null;
+    
+    // Second: Gap up, small bearish
+    if (!this.isBearish(second) || second.open <= first.close) return null;
+    
+    // Third & Fourth: Small candles drifting down but staying above first's open
+    if (third.low < first.open || fourth.low < first.open) return null;
+    
+    // Fifth: Long bullish closing at new high
+    if (!this.isBullish(fifth) || fifth.close <= first.high) return null;
+    
+    const confirmationFactors: string[] = ['Bullish mat hold - strong continuation'];
+    let baseConfidence = 78;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Strong uptrend momentum');
+      baseConfidence += 12;
+    }
+    
+    return {
+      pattern: 'Bullish Mat Hold',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: fifth,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Bearish Mat Hold - Strong bearish continuation (5 candles)
+  detectBearishMatHold(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 6) return null;
+    const first = candles[candles.length - 5];
+    const second = candles[candles.length - 4];
+    const third = candles[candles.length - 3];
+    const fourth = candles[candles.length - 2];
+    const fifth = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(fifth);
+    
+    // First: Long bearish candle
+    if (!this.isBearish(first) || this.getBodyPercentage(first) < 50) return null;
+    
+    // Second: Gap down, small bullish
+    if (!this.isBullish(second) || second.open >= first.close) return null;
+    
+    // Third & Fourth: Small candles drifting up but staying below first's open
+    if (third.high > first.open || fourth.high > first.open) return null;
+    
+    // Fifth: Long bearish closing at new low
+    if (!this.isBearish(fifth) || fifth.close >= first.low) return null;
+    
+    const confirmationFactors: string[] = ['Bearish mat hold - strong continuation'];
+    let baseConfidence = 78;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Strong downtrend momentum');
+      baseConfidence += 12;
+    }
+    
+    return {
+      pattern: 'Bearish Mat Hold',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: fifth,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Bullish Separating Lines - Bullish continuation
+  detectBullishSeparatingLines(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const first = candles[candles.length - 2];
+    const second = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(second);
+    
+    // First: Bearish candle
+    if (!this.isBearish(first)) return null;
+    
+    // Second: Bullish candle opening at same level as first's open
+    if (!this.isBullish(second)) return null;
+    const openDiff = Math.abs(second.open - first.open);
+    const avgBody = (this.getBody(first) + this.getBody(second)) / 2;
+    if (openDiff > avgBody * 0.05) return null; // Opens must be nearly equal
+    
+    const confirmationFactors: string[] = ['Bullish separating lines - continuation'];
+    let baseConfidence = 68;
+    
+    if (trend === 'UPTREND') {
+      confirmationFactors.push('Aligned with uptrend');
+      baseConfidence += 10;
+    }
+    
+    // Strong bodies increase confidence
+    if (this.getBodyPercentage(second) > 60) {
+      confirmationFactors.push('Strong bullish body');
+      baseConfidence += 5;
+    }
+    
+    return {
+      pattern: 'Bullish Separating Lines',
+      type: 'BULLISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BULLISH', volatility, dataFreshness),
+      candle: second,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
+  // Bearish Separating Lines - Bearish continuation
+  detectBearishSeparatingLines(candles: Candle[], trend: 'UPTREND' | 'DOWNTREND' | 'RANGING', volatility: 'HIGH' | 'MEDIUM' | 'LOW'): DetectedPattern | null {
+    if (candles.length < 3) return null;
+    const first = candles[candles.length - 2];
+    const second = candles[candles.length - 1];
+    const dataFreshness = this.getDataFreshness(second);
+    
+    // First: Bullish candle
+    if (!this.isBullish(first)) return null;
+    
+    // Second: Bearish candle opening at same level as first's open
+    if (!this.isBearish(second)) return null;
+    const openDiff = Math.abs(second.open - first.open);
+    const avgBody = (this.getBody(first) + this.getBody(second)) / 2;
+    if (openDiff > avgBody * 0.05) return null; // Opens must be nearly equal
+    
+    const confirmationFactors: string[] = ['Bearish separating lines - continuation'];
+    let baseConfidence = 68;
+    
+    if (trend === 'DOWNTREND') {
+      confirmationFactors.push('Aligned with downtrend');
+      baseConfidence += 10;
+    }
+    
+    // Strong bodies increase confidence
+    if (this.getBodyPercentage(second) > 60) {
+      confirmationFactors.push('Strong bearish body');
+      baseConfidence += 5;
+    }
+    
+    return {
+      pattern: 'Bearish Separating Lines',
+      type: 'BEARISH',
+      confidence: this.calculateDynamicConfidence(baseConfidence, confirmationFactors, trend, 'BEARISH', volatility, dataFreshness),
+      candle: second,
+      confirmationFactors,
+      dataFreshness
+    };
+  }
+
   // Full analysis with market context
   analyzeWithContext(candles: Candle[]): PatternAnalysisResult {
     const trend = this.determineTrend(candles);
@@ -2330,6 +2642,15 @@ export class PatternRecognitionService {
       () => this.detectInsideBar(candles, trend, volatility),
       () => this.detectMorningDojiStar(candles, trend, volatility),
       () => this.detectEveningDojiStar(candles, trend, volatility),
+      // New patterns from user reference images
+      () => this.detectRisingThreeMethods(candles, trend, volatility),
+      () => this.detectFallingThreeMethods(candles, trend, volatility),
+      () => this.detectUpsideTasukiGap(candles, trend, volatility),
+      () => this.detectDownsideTasukiGap(candles, trend, volatility),
+      () => this.detectBullishMatHold(candles, trend, volatility),
+      () => this.detectBearishMatHold(candles, trend, volatility),
+      () => this.detectBullishSeparatingLines(candles, trend, volatility),
+      () => this.detectBearishSeparatingLines(candles, trend, volatility),
     ];
 
     const patterns: DetectedPattern[] = [];
