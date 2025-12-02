@@ -36,6 +36,13 @@ interface Position {
   openTime: string;
   liveProfit?: number;
   pipsGain?: number;
+  // Analytics tracking
+  profitPercent?: number;      // Profit as % of account balance
+  peakProfit?: number;         // Highest profit reached
+  peakProfitPercent?: number;  // Peak profit as % of balance
+  trailDownActive?: boolean;   // Trail-down protection active
+  hasTrailingStop?: boolean;   // Trailing stop enabled
+  hasBreakEven?: boolean;      // Moved to breakeven
 }
 
 export default function MobileDashboard() {
@@ -826,7 +833,7 @@ export default function MobileDashboard() {
                         </div>
                       </div>
                       
-                      <div className="grid grid-cols-3 gap-2 mb-3 text-center">
+                      <div className="grid grid-cols-3 gap-2 mb-2 text-center">
                         <div className="p-2 rounded-lg bg-secondary/30">
                           <p className="text-[9px] text-muted-foreground uppercase">Entry</p>
                           <p className="text-xs font-semibold mono-nums">{position.openPrice.toFixed(5)}</p>
@@ -838,6 +845,30 @@ export default function MobileDashboard() {
                         <div className="p-2 rounded-lg bg-secondary/30">
                           <p className="text-[9px] text-muted-foreground uppercase">Swap</p>
                           <p className="text-xs font-semibold mono-nums">{position.swap?.toFixed(2) || '0.00'}</p>
+                        </div>
+                      </div>
+                      
+                      {/* Analytics Row - Peak Profit & Protection Status */}
+                      <div className="grid grid-cols-3 gap-2 mb-3 text-center">
+                        <div className={`p-2 rounded-lg ${position.profitPercent && position.profitPercent > 0 ? 'bg-primary/10' : 'bg-secondary/30'}`}>
+                          <p className="text-[9px] text-muted-foreground uppercase">% Gain</p>
+                          <p className={`text-xs font-semibold mono-nums ${position.profitPercent && position.profitPercent > 0 ? 'text-primary' : ''}`}>
+                            {position.profitPercent ? (position.profitPercent > 0 ? '+' : '') + position.profitPercent.toFixed(2) + '%' : '0.00%'}
+                          </p>
+                        </div>
+                        <div className={`p-2 rounded-lg ${position.peakProfit && position.peakProfit > 0.10 ? 'bg-yellow-500/10' : 'bg-secondary/30'}`}>
+                          <p className="text-[9px] text-muted-foreground uppercase">Peak $</p>
+                          <p className={`text-xs font-semibold mono-nums ${position.peakProfit && position.peakProfit > 0 ? 'text-yellow-500' : ''}`}>
+                            {position.peakProfit ? '+$' + position.peakProfit.toFixed(2) : '$0.00'}
+                          </p>
+                        </div>
+                        <div className={`p-2 rounded-lg ${position.trailDownActive ? 'bg-blue-500/10' : position.hasTrailingStop ? 'bg-primary/10' : 'bg-secondary/30'}`}>
+                          <p className="text-[9px] text-muted-foreground uppercase">
+                            {position.trailDownActive ? '🛡️ Trail' : position.hasTrailingStop ? '📈 Trail' : position.hasBreakEven ? '⚖️ BE' : 'Status'}
+                          </p>
+                          <p className={`text-xs font-semibold ${position.trailDownActive ? 'text-blue-400' : position.hasTrailingStop ? 'text-primary' : ''}`}>
+                            {position.trailDownActive ? 'Protected' : position.hasTrailingStop ? 'Active' : position.hasBreakEven ? 'Locked' : 'Watching'}
+                          </p>
                         </div>
                       </div>
                       

@@ -28,6 +28,11 @@ export interface PositionTracker {
   lotSize: number;
   profit: number;
   profitPips: number;
+  profitPercent: number;       // Profit as % of account balance
+  peakProfit: number;          // Highest profit reached (for trail-down)
+  peakProfitPercent: number;   // Peak profit as % of balance
+  trailDownActive: boolean;    // Trail-down protection active
+  trailDownThreshold: number;  // % drop from peak to trigger close
   openTime: Date;
   hasTrailingStop: boolean;
   trailingStopPrice: number | null;
@@ -550,7 +555,8 @@ class SmartTradingEngine {
     position: PositionTracker,
     currentPrice: number,
     indicators: IndicatorConfluence,
-    marketRegime: MarketRegime
+    marketRegime: MarketRegime,
+    accountBalance: number = 100
   ): SmartExitDecision {
     const decision: SmartExitDecision = {
       shouldClose: false,
@@ -570,13 +576,56 @@ class SmartTradingEngine {
     const profitPips = (priceDiff * direction) / pipDivisor;
     position.profitPips = profitPips;
     
+    // PERCENTAGE-BASED PROFIT TRACKING
+    position.profitPercent = accountBalance > 0 ? (position.profit / accountBalance) * 100 : 0;
+    
+    // PEAK PROFIT TRACKING - Always update the peak
+    if (position.profit > (position.peakProfit || 0)) {
+      position.peakProfit = position.profit;
+      position.peakProfitPercent = position.profitPercent;
+    }
+    
+    // TRAIL-DOWN PROTECTION: If profit drops from peak, protect the scalp
+    // Activate trail-down once we reach a minimum profit threshold
+    const trailDownActivationProfit = isGold ? 0.40 : 0.25; // Activate at $0.25-$0.40 profit
+    const trailDownDropPercent = 40; // Close if profit drops 40% from peak
+    
+    if (position.peakProfit >= trailDownActivationProfit) {
+      position.trailDownActive = true;
+      position.trailDownThreshold = trailDownDropPercent;
+      
+      // Check if current profit has dropped significantly from peak
+      const profitDropPercent = position.peakProfit > 0 
+        ? ((position.peakProfit - position.profit) / position.peakProfit) * 100 
+        : 0;
+      
+      if (position.profit > 0 && profitDropPercent >= trailDownDropPercent) {
+        decision.shouldClose = true;
+        decision.closePercent = 100;
+        decision.reason = `🛡️ TRAIL-DOWN: Peak $${position.peakProfit.toFixed(2)} → $${position.profit.toFixed(2)} (${profitDropPercent.toFixed(0)}% drop)`;
+        console.log(`[SmartEngine] 🛡️ Trail-down protection on ${position.symbol}: Dropped ${profitDropPercent.toFixed(0)}% from peak $${position.peakProfit.toFixed(2)}`);
+        return decision;
+      }
+    }
+    
+    // PERCENTAGE-BASED TAKE PROFIT: Close at target % of balance
+    // For scalping: 0.5% profit target (e.g., $0.50 on $100 balance)
+    const percentTPTarget = isGold ? 0.8 : 0.5; // 0.5-0.8% of balance
+    if (position.profitPercent >= percentTPTarget) {
+      decision.shouldClose = true;
+      decision.closePercent = 100;
+      decision.reason = `💎 Percent TP: +${position.profitPercent.toFixed(2)}% ($${position.profit.toFixed(2)})`;
+      console.log(`[SmartEngine] 💎 Taking ${position.profitPercent.toFixed(2)}% profit on ${position.symbol}: $${position.profit.toFixed(2)}`);
+      return decision;
+    }
+    
     // SMART TAKE PROFIT: Close at small profit to lock in gains
     // For regular pairs: 3+ pips profit, Gold: 15+ pips, Silver: 5+ pips
     const quickProfitTarget = isGold ? 15 : isSilver ? 5 : 3;
     if (profitPips >= quickProfitTarget) {
       decision.shouldClose = true;
       decision.closePercent = 100;
-      decision.reason = `Smart TP: ${profitPips.toFixed(1)} pips profit (target: ${quickProfitTarget})`;
+      decision.reason = `Smart TP: ${profitPips.toFixed(1)} pips (+${position.profitPercent.toFixed(2)}%)`;
       console.log(`[SmartEngine] 💰 Taking profit on ${position.symbol}: ${profitPips.toFixed(1)} pips`);
       return decision;
     }
@@ -585,7 +634,7 @@ class SmartTradingEngine {
     if (position.profit >= 0.50) {
       decision.shouldClose = true;
       decision.closePercent = 100;
-      decision.reason = `Dollar profit target: $${position.profit.toFixed(2)}`;
+      decision.reason = `Dollar TP: $${position.profit.toFixed(2)} (+${position.profitPercent.toFixed(2)}%)`;
       console.log(`[SmartEngine] 💵 Taking profit on ${position.symbol}: $${position.profit.toFixed(2)}`);
       return decision;
     }

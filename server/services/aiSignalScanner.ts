@@ -251,27 +251,69 @@ class AISignalScanner {
       const metaApi = getMetaApiService();
       const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
 
-      // Sync activePositions with actual MT5 positions
-      this.activePositions.clear();
+      // UPDATE IN PLACE: Preserve tick-derived peaks by not clearing the map
+      // Instead, update existing trackers and add new ones / remove closed ones
+      const currentPositionIds = new Set(positions.map(p => p.id));
+      
+      // Remove trackers for positions that no longer exist (closed)
+      const existingIds = Array.from(this.activePositions.keys());
+      for (const posId of existingIds) {
+        if (!currentPositionIds.has(posId)) {
+          this.activePositions.delete(posId);
+        }
+      }
+      
       if (positions && positions.length > 0) {
+        const balance = this.accountBalance || 100;
+        
         for (const p of positions) {
-          this.activePositions.set(p.id, {
-            symbol: p.symbol,
-            positionId: p.id,
-            type: p.type === 'POSITION_TYPE_BUY' ? 'BUY' : 'SELL',
-            openPrice: p.openPrice,
-            currentPrice: p.currentPrice,
-            lotSize: p.volume,
-            profit: p.profit,
-            profitPips: 0,
-            openTime: new Date(p.openTime),
-            hasTrailingStop: false,
-            trailingStopPrice: null,
-            hasBreakEven: false,
-            partialClosed: false,
-            gridLevel: 0,
-            dcaLevel: 0
-          });
+          const existingTracker = this.activePositions.get(p.id);
+          const profitPercent = balance > 0 ? (p.profit / balance) * 100 : 0;
+          
+          if (existingTracker) {
+            // UPDATE IN PLACE - preserve tick-derived peak and trail-down state!
+            // Only update fields that come from MetaAPI, keep peak/trail state
+            existingTracker.currentPrice = p.currentPrice;
+            existingTracker.lotSize = p.volume;
+            // Don't overwrite profit if tick-derived is more recent/accurate
+            // But use MetaAPI profit as a baseline check
+            if (Math.abs(p.profit) > Math.abs(existingTracker.profit) * 1.5) {
+              // MetaAPI has significantly different profit - probably more accurate
+              existingTracker.profit = p.profit;
+              existingTracker.profitPercent = profitPercent;
+            }
+            // Peak is always MAX of existing and current
+            if (p.profit > existingTracker.peakProfit) {
+              existingTracker.peakProfit = p.profit;
+              existingTracker.peakProfitPercent = profitPercent;
+            }
+            // Trail-down state is STICKY - once active, stays active
+            // (trailDownActive is preserved from tick updates)
+          } else {
+            // NEW POSITION - create fresh tracker
+            this.activePositions.set(p.id, {
+              symbol: p.symbol,
+              positionId: p.id,
+              type: p.type === 'POSITION_TYPE_BUY' ? 'BUY' : 'SELL',
+              openPrice: p.openPrice,
+              currentPrice: p.currentPrice,
+              lotSize: p.volume,
+              profit: p.profit,
+              profitPips: 0,
+              profitPercent: profitPercent,
+              peakProfit: Math.max(0, p.profit),
+              peakProfitPercent: Math.max(0, profitPercent),
+              trailDownActive: false,
+              trailDownThreshold: 40,
+              openTime: new Date(p.openTime),
+              hasTrailingStop: false,
+              trailingStopPrice: null,
+              hasBreakEven: false,
+              partialClosed: false,
+              gridLevel: 0,
+              dcaLevel: 0
+            });
+          }
         }
       }
 
@@ -311,27 +353,71 @@ class AISignalScanner {
             minProfitToClose = isGold ? 0.25 : 0.20;
           }
           
+          // Get current tracker for this position (with peak profit tracking)
+          const posTracker = this.activePositions.get(position.id);
+          const peakProfit = posTracker?.peakProfit || profit;
+          const acctBalance = this.accountBalance || 100;
+          const profitPct = acctBalance > 0 ? (profit / acctBalance) * 100 : 0;
+          
+          // Update tracker with latest data for analytics display
+          if (posTracker) {
+            posTracker.profit = profit;
+            posTracker.currentPrice = position.currentPrice;
+            posTracker.profitPercent = profitPct;
+            // Update peak if higher
+            if (profit > posTracker.peakProfit) {
+              posTracker.peakProfit = profit;
+              posTracker.peakProfitPercent = profitPct;
+            }
+          }
+          
           // AGGRESSIVE SCALPING PROFIT CLOSING - Close ALL profitable trades quickly
           let shouldClose = false;
           let closeReason = '';
           
-          if (profit >= excellentProfit) {
+          // TRAIL-DOWN PROTECTION: If profit dropped from peak, protect the scalp
+          const trailDownActivationThreshold = isGold ? 0.40 : 0.25;
+          const trailDownDropPercent = 40; // Close if profit drops 40% from peak
+          
+          if (peakProfit >= trailDownActivationThreshold && profit > 0) {
+            const profitDropPct = peakProfit > 0 
+              ? ((peakProfit - profit) / peakProfit) * 100 
+              : 0;
+            
+            if (profitDropPct >= trailDownDropPercent) {
+              shouldClose = true;
+              closeReason = `🛡️ TRAIL-DOWN: Peak $${peakProfit.toFixed(2)} → $${profit.toFixed(2)} (${profitDropPct.toFixed(0)}% drop)`;
+              if (posTracker) posTracker.trailDownActive = true;
+            } else if (profitDropPct > 20) {
+              // Activate trail-down mode when starting to drop
+              if (posTracker) posTracker.trailDownActive = true;
+            }
+          }
+          
+          // PERCENTAGE-BASED TP: Close at target % of balance (0.5-0.8%)
+          const percentTPTarget = isGold ? 0.8 : 0.5;
+          if (!shouldClose && profitPct >= percentTPTarget) {
+            shouldClose = true;
+            closeReason = `💎 Percent TP: +${profitPct.toFixed(2)}% ($${profit.toFixed(2)})`;
+          }
+          
+          if (!shouldClose && profit >= excellentProfit) {
             // Excellent profit - always close immediately
             shouldClose = true;
             closeReason = `🎯 Scalp hit! +$${profit.toFixed(2)}`;
-          } else if (profit >= targetProfit) {
+          } else if (!shouldClose && profit >= targetProfit) {
             // Good profit - close it
             shouldClose = true;
             closeReason = `💰 Target scalp: +$${profit.toFixed(2)}`;
-          } else if (profit >= minProfitToClose) {
+          } else if (!shouldClose && profit >= minProfitToClose) {
             // Minimum profit met - secure it
             shouldClose = true;
             closeReason = `✅ Scalp secured: +$${profit.toFixed(2)}`;
-          } else if (profit >= 0.20 && holdTimeMinutes >= 2) {
+          } else if (!shouldClose && profit >= 0.20 && holdTimeMinutes >= 2) {
             // Any profit $0.20+ after 2 minutes - take it
             shouldClose = true;
             closeReason = `📈 Quick scalp: +$${profit.toFixed(2)} in ${holdTimeMinutes.toFixed(0)}min`;
-          } else if (profit > 0 && holdTimeMinutes > 10) {
+          } else if (!shouldClose && profit > 0 && holdTimeMinutes > 10) {
             // Stale profitable trade - secure any profit after 10 min
             shouldClose = true;
             closeReason = `⏰ Securing: +$${profit.toFixed(2)} after ${holdTimeMinutes.toFixed(0)}min`;
@@ -394,7 +480,11 @@ class AISignalScanner {
           const indicators = patternRecognitionService.getIndicatorConfluence(formattedCandles);
           const marketRegime = patternRecognitionService.detectMarketRegime(formattedCandles);
 
-          // Create position tracker
+          // Create position tracker with peak profit tracking
+          const existingTracker = this.activePositions.get(position.id);
+          const balance = this.accountBalance || 100;
+          const profitPercentCalc = balance > 0 ? (position.profit / balance) * 100 : 0;
+          
           const tracker: PositionTracker = {
             symbol: position.symbol,
             positionId: position.id,
@@ -404,21 +494,27 @@ class AISignalScanner {
             lotSize: position.volume,
             profit: position.profit,
             profitPips: 0,
+            profitPercent: profitPercentCalc,
+            peakProfit: Math.max(existingTracker?.peakProfit || 0, position.profit),
+            peakProfitPercent: Math.max(existingTracker?.peakProfitPercent || 0, profitPercentCalc),
+            trailDownActive: existingTracker?.trailDownActive || false,
+            trailDownThreshold: existingTracker?.trailDownThreshold || 40,
             openTime: new Date(position.openTime),
-            hasTrailingStop: this.activePositions.get(position.id)?.hasTrailingStop || false,
-            trailingStopPrice: this.activePositions.get(position.id)?.trailingStopPrice || null,
-            hasBreakEven: this.activePositions.get(position.id)?.hasBreakEven || false,
-            partialClosed: this.activePositions.get(position.id)?.partialClosed || false,
+            hasTrailingStop: existingTracker?.hasTrailingStop || false,
+            trailingStopPrice: existingTracker?.trailingStopPrice || null,
+            hasBreakEven: existingTracker?.hasBreakEven || false,
+            partialClosed: existingTracker?.partialClosed || false,
             gridLevel: 0,
             dcaLevel: 0
           };
 
-          // Get smart exit decision
+          // Get smart exit decision with account balance for percentage calculations
           const exitDecision = smartTradingEngine.evaluateSmartExit(
             tracker,
             position.currentPrice,
             indicators,
-            marketRegime
+            marketRegime,
+            balance
           );
 
           // Update tracking
@@ -1495,6 +1591,127 @@ class AISignalScanner {
 
   getSmartConfig() {
     return this.smartConfig;
+  }
+
+  // Get analytics for all tracked positions - used for UI display
+  getPositionAnalytics(): Map<string, {
+    profitPercent: number;
+    peakProfit: number;
+    peakProfitPercent: number;
+    trailDownActive: boolean;
+    hasTrailingStop: boolean;
+    hasBreakEven: boolean;
+  }> {
+    const analytics = new Map<string, any>();
+    this.activePositions.forEach((tracker, positionId) => {
+      analytics.set(positionId, {
+        profitPercent: tracker.profitPercent || 0,
+        peakProfit: tracker.peakProfit || 0,
+        peakProfitPercent: tracker.peakProfitPercent || 0,
+        trailDownActive: tracker.trailDownActive || false,
+        hasTrailingStop: tracker.hasTrailingStop || false,
+        hasBreakEven: tracker.hasBreakEven || false
+      });
+    });
+    return analytics;
+  }
+
+  // REAL-TIME TICK UPDATE: Update tracker profits on each price tick for precise peak tracking
+  // Also triggers instant trail-down/percent-TP closures at tick speed
+  async updateTrackersOnTick(symbol: string, bid: number, ask: number): Promise<void> {
+    if (!this.metaApiAccountId) return;
+    
+    const balance = this.accountBalance || 100;
+    const positionsToClose: Array<{ id: string; reason: string; profit: number }> = [];
+    
+    this.activePositions.forEach((tracker) => {
+      if (tracker.symbol !== symbol) return;
+      
+      const isGold = symbol.includes('XAU');
+      const isSilver = symbol.includes('XAG');
+      const isJPY = symbol.includes('JPY');
+      const pipValue = isGold ? 10 : isSilver ? 50 : isJPY ? 1000 : 10000;
+      
+      // Calculate live profit from tick
+      const price = tracker.type === 'BUY' ? bid : ask;
+      const priceDiff = price - tracker.openPrice;
+      const direction = tracker.type === 'BUY' ? 1 : -1;
+      const profitPips = priceDiff * direction * pipValue;
+      
+      // Calculate dollar profit
+      const dollarProfit = profitPips * tracker.lotSize * (isGold ? 0.1 : isJPY ? 0.01 : 1);
+      
+      // Update tracker with live values
+      tracker.currentPrice = price;
+      tracker.profit = dollarProfit;
+      tracker.profitPips = profitPips;
+      tracker.profitPercent = balance > 0 ? (dollarProfit / balance) * 100 : 0;
+      
+      // Update peak if current profit is higher
+      if (dollarProfit > (tracker.peakProfit || 0)) {
+        tracker.peakProfit = dollarProfit;
+        tracker.peakProfitPercent = tracker.profitPercent;
+      }
+      
+      // === REAL-TIME TRAIL-DOWN CHECK ===
+      const trailDownActivation = isGold ? 0.40 : 0.25;
+      const trailDownTrigger = 40; // 40% drop from peak triggers close
+      
+      if (tracker.peakProfit >= trailDownActivation && dollarProfit > 0) {
+        const dropPercent = tracker.peakProfit > 0 
+          ? ((tracker.peakProfit - dollarProfit) / tracker.peakProfit) * 100 
+          : 0;
+        
+        if (dropPercent > 20) {
+          tracker.trailDownActive = true;
+        }
+        
+        // INSTANT CLOSE at 40% drop!
+        if (dropPercent >= trailDownTrigger && !tracker.partialClosed) {
+          positionsToClose.push({
+            id: tracker.positionId,
+            reason: `🛡️ TRAIL-DOWN TICK: Peak $${tracker.peakProfit.toFixed(2)} → $${dollarProfit.toFixed(2)} (${dropPercent.toFixed(0)}% drop)`,
+            profit: dollarProfit
+          });
+          tracker.partialClosed = true; // Mark as closing to prevent duplicate
+        }
+      }
+      
+      // === REAL-TIME PERCENT TP CHECK ===
+      const percentTPTarget = isGold ? 0.8 : 0.5;
+      if (tracker.profitPercent >= percentTPTarget && !tracker.partialClosed) {
+        positionsToClose.push({
+          id: tracker.positionId,
+          reason: `💎 PERCENT TP TICK: +${tracker.profitPercent.toFixed(2)}% ($${dollarProfit.toFixed(2)})`,
+          profit: dollarProfit
+        });
+        tracker.partialClosed = true;
+      }
+    });
+    
+    // Execute instant closures
+    if (positionsToClose.length > 0) {
+      const metaApi = getMetaApiService();
+      for (const pos of positionsToClose) {
+        try {
+          console.log(`[TICK CLOSE] ${pos.reason}`);
+          await metaApi.closePosition(this.metaApiAccountId, pos.id);
+          console.log(`[TICK CLOSE] ✅ Closed position ${pos.id} with +$${pos.profit.toFixed(2)}`);
+          this.activePositions.delete(pos.id);
+          
+          if (this.onTradeExecutedCallback) {
+            this.onTradeExecutedCallback({
+              type: 'TICK_CLOSE',
+              positionId: pos.id,
+              reason: pos.reason,
+              profit: pos.profit
+            });
+          }
+        } catch (err) {
+          console.error('[TICK CLOSE] Error:', err);
+        }
+      }
+    }
   }
 }
 

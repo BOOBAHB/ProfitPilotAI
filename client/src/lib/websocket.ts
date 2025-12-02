@@ -11,6 +11,13 @@ export interface Position {
   stopLoss?: number;
   takeProfit?: number;
   openTime: string;
+  // Analytics tracking
+  profitPercent?: number;      // Profit as % of account balance
+  peakProfit?: number;         // Highest profit reached
+  peakProfitPercent?: number;  // Peak profit as % of balance
+  trailDownActive?: boolean;   // Trail-down protection active
+  hasTrailingStop?: boolean;   // Trailing stop enabled
+  hasBreakEven?: boolean;      // Moved to breakeven
 }
 
 export interface AccountInfo {

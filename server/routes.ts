@@ -1253,6 +1253,9 @@ export async function registerRoutes(
           realtime: true
         });
         lastSuccessfulPriceFetch = new Date();
+        
+        // Update position trackers with real-time profit for peak tracking
+        aiSignalScanner.updateTrackersOnTick(tick.symbol, tick.bid, tick.ask);
       },
       onAccountUpdate: (data: any) => {
         broadcast({
@@ -1344,11 +1347,28 @@ export async function registerRoutes(
               }
             }
             
-            // Always broadcast positions (with latest prices computed client-side)
+            // Always broadcast positions with analytics merged in
             if (positionCache.length > 0) {
+              // Get analytics from AI scanner for peak profit, trail-down, etc.
+              const analytics = aiSignalScanner.getPositionAnalytics();
+              
+              // Merge analytics with positions
+              const positionsWithAnalytics = positionCache.map((p: any) => {
+                const posAnalytics = analytics.get(p.id);
+                return {
+                  ...p,
+                  profitPercent: posAnalytics?.profitPercent || 0,
+                  peakProfit: posAnalytics?.peakProfit || 0,
+                  peakProfitPercent: posAnalytics?.peakProfitPercent || 0,
+                  trailDownActive: posAnalytics?.trailDownActive || false,
+                  hasTrailingStop: posAnalytics?.hasTrailingStop || false,
+                  hasBreakEven: posAnalytics?.hasBreakEven || false
+                };
+              });
+              
               broadcast({
                 type: "POSITIONS_UPDATE",
-                positions: positionCache
+                positions: positionsWithAnalytics
               });
             }
           } catch (e) { /* Silent fail for position updates */ }
