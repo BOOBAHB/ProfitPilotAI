@@ -50,6 +50,7 @@ export default function MobileDashboard() {
     totalProfit: wsTotalProfit,
     liveEquity: wsLiveEquity,
     lastPositionUpdate,
+    priceUpdateCount,
     getPrice
   } = useTradingData();
   const { toast } = useToast();
@@ -142,7 +143,7 @@ export default function MobileDashboard() {
         pipsGain: Math.round(pipsGain * 10) / 10,
       };
     });
-  }, [wsPositions, restPositions, pricesMap, getPrice]);
+  }, [wsPositions, restPositions, priceUpdateCount, getPrice]);
 
   const { data: journalEntries, refetch: refetchJournal } = useQuery({
     queryKey: ['journal-entries', mt5AccountId],
@@ -506,9 +507,12 @@ export default function MobileDashboard() {
                   <p className="text-sm font-semibold mono-nums">${freeMargin.toFixed(0)}</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-[9px] text-muted-foreground uppercase">Open P/L</p>
+                  <p className="text-[9px] text-muted-foreground uppercase flex items-center justify-center gap-1">
+                    Open P/L
+                    {isConnected && <span className="w-1 h-1 rounded-full bg-primary animate-pulse"></span>}
+                  </p>
                   <p className={`text-sm font-semibold mono-nums ${totalProfit >= 0 ? 'text-primary' : 'text-destructive'}`}>
-                    {totalProfit >= 0 ? '+' : ''}{totalProfit.toFixed(2)}
+                    {totalProfit >= 0 ? '+' : ''}${totalProfit.toFixed(2)}
                   </p>
                 </div>
                 <div className="text-center">
@@ -702,12 +706,18 @@ export default function MobileDashboard() {
                 <Activity className="h-5 w-5 text-primary" />
                 <h2 className="text-lg font-semibold">Positions</h2>
                 <Badge variant="secondary" className="text-xs">{positionsList.length}</Badge>
+                {isConnected && (
+                  <span className="flex items-center gap-1 text-[10px] text-primary animate-pulse">
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
+                    LIVE
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-2">
-                <div className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                <div className={`px-3 py-1 rounded-full text-xs font-semibold mono-nums ${
                   totalProfit >= 0 ? 'bg-primary/20 text-primary' : 'bg-destructive/20 text-destructive'
                 }`}>
-                  {totalProfit >= 0 ? '+' : ''}{totalProfit.toFixed(2)}
+                  {totalProfit >= 0 ? '+' : ''}${totalProfit.toFixed(2)}
                 </div>
               </div>
             </div>

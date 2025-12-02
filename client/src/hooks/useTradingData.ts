@@ -67,6 +67,7 @@ export function useTradingData() {
   const [aiStatus, setAiStatus] = useState<AIScannerStatus | null>(null);
   const [lastPositionUpdate, setLastPositionUpdate] = useState<number>(0);
   const [lastAccountUpdate, setLastAccountUpdate] = useState<number>(0);
+  const [priceUpdateCount, setPriceUpdateCount] = useState<number>(0);
   
   const mountedRef = useRef(true);
   const pricesRef = useRef<Map<string, PriceData>>(new Map());
@@ -101,12 +102,13 @@ export function useTradingData() {
       return {
         ...pos,
         currentPrice,
+        profit: Math.round(liveProfit * 100) / 100,
         liveProfit: Math.round(liveProfit * 100) / 100,
         liveProfitPercent: Math.round(liveProfitPercent * 100) / 100,
         pipsGain: Math.round(pipsGain * 10) / 10,
       };
     });
-  }, [rawPositions, prices]);
+  }, [rawPositions, priceUpdateCount]);
 
   const totalProfit = useMemo(() => {
     return livePositions.reduce((sum, pos) => sum + pos.liveProfit, 0);
@@ -142,6 +144,7 @@ export function useTradingData() {
             source: message.source || 'metaapi',
           });
           setPrices(new Map(pricesRef.current));
+          setPriceUpdateCount(prev => prev + 1);
           break;
 
         case 'PATTERN_DETECTED':
@@ -227,5 +230,6 @@ export function useTradingData() {
     liveEquity,
     lastPositionUpdate,
     lastAccountUpdate,
+    priceUpdateCount,
   };
 }

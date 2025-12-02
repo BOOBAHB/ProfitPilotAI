@@ -669,6 +669,17 @@
   .mono-nums {
     font-variant-numeric: tabular-nums;
     @apply font-mono;
+    transition: color 0.15s ease-out, text-shadow 0.15s ease-out;
+  }
+  
+  .live-pl {
+    font-variant-numeric: tabular-nums;
+    @apply font-mono;
+    transition: all 0.1s ease-out;
+  }
+  
+  .live-pl.updating {
+    text-shadow: 0 0 8px currentColor;
   }
   
   .glow-primary {
