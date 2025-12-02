@@ -182,20 +182,20 @@ class GoldExpertAdvisor {
   private winningPatterns: Map<string, number> = new Map();
   private losingPatterns: Map<string, number> = new Map();
   
-  // Professional EA Configuration
+  // Professional EA Configuration - QUICK SCALP MODE
   private config = {
-    // Risk Management (Professional standards - TIGHTENED)
-    maxRiskPercent: 0.015,          // 1.5% max risk per trade (reduced)
-    minRiskReward: 2.0,             // Minimum 2:1 RR (increased from 1.5)
-    atrMultiplierSL: 2.5,           // 2.5x ATR for stop loss (wider to avoid whipsaws)
-    atrMultiplierTP: 5.0,           // 5x ATR for take profit (2:1 RR)
-    trailingAtrMultiplier: 1.5,     // Trail at 1.5x ATR (wider)
+    // Risk Management - TIGHT FOR QUICK SCALPS
+    maxRiskPercent: 0.02,           // 2% max risk per trade for scalping
+    minRiskReward: 1.2,             // Lower RR for quick scalps (1.2:1)
+    atrMultiplierSL: 1.5,           // 1.5x ATR for TIGHT stop loss
+    atrMultiplierTP: 2.5,           // 2.5x ATR for quick take profit
+    trailingAtrMultiplier: 0.8,     // Trail tight at 0.8x ATR
     
-    // Volatility-Adjusted Stop Loss Multipliers
+    // Volatility-Adjusted Stop Loss Multipliers - TIGHTER
     stopLossMultipliers: {
-      LOW: 2.0,                     // Tight stops in low volatility
-      NORMAL: 2.5,                  // Standard stops
-      HIGH: 3.0,                    // Wider stops in high volatility
+      LOW: 1.2,                     // Very tight stops in low volatility
+      NORMAL: 1.5,                  // Tight stops for scalping
+      HIGH: 2.0,                    // Moderate stops in high volatility
       EXTREME: 0,                   // DO NOT TRADE in extreme volatility
     },
     
@@ -223,38 +223,38 @@ class GoldExpertAdvisor {
       asian: { start: 0, end: 8, quality: 'FAIR' as const }
     },
     
-    // Entry Requirements (STRICTER)
-    minConfidence: 0.93,            // 93% minimum confidence (raised from 90%)
-    minAlignmentScore: 70,          // 70% multi-TF alignment (raised from 60%)
-    requireTrendAlignment: true,    // Must align with higher TF trend
-    avoidLowVolatility: true,       // Skip trades in quiet markets
-    blockExtremeVolatility: true,   // Block trades in EXTREME volatility
-    minPatternWinRate: 0.40,        // 40% minimum pattern win rate (raised from 35%)
-    patternMemoryThreshold: 5,      // Only need 5 trades to evaluate pattern (reduced from 10)
-    allowAcceptableEntry: false,    // Only PREMIUM and STANDARD entries allowed
+    // Entry Requirements - RELAXED FOR MORE SIGNALS
+    minConfidence: 0.80,            // 80% minimum confidence - more signals pass
+    minAlignmentScore: 50,          // 50% multi-TF alignment - much easier to trigger
+    requireTrendAlignment: false,   // Don't require trend alignment - scalp any direction
+    avoidLowVolatility: false,      // Trade in quiet markets too
+    blockExtremeVolatility: true,   // Only block EXTREME volatility
+    minPatternWinRate: 0.25,        // 25% minimum pattern win rate - very relaxed
+    patternMemoryThreshold: 3,      // Only need 3 trades to evaluate pattern
+    allowAcceptableEntry: true,     // Allow ALL entry types including ACCEPTABLE
     
-    // BULK TRADING MODE - UNLIMITED POSITIONS for maximum scalping profits
+    // BULK TRADING MODE - AGGRESSIVE QUICK SCALPING
     bulkTrading: {
       enabled: true,                  // Enable bulk trading mode
-      minAIScoreForBulk: 75,          // Minimum AI score to trigger bulk mode (75+/100) - aggressive
-      minConfidenceForBulk: 0.92,     // Minimum confidence for bulk (92%+) - capture more winners
-      requirePremiumEntry: false,     // Allow STANDARD entries for bulk - capture more winners
-      requirePrimeSession: false,     // Allow all good sessions - not just prime time
+      minAIScoreForBulk: 60,          // Minimum AI score 60+/100 - more bulk trades
+      minConfidenceForBulk: 0.82,     // 82% confidence for bulk - capture more
+      requirePremiumEntry: false,     // Allow ALL entry types for bulk
+      requirePrimeSession: false,     // Allow all sessions
       
-      // Position sizing for bulk - UNLIMITED SCALPING
-      positionsPerBulk: 5,            // Open 5 positions at once for maximum impact
+      // Position sizing for bulk - UNLIMITED QUICK SCALPING
+      positionsPerBulk: 5,            // Open 5 positions at once
       lotSizeMultiplier: 1.5,         // 1.5x normal lot size per position
-      maxBulkPositions: 999999,       // UNLIMITED bulk positions - no cap!
+      maxBulkPositions: 999999,       // UNLIMITED bulk positions
       
-      // Bulk close settings - SCALP PROFIT QUICKLY
-      bulkTakeProfitMultiplier: 0.7,  // Close all when avg profit reaches 70% of TP (scalp early)
-      bulkStopLossMultiplier: 0.5,    // Close all if avg loss hits 50% of SL (cut losses quick)
-      trailingProfitLock: 0.35,       // Lock in 35% of max profit with trailing
+      // Bulk close settings - QUICK SCALP PROFITS
+      bulkTakeProfitMultiplier: 0.5,  // Close all at 50% of TP - quick scalps
+      bulkStopLossMultiplier: 0.4,    // Close all if loss hits 40% of SL
+      trailingProfitLock: 0.25,       // Lock in 25% of max profit
       
-      // Auto profit-taking - SCALP MODE
-      autoProfitClose: true,          // Auto-close all when total profit hits target
-      minProfitToClose: 10.0,         // Close all when combined profit >= $10 (faster scalping)
-      profitCheckInterval: 3000,      // Check profit every 3 seconds (faster monitoring)
+      // Auto profit-taking - ULTRA FAST SCALP MODE
+      autoProfitClose: true,          // Auto-close when profit hits target
+      minProfitToClose: 5.0,          // Close all when combined profit >= $5 (faster!)
+      profitCheckInterval: 2000,      // Check profit every 2 seconds (faster!)
     }
   };
   
@@ -2074,40 +2074,65 @@ class GoldExpertAdvisor {
         }
       }
 
-      // Priority 5: Strong pattern with MTF alignment
+      // Priority 5: ANY pattern - RELAXED for more signals
       if (!action && patternAnalysis.length > 0) {
         const bestPattern = patternAnalysis.reduce((a, b) => a.confidence > b.confidence ? a : b);
         
-        if (bestPattern.confidence >= 0.85) {
+        // Very low threshold - accept any pattern with 60%+ confidence
+        if (bestPattern.confidence >= 0.60) {
           const patternAction = bestPattern.type.includes('BULLISH') || 
                                 bestPattern.type.includes('HAMMER') ||
-                                bestPattern.type.includes('MORNING') ? 'BUY' : 'SELL';
+                                bestPattern.type.includes('MORNING') ||
+                                bestPattern.type.includes('PIERCING') ||
+                                bestPattern.type.includes('WHITE') ||
+                                bestPattern.type.includes('RISING') ? 'BUY' : 'SELL';
           
-          const isBullish = mtfAlignment.recommendation === 'BUY' || mtfAlignment.recommendation === 'STRONG_BUY';
-          const isBearish = mtfAlignment.recommendation === 'SELL' || mtfAlignment.recommendation === 'STRONG_SELL';
-          
-          // Extra boost if in Fibonacci zone
-          const fibBoost = fibLevels && 
-            ((patternAction === 'BUY' && fibLevels.currentZone !== 'NONE' && fibLevels.trend === 'UP') ||
-             (patternAction === 'SELL' && fibLevels.currentZone !== 'NONE' && fibLevels.trend === 'DOWN')) ? 0.03 : 0;
-          
-          if ((patternAction === 'BUY' && isBullish) || (patternAction === 'SELL' && isBearish)) {
-            action = patternAction;
-            confidence = bestPattern.confidence * (mtfAlignment.alignmentScore / 100) + fibBoost;
-            strategy = 'STRUCTURE';
-            reason = `${bestPattern.type} pattern with ${mtfAlignment.alignmentScore.toFixed(0)}% MTF alignment`;
-            patternName = bestPattern.type;
-          }
+          // Allow any pattern regardless of MTF alignment for scalping
+          action = patternAction;
+          confidence = bestPattern.confidence;
+          strategy = 'SCALP';
+          reason = `${bestPattern.type} pattern (${(bestPattern.confidence * 100).toFixed(0)}% conf)`;
+          patternName = bestPattern.type;
         }
       }
 
-      // REMOVED Priority 6: Indicator confluence fallback was allowing too many weak signals through
-      // Only the 5 high-quality strategies above are now allowed
-      // This enforces strict signal hierarchy and prevents losses from weak setups
+      // Priority 6: Indicator confluence fallback - ENABLED for aggressive scalping
+      if (!action && indicators) {
+        const bullishSignals = ['BULLISH', 'BULLISH_CROSS', 'BUY', 'STRONG_BUY'];
+        const bearishSignals = ['BEARISH', 'BEARISH_CROSS', 'SELL', 'STRONG_SELL'];
+        
+        let bullScore = 0;
+        let bearScore = 0;
+        
+        if (bullishSignals.includes(indicators.rsi.signal)) bullScore++;
+        if (bullishSignals.includes(indicators.macd.signal)) bullScore++;
+        if (bullishSignals.includes(indicators.stochastic.signal)) bullScore++;
+        if (bullishSignals.includes(indicators.adx.signal)) bullScore++;
+        
+        if (bearishSignals.includes(indicators.rsi.signal)) bearScore++;
+        if (bearishSignals.includes(indicators.macd.signal)) bearScore++;
+        if (bearishSignals.includes(indicators.stochastic.signal)) bearScore++;
+        if (bearishSignals.includes(indicators.adx.signal)) bearScore++;
+        
+        // Only need 2 indicators to agree for a signal
+        if (bullScore >= 2) {
+          action = 'BUY';
+          confidence = 0.75 + (bullScore * 0.05);
+          strategy = 'INDICATOR';
+          reason = `${bullScore} bullish indicators aligned`;
+          patternName = 'IndicatorConfluence';
+        } else if (bearScore >= 2) {
+          action = 'SELL';
+          confidence = 0.75 + (bearScore * 0.05);
+          strategy = 'INDICATOR';
+          reason = `${bearScore} bearish indicators aligned`;
+          patternName = 'IndicatorConfluence';
+        }
+      }
 
       // No valid signal
       if (!action) {
-        console.log('[Gold EA] ⏸️ No high-quality signal detected');
+        console.log('[Gold EA] ⏸️ No signal - waiting for pattern or indicator confluence');
         return null;
       }
 
