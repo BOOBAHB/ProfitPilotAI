@@ -76,41 +76,44 @@ export default function MobileDashboard() {
     queryKey: ['live-account-info', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getLiveAccountInfo(metaApiAccountId) : null,
     enabled: !!metaApiAccountId,
-    refetchInterval: 10000,
+    refetchInterval: 3000,
+    staleTime: 1000,
   });
 
   const { data: positions, refetch: refetchPositions } = useQuery({
     queryKey: ['positions', metaApiAccountId],
     queryFn: () => metaApiAccountId ? mt5Api.getPositions(metaApiAccountId) : { positions: [] },
     enabled: !!metaApiAccountId,
-    refetchInterval: 3000,
+    refetchInterval: 1500,
+    staleTime: 500,
   });
 
   const { data: aiScannerStatus, refetch: refetchAiStatus } = useQuery<AIScannerStatus>({
     queryKey: ['ai-scanner-status'],
     queryFn: aiScannerApi.getStatus,
-    refetchInterval: 5000,
+    refetchInterval: 2000,
+    staleTime: 500,
   });
 
   const { data: journalEntries, refetch: refetchJournal } = useQuery({
     queryKey: ['journal-entries', mt5AccountId],
     queryFn: () => mt5AccountId ? journalApi.getEntries(mt5AccountId, 20) : [],
     enabled: !!mt5AccountId && activeTab === 'journal',
-    refetchInterval: 30000,
+    refetchInterval: 10000,
   });
 
   const { data: journalStats } = useQuery({
     queryKey: ['journal-stats', mt5AccountId],
     queryFn: () => mt5AccountId ? journalApi.getStats(mt5AccountId, 30) : null,
     enabled: !!mt5AccountId && activeTab === 'journal',
-    refetchInterval: 60000,
+    refetchInterval: 20000,
   });
 
   const { data: journalInsights } = useQuery({
     queryKey: ['journal-insights', mt5AccountId],
     queryFn: () => mt5AccountId ? journalApi.getInsights(mt5AccountId) : null,
     enabled: !!mt5AccountId && activeTab === 'journal',
-    refetchInterval: 60000,
+    refetchInterval: 20000,
   });
 
   const closePositionMutation = useMutation({
