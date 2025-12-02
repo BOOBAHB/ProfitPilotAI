@@ -157,6 +157,11 @@ export class PatternRecognitionService {
     return candle.close < candle.open;
   }
 
+  // Get absolute body size of a candle
+  private getBody(candle: Candle): number {
+    return Math.abs(candle.close - candle.open);
+  }
+
   // Calculate Average True Range for volatility
   private calculateATR(candles: Candle[], period: number = 14): number {
     if (candles.length < 2) return 0;

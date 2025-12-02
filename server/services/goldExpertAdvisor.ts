@@ -196,7 +196,7 @@ class GoldExpertAdvisor {
       LOW: 1.2,                     // Very tight stops in low volatility
       NORMAL: 1.5,                  // Tight stops for scalping
       HIGH: 2.0,                    // Moderate stops in high volatility
-      EXTREME: 0,                   // DO NOT TRADE in extreme volatility
+      EXTREME: 2.5,                 // Wider stops for extreme volatility - TRADE THROUGH ALL CONDITIONS
     },
     
     // Multi-Timeframe Settings
@@ -228,7 +228,7 @@ class GoldExpertAdvisor {
     minAlignmentScore: 50,          // 50% multi-TF alignment - much easier to trigger
     requireTrendAlignment: false,   // Don't require trend alignment - scalp any direction
     avoidLowVolatility: false,      // Trade in quiet markets too
-    blockExtremeVolatility: true,   // Only block EXTREME volatility
+    blockExtremeVolatility: false,  // DISABLED - scalp in ALL conditions including extreme volatility
     minPatternWinRate: 0.25,        // 25% minimum pattern win rate - very relaxed
     patternMemoryThreshold: 3,      // Only need 3 trades to evaluate pattern
     allowAcceptableEntry: true,     // Allow ALL entry types including ACCEPTABLE
@@ -1941,10 +1941,10 @@ class GoldExpertAdvisor {
       const atr = this.calculateATR(candles);
       const volatilityRegime = this.analyzeVolatilityRegime(candles);
       
-      // STRICT: Block ALL trades in EXTREME volatility (gold swings $5+ in EXTREME)
-      if (volatilityRegime.type === 'EXTREME' || volatilityRegime.recommendation === 'AVOID') {
-        console.log(`[Gold EA] 🚫 BLOCKED: EXTREME volatility (${volatilityRegime.atrPercentile.toFixed(0)}th percentile) - Gold is too dangerous`);
-        return null;
+      // EXTREME volatility check - DISABLED for aggressive scalping in ALL conditions
+      if (this.config.blockExtremeVolatility && (volatilityRegime.type === 'EXTREME' || volatilityRegime.recommendation === 'AVOID')) {
+        console.log(`[Gold EA] ⚠️ EXTREME volatility (${volatilityRegime.atrPercentile.toFixed(0)}th percentile) - Trading anyway for aggressive scalping!`);
+        // DO NOT return null - trade through all conditions
       }
       
       // Also be more cautious in HIGH volatility - require stronger signals

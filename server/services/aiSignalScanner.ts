@@ -836,7 +836,8 @@ class AISignalScanner {
       // Run professional gold analysis
       const goldSignal = await goldExpertAdvisor.analyzeGold();
       
-      if (goldSignal && goldSignal.confidence >= 0.93) {
+      // AGGRESSIVE SCALPING - Accept signals with 80%+ confidence (was 93%)
+      if (goldSignal && goldSignal.confidence >= 0.80) {
         // Convert Gold EA signal to standard TradeSignal format
         const signal: TradeSignal = {
           id: goldSignal.id,
