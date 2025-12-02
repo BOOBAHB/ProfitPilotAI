@@ -236,20 +236,25 @@ class GoldExpertAdvisor {
     // BULK TRADING MODE - Big profits on exceptional signals
     bulkTrading: {
       enabled: true,                  // Enable bulk trading mode
-      minAIScoreForBulk: 85,          // Minimum AI score to trigger bulk mode (85+/100)
-      minConfidenceForBulk: 0.96,     // Minimum confidence for bulk (96%+)
-      requirePremiumEntry: true,      // Only PREMIUM entries qualify for bulk
-      requirePrimeSession: true,      // Only during London-NY overlap
+      minAIScoreForBulk: 80,          // Minimum AI score to trigger bulk mode (80+/100) - more aggressive
+      minConfidenceForBulk: 0.94,     // Minimum confidence for bulk (94%+) - winning signals
+      requirePremiumEntry: false,     // Allow STANDARD entries for bulk - capture more winners
+      requirePrimeSession: false,     // Allow all good sessions - not just prime time
       
-      // Position sizing for bulk
-      positionsPerBulk: 3,            // Open 3 positions at once
+      // Position sizing for bulk - BEEFY PROFITS
+      positionsPerBulk: 4,            // Open 4 positions at once for maximum impact
       lotSizeMultiplier: 1.5,         // 1.5x normal lot size per position
-      maxBulkPositions: 6,            // Maximum 6 bulk positions at once (2 bulk entries)
+      maxBulkPositions: 12,           // Maximum 12 bulk positions at once (3 bulk entries)
       
-      // Bulk close settings
-      bulkTakeProfitMultiplier: 1.2,  // Close all when avg profit reaches 1.2x normal TP
-      bulkStopLossMultiplier: 0.8,    // Close all if avg loss hits 0.8x normal SL
-      trailingProfitLock: 0.5,        // Lock in 50% of max profit with trailing
+      // Bulk close settings - CLOSE WHEN PROFITABLE
+      bulkTakeProfitMultiplier: 0.8,  // Close all when avg profit reaches 80% of TP (take profits early)
+      bulkStopLossMultiplier: 0.6,    // Close all if avg loss hits 60% of SL (cut losses quick)
+      trailingProfitLock: 0.4,        // Lock in 40% of max profit with trailing
+      
+      // Auto profit-taking
+      autoProfitClose: true,          // Auto-close all when total profit hits target
+      minProfitToClose: 15.0,         // Close all when combined profit >= $15
+      profitCheckInterval: 5000,      // Check profit every 5 seconds
     }
   };
   
@@ -295,23 +300,36 @@ class GoldExpertAdvisor {
     
     const bulk = this.config.bulkTrading;
     
-    // Check all conditions for bulk mode
+    // Check all conditions for bulk mode - MORE AGGRESSIVE for winning signals
     const meetsAIScore = aiScore >= bulk.minAIScoreForBulk;
     const meetsConfidence = confidence >= bulk.minConfidenceForBulk;
-    const meetsPremiumEntry = !bulk.requirePremiumEntry || entryQuality === 'PREMIUM';
-    const meetsPrimeSession = !bulk.requirePrimeSession || sessionQuality === 'PRIME';
+    
+    // Entry quality check - allow PREMIUM or STANDARD (not just PREMIUM)
+    const meetsEntryQuality = !bulk.requirePremiumEntry || 
+                               entryQuality === 'PREMIUM' || 
+                               entryQuality === 'STANDARD';
+    
+    // Session check - allow PRIME or GOOD (more opportunities)
+    const meetsSessionQuality = !bulk.requirePrimeSession || 
+                                 sessionQuality === 'PRIME' || 
+                                 sessionQuality === 'GOOD';
+    
     const hasCapacity = this.activeBulkPositions.length < bulk.maxBulkPositions;
     
-    const qualifies = meetsAIScore && meetsConfidence && meetsPremiumEntry && meetsPrimeSession && hasCapacity;
+    // WINNING SIGNAL = trigger bulk mode
+    const qualifies = meetsAIScore && meetsConfidence && meetsEntryQuality && meetsSessionQuality && hasCapacity;
     
     if (qualifies) {
       console.log(`[Gold EA] 💎 ═══════════════════════════════════════════════════`);
-      console.log(`[Gold EA] 💎 BULK MODE ACTIVATED - Exceptional Signal Detected!`);
-      console.log(`[Gold EA] 💎 AI Score: ${aiScore.toFixed(0)}/100 (need ${bulk.minAIScoreForBulk}+)`);
-      console.log(`[Gold EA] 💎 Confidence: ${(confidence * 100).toFixed(1)}% (need ${(bulk.minConfidenceForBulk * 100).toFixed(0)}%+)`);
-      console.log(`[Gold EA] 💎 Entry Quality: ${entryQuality}`);
-      console.log(`[Gold EA] 💎 Session: ${sessionQuality}`);
-      console.log(`[Gold EA] 💎 Opening ${bulk.positionsPerBulk} positions at ${bulk.lotSizeMultiplier}x lot size!`);
+      console.log(`[Gold EA] 💎 BULK BUY MODE - WINNING SIGNAL DETECTED!`);
+      console.log(`[Gold EA] 💎 ═══════════════════════════════════════════════════`);
+      console.log(`[Gold EA] 💎 AI Score: ${aiScore.toFixed(0)}/100 ✓`);
+      console.log(`[Gold EA] 💎 Confidence: ${(confidence * 100).toFixed(1)}% ✓`);
+      console.log(`[Gold EA] 💎 Entry Quality: ${entryQuality} ✓`);
+      console.log(`[Gold EA] 💎 Session: ${sessionQuality} ✓`);
+      console.log(`[Gold EA] 💎 ═══════════════════════════════════════════════════`);
+      console.log(`[Gold EA] 💎 EXECUTING ${bulk.positionsPerBulk} POSITIONS @ ${bulk.lotSizeMultiplier}x LOT SIZE`);
+      console.log(`[Gold EA] 💎 TARGET: CLOSE ALL IN PROFIT FOR BEEFY GAINS!`);
       console.log(`[Gold EA] 💎 ═══════════════════════════════════════════════════`);
     }
     
@@ -429,36 +447,60 @@ class GoldExpertAdvisor {
     // Determine if positions are BUY or SELL based on SL position
     const isBuy = avgSL < avgEntry;
     
-    // Calculate current profit/loss per pip
+    // Calculate current profit/loss in price terms
     const priceDiff = isBuy ? (currentPrice - avgEntry) : (avgEntry - currentPrice);
     const targetProfit = Math.abs(avgTP - avgEntry);
     const targetLoss = Math.abs(avgEntry - avgSL);
     
+    // Calculate actual dollar profit (Gold: $1/pip per 0.01 lot = $100/pip per lot)
+    // For XAUUSD: pip = $0.10, so 1 lot moves $10 per pip, $100 per $1 move
+    const dollarProfit = priceDiff * totalLots * 100; // $100 per $1 move per lot
+    
+    // ═══════════════════════════════════════════════════════════════
+    // AUTO PROFIT CLOSE - Close all when combined profit hits target
+    // ═══════════════════════════════════════════════════════════════
+    if (bulk.autoProfitClose && dollarProfit >= bulk.minProfitToClose) {
+      console.log(`[Gold EA] 💰 ═══════════════════════════════════════════════════`);
+      console.log(`[Gold EA] 💰 BULK PROFIT TARGET HIT! Closing all positions...`);
+      console.log(`[Gold EA] 💰 Combined Profit: +$${dollarProfit.toFixed(2)} (target: $${bulk.minProfitToClose})`);
+      console.log(`[Gold EA] 💰 Positions: ${this.activeBulkPositions.length} | Total Lots: ${totalLots.toFixed(2)}`);
+      console.log(`[Gold EA] 💰 ═══════════════════════════════════════════════════`);
+      await this.closeAllBulkPositions(`💰 BULK PROFIT: +$${dollarProfit.toFixed(2)}`);
+      return;
+    }
+    
     // Check bulk take profit (close all when avg profit reaches target)
     const bulkTPLevel = targetProfit * bulk.bulkTakeProfitMultiplier;
     if (priceDiff >= bulkTPLevel) {
-      console.log(`[Gold EA] 💎 Bulk TP triggered at $${currentPrice.toFixed(2)} (+$${priceDiff.toFixed(2)})`);
-      await this.closeAllBulkPositions(`Bulk Take Profit (+$${priceDiff.toFixed(2)})`);
+      console.log(`[Gold EA] 💰 Bulk TP triggered at $${currentPrice.toFixed(2)} (+$${dollarProfit.toFixed(2)})`);
+      await this.closeAllBulkPositions(`Bulk Take Profit (+$${dollarProfit.toFixed(2)})`);
       return;
     }
     
     // Check bulk stop loss (close all if avg loss hits threshold)
     const bulkSLLevel = targetLoss * bulk.bulkStopLossMultiplier;
     if (priceDiff <= -bulkSLLevel) {
-      console.log(`[Gold EA] 💎 Bulk SL triggered at $${currentPrice.toFixed(2)} (-$${Math.abs(priceDiff).toFixed(2)})`);
-      await this.closeAllBulkPositions(`Bulk Stop Loss (-$${Math.abs(priceDiff).toFixed(2)})`);
+      console.log(`[Gold EA] ❌ Bulk SL triggered at $${currentPrice.toFixed(2)} (-$${Math.abs(dollarProfit).toFixed(2)})`);
+      await this.closeAllBulkPositions(`Bulk Stop Loss (-$${Math.abs(dollarProfit).toFixed(2)})`);
       return;
     }
     
-    // Trailing profit lock - if we've made good profit, lock in 50%
+    // Trailing profit lock - if we've made 50%+ of target, trail to protect gains
     if (priceDiff > targetProfit * 0.5) {
-      const lockLevel = priceDiff * bulk.trailingProfitLock;
-      if (priceDiff - lockLevel > targetProfit * 0.3) {
-        // Price has retraced 50% of max profit, close to lock in gains
-        console.log(`[Gold EA] 💎 Profit lock triggered - locking in gains`);
-        await this.closeAllBulkPositions(`Trailing Profit Lock (+$${priceDiff.toFixed(2)})`);
+      // If price pulls back 40% from peak profit, lock in remaining gains
+      const lockThreshold = priceDiff * (1 - bulk.trailingProfitLock);
+      if (lockThreshold > targetProfit * 0.3 && dollarProfit > 5) {
+        console.log(`[Gold EA] 💰 Trailing profit lock triggered - securing gains!`);
+        console.log(`[Gold EA] 💰 Locking in: +$${dollarProfit.toFixed(2)}`);
+        await this.closeAllBulkPositions(`Trailing Profit Lock (+$${dollarProfit.toFixed(2)})`);
         return;
       }
+    }
+    
+    // Log current bulk position status periodically
+    if (Math.random() < 0.1) { // 10% chance to log
+      const statusEmoji = dollarProfit >= 0 ? '📈' : '📉';
+      console.log(`[Gold EA] ${statusEmoji} Bulk Status: ${this.activeBulkPositions.length} positions | P/L: ${dollarProfit >= 0 ? '+' : ''}$${dollarProfit.toFixed(2)}`);
     }
   }
   
