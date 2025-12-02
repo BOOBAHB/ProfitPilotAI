@@ -109,7 +109,10 @@ export default function MobileDashboard() {
     staleTime: 100,
   });
 
-  const accountInfo = wsAccountInfo || restAccountInfo;
+  // Use wsAccountInfo only if it has valid balance data, otherwise fallback to REST
+  const accountInfo = (wsAccountInfo && typeof wsAccountInfo.balance === 'number') 
+    ? wsAccountInfo 
+    : restAccountInfo;
   const aiScannerStatus = wsAiStatus || restAiStatus;
   
   const livePositions = useMemo(() => {
