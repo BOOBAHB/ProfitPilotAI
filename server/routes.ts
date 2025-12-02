@@ -1959,6 +1959,42 @@ export async function registerRoutes(
       if (connectedAccount && connectedAccount.metaApiAccountId) {
         console.log(`Found existing connected account: ${connectedAccount.metaApiAccountId}`);
         marketDataStreamCleanup = await startMarketDataStream(connectedAccount.metaApiAccountId, connectedAccount.id) || null;
+        
+        // ═══════════════════════════════════════════════════════════════
+        // AUTO-START AI SCANNER with GOLD-ONLY MODE + AUTO-EXECUTE
+        // ═══════════════════════════════════════════════════════════════
+        console.log('[AUTO-START] Initializing AI Scanner for automatic gold trading...');
+        
+        aiSignalScanner.setMetaApiAccountId(connectedAccount.metaApiAccountId);
+        aiSignalScanner.setDbAccountId(connectedAccount.id);
+        
+        // Get account balance for position sizing
+        try {
+          const metaApi = getMetaApiService();
+          const accountInfo = await metaApi.getAccountInformation(connectedAccount.metaApiAccountId);
+          if (accountInfo?.balance) {
+            aiSignalScanner.setAccountBalance(accountInfo.balance);
+            console.log(`[AUTO-START] Account balance: $${accountInfo.balance.toFixed(2)}`);
+          }
+        } catch (e) {
+          console.log('[AUTO-START] Could not fetch account balance, using default');
+        }
+        
+        // Enable Gold-only mode with auto-execute for bulk trading
+        aiSignalScanner.setXauusdScalpingMode(true);
+        aiSignalScanner.setAutoExecute(true);  // CRITICAL: Enable auto-execute for real trades
+        aiSignalScanner.setMaxDailyTrades(Infinity);
+        
+        // Start the scanner
+        await aiSignalScanner.start();
+        
+        console.log('[AUTO-START] ═══════════════════════════════════════════════════');
+        console.log('[AUTO-START] 💎 GOLD EA BULK TRADING MODE ACTIVATED!');
+        console.log('[AUTO-START] ✓ Auto-Execute: ENABLED');
+        console.log('[AUTO-START] ✓ Gold-Only Mode: ENABLED');  
+        console.log('[AUTO-START] ✓ Bulk Trading: Ready for winning signals');
+        console.log('[AUTO-START] ═══════════════════════════════════════════════════');
+        
       } else {
         // No connected account, start simulated stream
         startSimulatedDataStream();

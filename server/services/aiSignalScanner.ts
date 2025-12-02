@@ -60,7 +60,7 @@ const XAUUSD_ONLY = ['XAUUSD'];
 // Faster scanning for more opportunities
 const SCAN_INTERVAL_MS = 15000; // 15 seconds for rapid pattern detection
 const POSITION_MONITOR_INTERVAL_MS = 10000; // 10 seconds for fast position management
-const MIN_CONFIDENCE_THRESHOLD = 0.98; // 98% confidence required for regular AI trading
+const MIN_CONFIDENCE_THRESHOLD = 0.93; // 93% confidence required for AI trading - aligned with Gold EA
 const MIN_CONFLUENCE_SCORE = 4; // STRICT: Require 4+ indicators in agreement to reduce losing trades
 const MIN_PATTERN_CONFIDENCE = 0.75; // STRICT: Minimum 75% pattern confidence to generate signal
 
@@ -836,7 +836,7 @@ class AISignalScanner {
       // Run professional gold analysis
       const goldSignal = await goldExpertAdvisor.analyzeGold();
       
-      if (goldSignal && goldSignal.confidence >= 0.95) {
+      if (goldSignal && goldSignal.confidence >= 0.93) {
         // Convert Gold EA signal to standard TradeSignal format
         const signal: TradeSignal = {
           id: goldSignal.id,
@@ -867,7 +867,7 @@ class AISignalScanner {
           atrValue: goldSignal.atrValue,
           probability: goldSignal.confidence,
           riskRewardRatio: goldSignal.riskRewardRatio,
-          grade: goldSignal.confidence >= 0.95 ? 'A+' : 'A',
+          grade: goldSignal.confidence >= 0.96 ? 'A+' : 'A',
           gradeScore: goldSignal.confidence * 100,
           timestamp: goldSignal.timestamp,
           executed: false,
