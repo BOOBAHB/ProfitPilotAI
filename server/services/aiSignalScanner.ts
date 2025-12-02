@@ -284,48 +284,53 @@ class AISignalScanner {
           const holdTimeMs = Date.now() - new Date(position.openTime).getTime();
           const holdTimeMinutes = holdTimeMs / 60000;
           
-          // VARIABLE PROFIT THRESHOLDS - Give room for higher profits
+          // AGGRESSIVE SCALPING MODE - Close profitable trades quickly ($0.20 to $1.00)
           const isGold = position.symbol.includes('XAU');
           const isSilver = position.symbol.includes('XAG');
           const isJPY = position.symbol.includes('JPY');
           
-          // Base profit thresholds by symbol type (in dollars)
-          let minProfitToClose = isGold ? 2.00 : isSilver ? 1.50 : 0.75;  // Minimum profit before considering close
-          let targetProfit = isGold ? 5.00 : isSilver ? 3.00 : 1.50;       // Target profit for quick close
-          let excellentProfit = isGold ? 10.00 : isSilver ? 6.00 : 3.00;   // Excellent profit - close immediately
+          // SCALPING THRESHOLDS: Take profits between $0.20 and $1.00
+          // Gold can have slightly higher targets due to volatility
+          let minProfitToClose = isGold ? 0.30 : isSilver ? 0.25 : 0.20;  // Minimum scalp profit
+          let targetProfit = isGold ? 0.75 : isSilver ? 0.50 : 0.40;       // Good scalp target
+          let excellentProfit = isGold ? 1.00 : isSilver ? 0.80 : 0.60;    // Excellent - close immediately
           
-          // Time-based adjustments - let profitable trades run longer early on
-          if (holdTimeMinutes < 2) {
-            // Very new trade - only close if excellent profit
+          // Time-based adjustments for scalping
+          if (holdTimeMinutes < 1) {
+            // Very new trade - wait a bit unless excellent profit
             minProfitToClose = excellentProfit;
-          } else if (holdTimeMinutes < 5) {
-            // Still early - need higher profit to close
+          } else if (holdTimeMinutes >= 1 && holdTimeMinutes < 3) {
+            // After 1 minute - take target profit
             minProfitToClose = targetProfit;
-          } else if (holdTimeMinutes > 30) {
-            // Long hold - tighten profit taking, secure any decent profit
-            minProfitToClose = Math.max(0.25, minProfitToClose * 0.5);
+          } else if (holdTimeMinutes >= 3) {
+            // After 3 minutes - take any profit above $0.20
+            minProfitToClose = isGold ? 0.25 : 0.20;
           }
           
-          // SMART PROFIT CLOSING LOGIC
+          // AGGRESSIVE SCALPING PROFIT CLOSING - Close ALL profitable trades quickly
           let shouldClose = false;
           let closeReason = '';
           
           if (profit >= excellentProfit) {
-            // Excellent profit - always close
+            // Excellent profit - always close immediately
             shouldClose = true;
-            closeReason = `Excellent profit target hit: +$${profit.toFixed(2)}`;
-          } else if (profit >= targetProfit && holdTimeMinutes >= 3) {
-            // Good profit after minimum hold time
+            closeReason = `🎯 Scalp hit! +$${profit.toFixed(2)}`;
+          } else if (profit >= targetProfit) {
+            // Good profit - close it
             shouldClose = true;
-            closeReason = `Target profit reached: +$${profit.toFixed(2)} in ${holdTimeMinutes.toFixed(0)}min`;
-          } else if (profit >= minProfitToClose && holdTimeMinutes >= 5) {
-            // Minimum profit met with sufficient hold time
+            closeReason = `💰 Target scalp: +$${profit.toFixed(2)}`;
+          } else if (profit >= minProfitToClose) {
+            // Minimum profit met - secure it
             shouldClose = true;
-            closeReason = `Securing profit: +$${profit.toFixed(2)} after ${holdTimeMinutes.toFixed(0)}min`;
-          } else if (profit > 0 && holdTimeMinutes > 45) {
-            // Stale profitable trade - secure any profit
+            closeReason = `✅ Scalp secured: +$${profit.toFixed(2)}`;
+          } else if (profit >= 0.20 && holdTimeMinutes >= 2) {
+            // Any profit $0.20+ after 2 minutes - take it
             shouldClose = true;
-            closeReason = `Securing stale profit: +$${profit.toFixed(2)} after ${holdTimeMinutes.toFixed(0)}min`;
+            closeReason = `📈 Quick scalp: +$${profit.toFixed(2)} in ${holdTimeMinutes.toFixed(0)}min`;
+          } else if (profit > 0 && holdTimeMinutes > 10) {
+            // Stale profitable trade - secure any profit after 10 min
+            shouldClose = true;
+            closeReason = `⏰ Securing: +$${profit.toFixed(2)} after ${holdTimeMinutes.toFixed(0)}min`;
           }
           
           if (shouldClose) {
@@ -1151,10 +1156,10 @@ class AISignalScanner {
       return false;
     }
     
-    // STRICT RULE: Must have 0 open positions OR less than 10 to open new trades
+    // Allow up to 25 positions at a time for aggressive scalping
     const openPositionCount = this.activePositions.size;
-    if (openPositionCount >= 10) {
-      console.log('[AI Scanner] ⛔ Maximum 10 positions reached. All must close before new trades.');
+    if (openPositionCount >= 25) {
+      console.log('[AI Scanner] ⛔ Maximum 25 positions reached. Waiting for closes.');
       return false;
     }
     

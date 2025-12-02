@@ -235,7 +235,7 @@ export default function MobileDashboard() {
     }
   };
 
-  // Variable profit thresholds - same as AI scanner
+  // AGGRESSIVE SCALPING thresholds - same as AI scanner ($0.20 to $1.00)
   const meetsVariableProfitThreshold = (position: Position): boolean => {
     const profit = position.profit || 0;
     if (profit <= 0) return false;
@@ -246,25 +246,26 @@ export default function MobileDashboard() {
     const isGold = position.symbol.includes('XAU');
     const isSilver = position.symbol.includes('XAG');
     
-    // Base thresholds by symbol type
-    let minProfitToClose = isGold ? 2.00 : isSilver ? 1.50 : 0.75;
-    const targetProfit = isGold ? 5.00 : isSilver ? 3.00 : 1.50;
-    const excellentProfit = isGold ? 10.00 : isSilver ? 6.00 : 3.00;
+    // SCALPING THRESHOLDS: $0.20 to $1.00
+    let minProfitToClose = isGold ? 0.30 : isSilver ? 0.25 : 0.20;
+    const targetProfit = isGold ? 0.75 : isSilver ? 0.50 : 0.40;
+    const excellentProfit = isGold ? 1.00 : isSilver ? 0.80 : 0.60;
     
-    // Time-based adjustments
-    if (holdTimeMinutes < 2) {
+    // Time-based adjustments for scalping
+    if (holdTimeMinutes < 1) {
       minProfitToClose = excellentProfit;
-    } else if (holdTimeMinutes < 5) {
+    } else if (holdTimeMinutes >= 1 && holdTimeMinutes < 3) {
       minProfitToClose = targetProfit;
-    } else if (holdTimeMinutes > 30) {
-      minProfitToClose = Math.max(0.25, minProfitToClose * 0.5);
+    } else if (holdTimeMinutes >= 3) {
+      minProfitToClose = isGold ? 0.25 : 0.20;
     }
     
-    // Check if meets threshold
+    // Check if meets scalping threshold
     if (profit >= excellentProfit) return true;
-    if (profit >= targetProfit && holdTimeMinutes >= 3) return true;
-    if (profit >= minProfitToClose && holdTimeMinutes >= 5) return true;
-    if (profit > 0 && holdTimeMinutes > 45) return true;
+    if (profit >= targetProfit) return true;
+    if (profit >= minProfitToClose) return true;
+    if (profit >= 0.20 && holdTimeMinutes >= 2) return true;
+    if (profit > 0 && holdTimeMinutes > 10) return true;
     
     return false;
   };
