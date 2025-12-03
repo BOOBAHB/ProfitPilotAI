@@ -283,33 +283,36 @@ export class MetaApiService {
       if (account) {
         console.log(`Using existing MetaAPI account for login ${login}`);
       } else {
-        // MetaAPI free tier only allows 1 account
-        // Delete any existing accounts before creating a new one
+        // Check if there's an existing account with different credentials
+        // MetaAPI free tier doesn't allow creating/updating accounts via API
         if (accounts.length > 0) {
-          console.log(`Removing ${accounts.length} existing MetaAPI account(s) to make room for new connection...`);
-          for (const existingAccount of accounts) {
-            const existingId = getAccountId(existingAccount);
-            try {
-              console.log(`Removing MetaAPI account: ${existingId} (login: ${existingAccount.login})`);
-              // Undeploy first if deployed
-              if (existingAccount.state === 'DEPLOYED') {
-                await this.undeployAccount(existingId);
-                // Wait for undeploy
-                await new Promise(resolve => setTimeout(resolve, 3000));
-              }
-              await this.deleteAccount(existingId);
-              console.log(`Successfully removed MetaAPI account ${existingId}`);
-            } catch (deleteErr: any) {
-              console.error(`Failed to remove account ${existingId}:`, deleteErr.message);
-            }
-          }
-          // Wait for deletion to propagate
-          await new Promise(resolve => setTimeout(resolve, 2000));
+          const existingAccount = accounts[0];
+          const existingLogin = existingAccount.login;
+          const existingServer = existingAccount.server;
+          
+          // Provide helpful guidance for manual account switching
+          throw new Error(
+            `FREE_TIER_LIMIT: Your MetaAPI free tier only allows 1 account. ` +
+            `Currently connected: Login ${existingLogin} on ${existingServer}. ` +
+            `To switch to a different account, please visit https://app.metaapi.cloud, ` +
+            `edit your existing account credentials there, then come back and reconnect.`
+          );
         }
         
-        // Create new account
+        // Try to create new account (will fail on free tier if limit reached)
         console.log(`Creating MetaAPI account for login ${login}...`);
-        account = await this.createAccount(`MT5-${login}`, login, password, server, platform);
+        try {
+          account = await this.createAccount(`MT5-${login}`, login, password, server, platform);
+        } catch (createErr: any) {
+          if (createErr.message?.includes('createAccount') || createErr.message?.includes('access')) {
+            throw new Error(
+              `FREE_TIER_LIMIT: MetaAPI free tier does not allow creating accounts via API. ` +
+              `Please visit https://app.metaapi.cloud to create your trading account manually, ` +
+              `then come back and connect using the same login credentials.`
+            );
+          }
+          throw createErr;
+        }
       }
 
       const metaApiAccountId = getAccountId(account);
