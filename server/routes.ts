@@ -189,14 +189,22 @@ export async function registerRoutes(
       const { id } = req.params;
       const userId = (req.body.userId as string) || 'default';
       
-      const tokenRecord = await storage.getMetaapiToken(id);
-      if (!tokenRecord) {
-        return res.status(404).json({ error: "Token not found" });
-      }
-      
-      await storage.activateMetaapiToken(id, userId);
-      res.json({ success: true, message: "Token activated", tokenId: id });
+      // activateMetaapiToken validates ownership internally
+      const activatedToken = await storage.activateMetaapiToken(id, userId);
+      res.json({ 
+        success: true, 
+        message: "Token activated", 
+        token: {
+          id: activatedToken.id,
+          label: activatedToken.label,
+          accountType: activatedToken.accountType,
+          isActive: activatedToken.isActive
+        }
+      });
     } catch (error: any) {
+      if (error.message === 'Token not found or access denied') {
+        return res.status(404).json({ error: error.message });
+      }
       res.status(500).json({ error: error.message });
     }
   });
@@ -208,7 +216,7 @@ export async function registerRoutes(
       const activeToken = await storage.getActiveMetaapiToken(userId);
       
       if (!activeToken) {
-        // Return info about the default env token
+        // No user token is active - using default env token
         res.json({ 
           id: 'env-default',
           label: 'Primary Token',
@@ -235,13 +243,20 @@ export async function registerRoutes(
     try {
       const userId = (req.body.userId as string) || 'default';
       
-      // Deactivate all tokens for this user
-      const tokens = await storage.getMetaapiTokensByUserId(userId);
-      for (const token of tokens) {
-        await storage.activateMetaapiToken('none', userId); // This will deactivate all
-      }
+      // Deactivate all tokens for this user in one operation
+      await storage.deactivateAllTokens(userId);
       
-      res.json({ success: true, message: "Using default environment token" });
+      res.json({ 
+        success: true, 
+        message: "Using default environment token",
+        activeToken: {
+          id: 'env-default',
+          label: 'Primary Token',
+          accountType: 'default',
+          isActive: true,
+          isEnvToken: true
+        }
+      });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

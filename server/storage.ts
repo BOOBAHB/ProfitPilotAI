@@ -26,7 +26,8 @@ export interface IStorage {
   getMetaapiTokensByUserId(userId: string): Promise<MetaapiToken[]>;
   getActiveMetaapiToken(userId: string): Promise<MetaapiToken | undefined>;
   createMetaapiToken(token: InsertMetaapiToken): Promise<MetaapiToken>;
-  activateMetaapiToken(id: string, userId: string): Promise<void>;
+  activateMetaapiToken(id: string, userId: string): Promise<MetaapiToken>;
+  deactivateAllTokens(userId: string): Promise<void>;
   deleteMetaapiToken(id: string): Promise<void>;
 
   // MT5 Accounts
@@ -123,16 +124,32 @@ export class DbStorage implements IStorage {
     return result[0];
   }
 
-  async activateMetaapiToken(id: string, userId: string): Promise<void> {
-    // First deactivate all tokens for this user
+  async activateMetaapiToken(id: string, userId: string): Promise<MetaapiToken> {
+    // Verify token exists and belongs to user
+    const token = await db.select().from(metaapiTokens)
+      .where(and(eq(metaapiTokens.id, id), eq(metaapiTokens.userId, userId)));
+    
+    if (!token[0]) {
+      throw new Error('Token not found or access denied');
+    }
+    
+    // Deactivate all tokens for this user, then activate the selected one
     await db.update(metaapiTokens)
       .set({ isActive: false })
       .where(eq(metaapiTokens.userId, userId));
     
-    // Then activate the selected token
-    await db.update(metaapiTokens)
+    const result = await db.update(metaapiTokens)
       .set({ isActive: true })
-      .where(eq(metaapiTokens.id, id));
+      .where(and(eq(metaapiTokens.id, id), eq(metaapiTokens.userId, userId)))
+      .returning();
+    
+    return result[0];
+  }
+
+  async deactivateAllTokens(userId: string): Promise<void> {
+    await db.update(metaapiTokens)
+      .set({ isActive: false })
+      .where(eq(metaapiTokens.userId, userId));
   }
 
   async deleteMetaapiToken(id: string): Promise<void> {
