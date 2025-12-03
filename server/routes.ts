@@ -223,13 +223,33 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Account not found" });
       }
 
+      console.log("[Disconnect] Stopping all trading bots...");
+      
+      // Stop AI Scanner first
+      if (aiSignalScanner.getStatus().isRunning) {
+        console.log("[Disconnect] Stopping AI Scanner...");
+        aiSignalScanner.stop();
+      }
+      
+      // Stop Hedged Gold Scalper
+      if (hedgedGoldScalper.isActive()) {
+        console.log("[Disconnect] Stopping Hedged Gold Scalper...");
+        await hedgedGoldScalper.stop();
+      }
+
       // Stop the market data stream FIRST (clears pattern analysis interval)
       if (marketDataStreamCleanup) {
-        console.log("Stopping market data stream and pattern analysis...");
+        console.log("[Disconnect] Stopping market data stream and pattern analysis...");
         marketDataStreamCleanup();
         marketDataStreamCleanup = null;
       }
       realDataStreamActive = false;
+      
+      // Stop MetaAPI WebSocket streaming
+      if (metaApiStreamService) {
+        console.log("[Disconnect] Stopping MetaAPI WebSocket stream...");
+        metaApiStreamService.disconnect();
+      }
 
       // Try to undeploy from MetaAPI if we have a connection
       if (hasMetaApiToken() && account.metaApiAccountId) {
@@ -237,7 +257,7 @@ export async function registerRoutes(
           const metaApi = getMetaApiService();
           await metaApi.disconnectAccount(account.metaApiAccountId);
         } catch (error) {
-          console.log("MetaAPI disconnect warning (non-fatal):", error);
+          console.log("[Disconnect] MetaAPI disconnect warning (non-fatal):", error);
         }
       }
 
@@ -250,10 +270,10 @@ export async function registerRoutes(
       // Clear the cache for this account
       metaApiCache.clearCache();
 
-      console.log("Account disconnected and all related data cleaned up");
-      res.json({ success: true, message: "Account disconnected successfully" });
+      console.log("[Disconnect] Account disconnected and all bots/streams stopped");
+      res.json({ success: true, message: "Account disconnected successfully. All trading bots stopped." });
     } catch (error: any) {
-      console.error("MT5 disconnect error:", error);
+      console.error("[Disconnect] MT5 disconnect error:", error);
       res.status(500).json({ error: error.message });
     }
   });

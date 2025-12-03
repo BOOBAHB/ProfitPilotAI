@@ -22,6 +22,16 @@ const BROKERS = [
     ]
   },
   {
+    name: 'FP Markets LLC',
+    servers: [
+      'FPMarketsLLC-Live',
+      'FPMarketsLLC-Live2',
+      'FPMarketsLLC-Live3',
+      'FPMarketsLLC-Demo',
+      'FPMarketsLLC-Demo2',
+    ]
+  },
+  {
     name: 'IC Markets',
     servers: [
       'ICMarketsSC-Live',
@@ -251,33 +261,40 @@ export function MetaTraderConnect() {
         )}
 
         {hasConnectedAccount && (
-          <div className="border border-border rounded-lg p-4 bg-muted/50">
-            <div className="flex items-center justify-between">
+          <div className="border border-primary/30 rounded-lg p-4 bg-primary/5">
+            <div className="flex flex-col gap-3">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-full bg-primary/20 flex items-center justify-center">
                   <CheckCircle className="h-5 w-5 text-primary" />
                 </div>
-                <div>
-                  <p className="font-medium text-foreground">{accounts[0].broker}</p>
-                  <p className="text-sm text-muted-foreground">Login: {accounts[0].login} • {accounts[0].server}</p>
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-foreground truncate">{accounts[0].broker}</p>
+                  <p className="text-sm text-muted-foreground truncate">Login: {accounts[0].login}</p>
+                  <p className="text-xs text-muted-foreground/70 truncate">{accounts[0].server}</p>
                 </div>
               </div>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={handleDisconnect}
-                disabled={disconnectMutation.isPending}
-                data-testid="button-disconnect"
-              >
-                {disconnectMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <>
-                    <LogOut className="h-4 w-4 mr-1" />
-                    Logout
-                  </>
-                )}
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleDisconnect}
+                  disabled={disconnectMutation.isPending}
+                  className="flex-1"
+                  data-testid="button-disconnect"
+                >
+                  {disconnectMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <>
+                      <LogOut className="h-4 w-4 mr-1" />
+                      Disconnect & Switch Account
+                    </>
+                  )}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground text-center">
+                Disconnect to login to a different broker or demo account
+              </p>
             </div>
           </div>
         )}
@@ -286,19 +303,19 @@ export function MetaTraderConnect() {
           {/* Broker Selection */}
           <div className="grid gap-2">
             <Label>Select Broker</Label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {BROKERS.map((broker) => (
                 <Button
                   key={broker.name}
                   type="button"
                   variant={selectedBroker === broker.name ? "default" : "outline"}
-                  className={`text-xs h-9 ${
+                  className={`text-xs h-10 ${
                     selectedBroker === broker.name 
                       ? "bg-primary text-primary-foreground" 
                       : "bg-muted border-border hover:bg-muted/80"
                   }`}
                   onClick={() => handleBrokerSelect(broker.name)}
-                  data-testid={`broker-${broker.name.toLowerCase().replace(' ', '-')}`}
+                  data-testid={`broker-${broker.name.toLowerCase().replace(/\s+/g, '-')}`}
                 >
                   {broker.name}
                 </Button>
