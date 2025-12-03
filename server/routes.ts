@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
-import { getMetaApiService, hasMetaApiToken } from "./services/metaapi";
+import { getMetaApiService, getMetaApiServiceWithToken, hasMetaApiToken } from "./services/metaapi";
 import { patternRecognitionService } from "./services/patternRecognition";
 import { insertMt5AccountSchema, insertTradeSchema } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
@@ -102,6 +102,129 @@ export async function registerRoutes(
         success: false, 
         message: error.message || "Connection test failed"
       });
+    }
+  });
+
+  // MetaAPI Token Management Routes
+  app.get("/api/metaapi-tokens", async (req, res) => {
+    try {
+      const userId = (req.query.userId as string) || 'default';
+      const tokens = await storage.getMetaapiTokensByUserId(userId);
+      // Don't return actual token values, just metadata
+      const safeTokens = tokens.map(t => ({
+        id: t.id,
+        label: t.label,
+        accountType: t.accountType,
+        isActive: t.isActive,
+        createdAt: t.createdAt,
+        hasToken: !!t.token
+      }));
+      res.json(safeTokens);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/metaapi-tokens", async (req, res) => {
+    try {
+      const { userId = 'default', label, token, accountType = 'demo' } = req.body;
+      
+      if (!label || !token) {
+        return res.status(400).json({ error: "Label and token are required" });
+      }
+
+      // Validate the token by testing connection
+      try {
+        const testService = getMetaApiServiceWithToken(token);
+        const testResult = await testService.testConnection();
+        if (!testResult.success) {
+          return res.status(400).json({ 
+            error: `Invalid token: ${testResult.message}`,
+            valid: false
+          });
+        }
+      } catch (testError: any) {
+        return res.status(400).json({ 
+          error: `Token validation failed: ${testError.message}`,
+          valid: false
+        });
+      }
+
+      // Encrypt the token before storing
+      const encryptedToken = encrypt(token);
+      
+      const newToken = await storage.createMetaapiToken({
+        userId,
+        label,
+        token: encryptedToken,
+        accountType,
+        isActive: true
+      });
+
+      res.json({ 
+        id: newToken.id,
+        label: newToken.label,
+        accountType: newToken.accountType,
+        isActive: newToken.isActive,
+        createdAt: newToken.createdAt,
+        message: "Token added and validated successfully"
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/metaapi-tokens/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteMetaapiToken(id);
+      res.json({ success: true, message: "Token deleted" });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/metaapi-tokens/:id/test", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const tokenRecord = await storage.getMetaapiToken(id);
+      
+      if (!tokenRecord) {
+        return res.status(404).json({ error: "Token not found" });
+      }
+
+      // Decrypt the token
+      const token = decrypt(tokenRecord.token);
+      const testService = getMetaApiServiceWithToken(token);
+      const result = await testService.testConnection();
+      
+      res.json(result);
+    } catch (error: any) {
+      res.status(500).json({ 
+        success: false, 
+        message: error.message 
+      });
+    }
+  });
+
+  // Get accounts from a specific MetaAPI token
+  app.get("/api/metaapi-tokens/:id/accounts", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const tokenRecord = await storage.getMetaapiToken(id);
+      
+      if (!tokenRecord) {
+        return res.status(404).json({ error: "Token not found" });
+      }
+
+      // Decrypt the token
+      const token = decrypt(tokenRecord.token);
+      const metaApi = getMetaApiServiceWithToken(token);
+      const accounts = await metaApi.getAccounts();
+      
+      res.json(accounts);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
     }
   });
 
