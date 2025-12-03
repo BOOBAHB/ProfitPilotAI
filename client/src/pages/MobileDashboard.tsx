@@ -66,10 +66,18 @@ export default function MobileDashboard() {
   const [activeTab, setActiveTab] = useState<MobileTab>('home');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showQuickTrade, setShowQuickTrade] = useState(false);
+  const [showConnectForm, setShowConnectForm] = useState(false);
   const [selectedSymbol, setSelectedSymbol] = useState('EURUSD');
   const [lotSize, setLotSize] = useState('0.01');
   const [pendingTrade, setPendingTrade] = useState<string | null>(null);
   const [xauusdMode, setXauusdMode] = useState(false);
+  const [connectForm, setConnectForm] = useState({
+    broker: '',
+    server: '',
+    login: '',
+    password: '',
+  });
+  const [selectedBroker, setSelectedBroker] = useState('');
   
   const { data: accounts } = useQuery({
     queryKey: ['mt5-accounts'],
@@ -261,6 +269,73 @@ export default function MobileDashboard() {
         disconnectMutation.mutate(connectedAccount.id);
       }
     }
+  };
+
+  const connectMutation = useMutation({
+    mutationFn: async (data: typeof connectForm) => {
+      const response = await fetch('/api/mt5/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: 'default-user',
+          accountId: `mt5-${data.login}`,
+          broker: data.broker,
+          login: data.login,
+          password: data.password,
+          server: data.server,
+        }),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to connect');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Connected!",
+        description: "Your MT5 account is now linked",
+        className: "bg-primary/20 border-primary/40",
+      });
+      setShowConnectForm(false);
+      setConnectForm({ broker: '', server: '', login: '', password: '' });
+      setSelectedBroker('');
+      queryClient.invalidateQueries({ queryKey: ['mt5-accounts'] });
+      queryClient.invalidateQueries({ queryKey: ['mt5-status'] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Connection Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const BROKERS = [
+    { name: 'FP Markets', servers: ['FPMarkets-Live', 'FPMarkets-Demo'] },
+    { name: 'FP Markets LLC', servers: ['FPMarketsLLC-Live', 'FPMarketsLLC-Demo'] },
+    { name: 'IC Markets', servers: ['ICMarketsSC-Live', 'ICMarketsSC-Demo'] },
+    { name: 'Pepperstone', servers: ['Pepperstone-MT5-Live01', 'Pepperstone-MT5-Demo01'] },
+    { name: 'XM', servers: ['XMGlobal-MT5', 'XMGlobal-Demo'] },
+    { name: 'Other', servers: [] },
+  ];
+
+  const handleBrokerSelect = (brokerName: string) => {
+    setSelectedBroker(brokerName);
+    setConnectForm(prev => ({ ...prev, broker: brokerName, server: '' }));
+  };
+
+  const handleConnect = () => {
+    if (!connectForm.broker || !connectForm.login || !connectForm.password || !connectForm.server) {
+      toast({
+        title: "Missing Fields",
+        description: "Please fill in all connection details",
+        variant: "destructive",
+      });
+      return;
+    }
+    connectMutation.mutate(connectForm);
   };
 
   const handleRefresh = useCallback(async () => {
@@ -1321,47 +1396,66 @@ export default function MobileDashboard() {
               <h2 className="text-lg font-semibold">Account</h2>
             </div>
             
-            {/* Account Info */}
-            <Card className="glass-panel p-4">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-primary to-chart-2 flex items-center justify-center">
-                  <Wallet className="h-6 w-6 text-primary-foreground" />
+            {/* Connected Account Info */}
+            {connectedAccount ? (
+              <Card className="glass-panel p-4">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-primary to-chart-2 flex items-center justify-center">
+                    <Wallet className="h-6 w-6 text-primary-foreground" />
+                  </div>
+                  <div>
+                    <p className="font-bold">{connectedAccount.broker}</p>
+                    <p className="text-sm text-muted-foreground">#{connectedAccount.login}</p>
+                    <p className="text-xs text-muted-foreground/70">{connectedAccount.server}</p>
+                  </div>
+                  <Badge 
+                    variant="default"
+                    className="ml-auto bg-primary"
+                  >
+                    Connected
+                  </Badge>
                 </div>
-                <div>
-                  <p className="font-bold">{connectedAccount?.broker || 'No Account'}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {connectedAccount?.login ? `#${connectedAccount.login}` : 'Not connected'}
-                  </p>
+                
+                <div className="space-y-3">
+                  <div className="flex justify-between items-center p-3 rounded-lg bg-secondary/30">
+                    <span className="text-sm text-muted-foreground">Balance</span>
+                    <span className="font-bold mono-nums">${balance.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between items-center p-3 rounded-lg bg-secondary/30">
+                    <span className="text-sm text-muted-foreground">Equity</span>
+                    <span className={`font-bold mono-nums ${equity >= balance ? 'text-primary' : 'text-destructive'}`}>
+                      ${equity.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-center p-3 rounded-lg bg-secondary/30">
+                    <span className="text-sm text-muted-foreground">Free Margin</span>
+                    <span className="font-bold mono-nums">${freeMargin.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between items-center p-3 rounded-lg bg-secondary/30">
+                    <span className="text-sm text-muted-foreground">Leverage</span>
+                    <span className="font-bold">1:{accountInfo?.leverage || 100}</span>
+                  </div>
                 </div>
-                <Badge 
-                  variant={isConnected ? "default" : "secondary"}
-                  className="ml-auto"
+              </Card>
+            ) : (
+              <Card className="glass-panel p-6 text-center">
+                <div className="h-16 w-16 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
+                  <AlertTriangle className="h-8 w-8 text-muted-foreground" />
+                </div>
+                <h3 className="font-bold text-lg mb-2">No Account Connected</h3>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Connect your MT5 broker account to start trading
+                </p>
+                <Button 
+                  className="w-full"
+                  onClick={() => setShowConnectForm(true)}
+                  data-testid="button-connect-account"
                 >
-                  {isConnected ? 'Connected' : 'Offline'}
-                </Badge>
-              </div>
-              
-              <div className="space-y-3">
-                <div className="flex justify-between items-center p-3 rounded-lg bg-secondary/30">
-                  <span className="text-sm text-muted-foreground">Balance</span>
-                  <span className="font-bold mono-nums">${balance.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between items-center p-3 rounded-lg bg-secondary/30">
-                  <span className="text-sm text-muted-foreground">Equity</span>
-                  <span className={`font-bold mono-nums ${equity >= balance ? 'text-primary' : 'text-destructive'}`}>
-                    ${equity.toFixed(2)}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center p-3 rounded-lg bg-secondary/30">
-                  <span className="text-sm text-muted-foreground">Free Margin</span>
-                  <span className="font-bold mono-nums">${freeMargin.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between items-center p-3 rounded-lg bg-secondary/30">
-                  <span className="text-sm text-muted-foreground">Leverage</span>
-                  <span className="font-bold">1:{accountInfo?.leverage || 100}</span>
-                </div>
-              </div>
-            </Card>
+                  <Power className="h-4 w-4 mr-2" />
+                  Connect Broker Account
+                </Button>
+              </Card>
+            )}
 
             {/* Quick Stats */}
             <Card className="glass-panel p-4">
@@ -1556,6 +1650,115 @@ export default function MobileDashboard() {
               variant="ghost"
               className="w-full mt-4"
               onClick={() => setShowQuickTrade(false)}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Connect Account Modal */}
+      {showConnectForm && (
+        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-end" onClick={() => setShowConnectForm(false)}>
+          <div 
+            className="w-full max-h-[90vh] overflow-y-auto bg-card rounded-t-3xl border-t border-border/40 p-6 safe-area-bottom animate-in slide-in-from-bottom duration-300"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-1 bg-muted rounded-full mx-auto mb-4" />
+            
+            <h3 className="text-lg font-bold mb-4 text-center">Connect MT5 Account</h3>
+            
+            {/* Broker Selection */}
+            <div className="mb-4">
+              <p className="text-sm text-muted-foreground mb-2">Select Broker</p>
+              <div className="grid grid-cols-2 gap-2">
+                {BROKERS.map((broker) => (
+                  <Button
+                    key={broker.name}
+                    variant={selectedBroker === broker.name ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handleBrokerSelect(broker.name)}
+                    className="h-10"
+                  >
+                    {broker.name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            {/* Server Selection */}
+            {selectedBroker && (
+              <div className="mb-4">
+                <p className="text-sm text-muted-foreground mb-2">Select Server</p>
+                {BROKERS.find(b => b.name === selectedBroker)?.servers.length ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    {BROKERS.find(b => b.name === selectedBroker)?.servers.map((server) => (
+                      <Button
+                        key={server}
+                        variant={connectForm.server === server ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => setConnectForm(prev => ({ ...prev, server }))}
+                        className="h-9 text-xs"
+                      >
+                        {server}
+                      </Button>
+                    ))}
+                  </div>
+                ) : (
+                  <Input
+                    placeholder="Enter server name (e.g. MyBroker-Live)"
+                    value={connectForm.server}
+                    onChange={(e) => setConnectForm(prev => ({ ...prev, server: e.target.value }))}
+                  />
+                )}
+              </div>
+            )}
+
+            {/* Login Credentials */}
+            {selectedBroker && connectForm.server && (
+              <div className="space-y-3 mb-6">
+                <div>
+                  <p className="text-sm text-muted-foreground mb-1">MT5 Login ID</p>
+                  <Input
+                    placeholder="e.g. 12345678"
+                    value={connectForm.login}
+                    onChange={(e) => setConnectForm(prev => ({ ...prev, login: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground mb-1">Password</p>
+                  <Input
+                    type="password"
+                    placeholder="Your trading password"
+                    value={connectForm.password}
+                    onChange={(e) => setConnectForm(prev => ({ ...prev, password: e.target.value }))}
+                  />
+                </div>
+              </div>
+            )}
+            
+            {/* Connect Button */}
+            <Button
+              className="w-full h-12"
+              onClick={handleConnect}
+              disabled={connectMutation.isPending || !connectForm.broker || !connectForm.server || !connectForm.login || !connectForm.password}
+            >
+              {connectMutation.isPending ? (
+                <Loader2 className="h-5 w-5 animate-spin mr-2" />
+              ) : (
+                <Power className="h-5 w-5 mr-2" />
+              )}
+              {connectMutation.isPending ? 'Connecting...' : 'Connect Account'}
+            </Button>
+            
+            <Button
+              variant="ghost"
+              className="w-full mt-3"
+              onClick={() => {
+                setShowConnectForm(false);
+                setConnectForm({ broker: '', server: '', login: '', password: '' });
+                setSelectedBroker('');
+              }}
             >
               Cancel
             </Button>
