@@ -15,7 +15,7 @@ import {
   Wallet, LineChart, Power, ArrowUpCircle, ArrowDownCircle,
   X, ChevronUp, ChevronDown, Zap, Shield, Target,
   Home, PieChart, Clock, User, Menu, AlertTriangle,
-  Check, Loader2, Crown, BookOpen, Award, Lightbulb
+  Check, Loader2, Crown, BookOpen, Award, Lightbulb, LogOut
 } from "lucide-react";
 import { mt5Api, tradeApi, aiScannerApi, journalApi, type AIScannerStatus, type JournalEntry, type JournalStats, type JournalInsights } from "@/lib/api";
 
@@ -220,6 +220,48 @@ export default function MobileDashboard() {
       });
     },
   });
+
+  const disconnectMutation = useMutation({
+    mutationFn: async (accountId: string) => {
+      const response = await fetch(`/api/mt5/disconnect/${accountId}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to disconnect');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Disconnected",
+        description: "You can now login to a different account",
+        className: "bg-primary/20 border-primary/40",
+      });
+      queryClient.invalidateQueries({ queryKey: ['mt5-accounts'] });
+      queryClient.invalidateQueries({ queryKey: ['mt5-status'] });
+      queryClient.invalidateQueries({ queryKey: ['positions'] });
+      queryClient.invalidateQueries({ queryKey: ['live-account-info'] });
+      localStorage.removeItem('quantum-ai-trader-state');
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Disconnect Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleDisconnect = () => {
+    if (connectedAccount?.id) {
+      const confirmed = window.confirm('Disconnect from this broker account? All trading bots will stop.');
+      if (confirmed) {
+        disconnectMutation.mutate(connectedAccount.id);
+      }
+    }
+  };
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -1340,6 +1382,33 @@ export default function MobileDashboard() {
                 </div>
               </div>
             </Card>
+
+            {/* Switch Account */}
+            {connectedAccount && (
+              <Card className="glass-panel p-4">
+                <h3 className="font-semibold mb-3 flex items-center gap-2">
+                  <Settings className="h-4 w-4 text-primary" />
+                  Account Actions
+                </h3>
+                <Button
+                  variant="destructive"
+                  className="w-full"
+                  onClick={handleDisconnect}
+                  disabled={disconnectMutation.isPending}
+                  data-testid="button-disconnect-account"
+                >
+                  {disconnectMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <LogOut className="h-4 w-4 mr-2" />
+                  )}
+                  Disconnect & Switch Account
+                </Button>
+                <p className="text-xs text-muted-foreground text-center mt-2">
+                  Switch to a different broker or demo account
+                </p>
+              </Card>
+            )}
 
             {/* Version Info */}
             <div className="text-center text-xs text-muted-foreground pt-4">
