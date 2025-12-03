@@ -154,8 +154,8 @@ class AISignalScanner {
       monitoringDurationMs: 10000, // 10 seconds to decide
       takeProfitTarget: 50.0,      // $50 profit to close all
       maxLossToAbort: 20.0,        // $20 loss to abort
-      goldStopLossPips: 2.0,       // TIGHT $2 stop loss for Gold scalping
-      goldTakeProfitPips: 5.0,     // $5 take profit for Gold
+      goldStopLossPips: 1.0,       // ULTRA TIGHT $1 stop loss (tighter than TP)
+      goldTakeProfitPips: 3.0,     // $3 take profit for Gold (3:1 reward-to-risk)
     }
   };
   private smartHedgeMonitorInterval: NodeJS.Timeout | null = null;
