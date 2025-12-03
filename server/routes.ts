@@ -309,13 +309,6 @@ export async function registerRoutes(
   // MT5 Account Routes
   app.post("/api/mt5/connect", async (req, res) => {
     try {
-      if (!hasMetaApiToken()) {
-        return res.status(400).json({ 
-          error: "MetaAPI token not configured. Please add METAAPI_TOKEN to your secrets.",
-          needsToken: true
-        });
-      }
-
       const validation = insertMt5AccountSchema.safeParse(req.body);
       if (!validation.success) {
         return res.status(400).json({ 
@@ -325,8 +318,26 @@ export async function registerRoutes(
 
       const { userId, accountId, broker, login, password, server } = validation.data;
 
-      // Connect to MetaAPI - first try to find existing account
-      const metaApi = getMetaApiService();
+      // Check for active user token first, then fall back to env token
+      let metaApi;
+      const activeToken = await storage.getActiveMetaapiToken(userId);
+      
+      if (activeToken) {
+        // Use user's active token
+        const decryptedToken = decrypt(activeToken.token);
+        metaApi = getMetaApiServiceWithToken(decryptedToken);
+        console.log(`Using active user token: ${activeToken.label}`);
+      } else if (hasMetaApiToken()) {
+        // Fall back to environment token
+        metaApi = getMetaApiService();
+        console.log('Using default environment token');
+      } else {
+        return res.status(400).json({ 
+          error: "No MetaAPI token available. Please add a token in the Account tab.",
+          needsToken: true
+        });
+      }
+
       let metaApiAccountId: string;
       let account: any;
       
