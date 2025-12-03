@@ -183,6 +183,70 @@ export async function registerRoutes(
     }
   });
 
+  // Activate a specific token (deactivates others)
+  app.post("/api/metaapi-tokens/:id/activate", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const userId = (req.body.userId as string) || 'default';
+      
+      const tokenRecord = await storage.getMetaapiToken(id);
+      if (!tokenRecord) {
+        return res.status(404).json({ error: "Token not found" });
+      }
+      
+      await storage.activateMetaapiToken(id, userId);
+      res.json({ success: true, message: "Token activated", tokenId: id });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get the active token for a user
+  app.get("/api/metaapi-tokens/active", async (req, res) => {
+    try {
+      const userId = (req.query.userId as string) || 'default';
+      const activeToken = await storage.getActiveMetaapiToken(userId);
+      
+      if (!activeToken) {
+        // Return info about the default env token
+        res.json({ 
+          id: 'env-default',
+          label: 'Primary Token',
+          accountType: 'default',
+          isActive: true,
+          isEnvToken: true
+        });
+      } else {
+        res.json({
+          id: activeToken.id,
+          label: activeToken.label,
+          accountType: activeToken.accountType,
+          isActive: activeToken.isActive,
+          isEnvToken: false
+        });
+      }
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Use the default env token (deactivate all user tokens)
+  app.post("/api/metaapi-tokens/use-default", async (req, res) => {
+    try {
+      const userId = (req.body.userId as string) || 'default';
+      
+      // Deactivate all tokens for this user
+      const tokens = await storage.getMetaapiTokensByUserId(userId);
+      for (const token of tokens) {
+        await storage.activateMetaapiToken('none', userId); // This will deactivate all
+      }
+      
+      res.json({ success: true, message: "Using default environment token" });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   app.post("/api/metaapi-tokens/:id/test", async (req, res) => {
     try {
       const { id } = req.params;

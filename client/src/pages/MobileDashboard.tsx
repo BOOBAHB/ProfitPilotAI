@@ -198,6 +198,59 @@ export default function MobileDashboard() {
     enabled: activeTab === 'account',
   });
 
+  // Active token query
+  const { data: activeMetaapiToken, refetch: refetchActiveToken } = useQuery({
+    queryKey: ['metaapi-active-token'],
+    queryFn: async () => {
+      const response = await fetch('/api/metaapi-tokens/active?userId=default');
+      if (!response.ok) throw new Error('Failed to fetch active token');
+      return response.json();
+    },
+    enabled: activeTab === 'account',
+  });
+
+  // Activate token mutation
+  const activateTokenMutation = useMutation({
+    mutationFn: async (tokenId: string) => {
+      const response = await fetch(`/api/metaapi-tokens/${tokenId}/activate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: 'default' })
+      });
+      if (!response.ok) throw new Error('Failed to activate token');
+      return response.json();
+    },
+    onSuccess: (_, tokenId) => {
+      toast({ title: "Token Activated", description: "Now using selected MetaAPI token" });
+      refetchTokens();
+      refetchActiveToken();
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
+  // Use default env token mutation
+  const useDefaultTokenMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/metaapi-tokens/use-default', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: 'default' })
+      });
+      if (!response.ok) throw new Error('Failed to switch to default token');
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Using Default Token", description: "Switched to primary environment token" });
+      refetchTokens();
+      refetchActiveToken();
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
   // Delete token mutation
   const deleteTokenMutation = useMutation({
     mutationFn: async (tokenId: string) => {
@@ -208,6 +261,7 @@ export default function MobileDashboard() {
     onSuccess: () => {
       toast({ title: "Token Deleted", description: "MetaAPI token removed successfully" });
       refetchTokens();
+      refetchActiveToken();
     },
     onError: (error: Error) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
@@ -1541,55 +1595,96 @@ export default function MobileDashboard() {
                 MetaAPI Tokens
               </h3>
               <p className="text-xs text-muted-foreground mb-3">
-                Manage multiple MetaAPI tokens to connect accounts from different subscriptions
+                Tap a token to activate it. Only the active token will be used to connect broker accounts.
               </p>
               
               <div className="space-y-2 mb-3">
                 {/* Default environment token */}
-                <div className="p-3 rounded-lg bg-secondary/30 border border-primary/30">
+                <button
+                  className={`w-full p-3 rounded-lg text-left transition-all ${
+                    activeMetaapiToken?.isEnvToken || !activeMetaapiToken
+                      ? 'bg-primary/20 border-2 border-primary'
+                      : 'bg-secondary/30 border border-border/30 hover:border-primary/50'
+                  }`}
+                  onClick={() => useDefaultTokenMutation.mutate()}
+                  disabled={useDefaultTokenMutation.isPending}
+                  data-testid="button-select-default-token"
+                >
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium">Primary Token</p>
                       <p className="text-xs text-muted-foreground">Default (from environment)</p>
                     </div>
-                    <Badge className="bg-primary text-primary-foreground">
-                      Active
-                    </Badge>
+                    {(activeMetaapiToken?.isEnvToken || !activeMetaapiToken) ? (
+                      <Badge className="bg-primary text-primary-foreground">
+                        <Check className="h-3 w-3 mr-1" />
+                        Active
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-muted-foreground">
+                        Tap to use
+                      </Badge>
+                    )}
                   </div>
-                </div>
+                </button>
                 
                 {/* User's stored tokens */}
-                {metaapiTokens && metaapiTokens.length > 0 && metaapiTokens.map((token: any) => (
-                  <div key={token.id} className="p-3 rounded-lg bg-secondary/30 border border-border/30">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{token.label}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {token.accountType === 'live' ? 'Live' : 'Demo'} account
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline" className="text-muted-foreground border-border/50">
-                          Added
-                        </Badge>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-destructive hover:bg-destructive/20"
-                          onClick={() => deleteTokenMutation.mutate(token.id)}
-                          disabled={deleteTokenMutation.isPending}
-                          data-testid={`button-delete-token-${token.id}`}
+                {metaapiTokens && metaapiTokens.length > 0 && metaapiTokens.map((token: any) => {
+                  const isActive = activeMetaapiToken?.id === token.id && !activeMetaapiToken?.isEnvToken;
+                  return (
+                    <div 
+                      key={token.id} 
+                      className={`p-3 rounded-lg transition-all ${
+                        isActive
+                          ? 'bg-primary/20 border-2 border-primary'
+                          : 'bg-secondary/30 border border-border/30'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <button
+                          className="flex-1 min-w-0 text-left"
+                          onClick={() => activateTokenMutation.mutate(token.id)}
+                          disabled={activateTokenMutation.isPending}
+                          data-testid={`button-select-token-${token.id}`}
                         >
-                          {deleteTokenMutation.isPending ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
+                          <p className="text-sm font-medium truncate">{token.label}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {token.accountType === 'live' ? 'Live' : 'Demo'} account
+                          </p>
+                        </button>
+                        <div className="flex items-center gap-2">
+                          {isActive ? (
+                            <Badge className="bg-primary text-primary-foreground">
+                              <Check className="h-3 w-3 mr-1" />
+                              Active
+                            </Badge>
                           ) : (
-                            <Trash2 className="h-4 w-4" />
+                            <Badge variant="outline" className="text-muted-foreground">
+                              Tap to use
+                            </Badge>
                           )}
-                        </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive hover:bg-destructive/20"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              deleteTokenMutation.mutate(token.id);
+                            }}
+                            disabled={deleteTokenMutation.isPending || isActive}
+                            data-testid={`button-delete-token-${token.id}`}
+                          >
+                            {deleteTokenMutation.isPending ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               
               <Button
