@@ -601,18 +601,39 @@ export class MetaApiService {
   }
 }
 
-// Singleton instance
-let metaApiService: MetaApiService | null = null;
+// Service instances cache (keyed by token or token ID)
+const serviceCache = new Map<string, MetaApiService>();
+
+// Default singleton instance (using env token)
+let defaultMetaApiService: MetaApiService | null = null;
 
 export function getMetaApiService(): MetaApiService {
-  if (!metaApiService) {
+  if (!defaultMetaApiService) {
     const token = process.env.METAAPI_TOKEN;
     if (!token) {
       throw new Error('METAAPI_TOKEN environment variable is required');
     }
-    metaApiService = new MetaApiService(token);
+    defaultMetaApiService = new MetaApiService(token);
   }
-  return metaApiService;
+  return defaultMetaApiService;
+}
+
+// Get or create a MetaApiService for a specific token value
+export function getMetaApiServiceWithToken(token: string): MetaApiService {
+  // Use first 8 chars of token as cache key for security
+  const cacheKey = token.substring(0, 8);
+  
+  let service = serviceCache.get(cacheKey);
+  if (!service) {
+    service = new MetaApiService(token);
+    serviceCache.set(cacheKey, service);
+  }
+  return service;
+}
+
+// Clear all cached services (useful for token changes)
+export function clearServiceCache(): void {
+  serviceCache.clear();
 }
 
 export function hasMetaApiToken(): boolean {
@@ -621,5 +642,6 @@ export function hasMetaApiToken(): boolean {
 
 // Reset service (useful for testing or token changes)
 export function resetMetaApiService(): void {
-  metaApiService = null;
+  defaultMetaApiService = null;
+  clearServiceCache();
 }
