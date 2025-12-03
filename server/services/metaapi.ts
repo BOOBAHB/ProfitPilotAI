@@ -283,7 +283,31 @@ export class MetaApiService {
       if (account) {
         console.log(`Using existing MetaAPI account for login ${login}`);
       } else {
-        // Create new account only if none exists
+        // MetaAPI free tier only allows 1 account
+        // Delete any existing accounts before creating a new one
+        if (accounts.length > 0) {
+          console.log(`Removing ${accounts.length} existing MetaAPI account(s) to make room for new connection...`);
+          for (const existingAccount of accounts) {
+            const existingId = getAccountId(existingAccount);
+            try {
+              console.log(`Removing MetaAPI account: ${existingId} (login: ${existingAccount.login})`);
+              // Undeploy first if deployed
+              if (existingAccount.state === 'DEPLOYED') {
+                await this.undeployAccount(existingId);
+                // Wait for undeploy
+                await new Promise(resolve => setTimeout(resolve, 3000));
+              }
+              await this.deleteAccount(existingId);
+              console.log(`Successfully removed MetaAPI account ${existingId}`);
+            } catch (deleteErr: any) {
+              console.error(`Failed to remove account ${existingId}:`, deleteErr.message);
+            }
+          }
+          // Wait for deletion to propagate
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+        
+        // Create new account
         console.log(`Creating MetaAPI account for login ${login}...`);
         account = await this.createAccount(`MT5-${login}`, login, password, server, platform);
       }
