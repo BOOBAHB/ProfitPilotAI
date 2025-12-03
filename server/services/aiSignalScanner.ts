@@ -111,6 +111,8 @@ interface SmartHedgeState {
     monitoringDurationMs: number;    // How long to monitor test trade
     takeProfitTarget: number;        // $ profit to close all
     maxLossToAbort: number;          // $ loss to abort and close all
+    goldStopLossPips: number;        // TIGHT stop loss for Gold (in $ per oz)
+    goldTakeProfitPips: number;      // Take profit for Gold (in $ per oz)
   };
 }
 
@@ -152,6 +154,8 @@ class AISignalScanner {
       monitoringDurationMs: 10000, // 10 seconds to decide
       takeProfitTarget: 50.0,      // $50 profit to close all
       maxLossToAbort: 20.0,        // $20 loss to abort
+      goldStopLossPips: 2.0,       // TIGHT $2 stop loss for Gold scalping
+      goldTakeProfitPips: 5.0,     // $5 take profit for Gold
     }
   };
   private smartHedgeMonitorInterval: NodeJS.Timeout | null = null;
@@ -307,15 +311,37 @@ class AISignalScanner {
     const signal = await goldExpertAdvisor.analyzeGold();
     let direction: 'BUY' | 'SELL' = signal?.action || 'BUY'; // Default to BUY if no signal
     
+    // Get current price for SL/TP calculation from signal
+    const currentPrice = signal?.entryPrice || 4200; // Fallback price
+    
+    // Calculate TIGHT stop loss and take profit for Gold
+    const slPips = this.smartHedgeState.config.goldStopLossPips;
+    const tpPips = this.smartHedgeState.config.goldTakeProfitPips;
+    
+    let stopLoss: number;
+    let takeProfit: number;
+    
+    if (direction === 'BUY') {
+      stopLoss = currentPrice - slPips;
+      takeProfit = currentPrice + tpPips;
+    } else {
+      stopLoss = currentPrice + slPips;
+      takeProfit = currentPrice - tpPips;
+    }
+    
     console.log(`[Smart Hedge] 🎲 Opening TEST trade: ${direction} ${symbol}`);
     console.log(`[Smart Hedge] 📊 Lot size: ${this.smartHedgeState.config.testLotSize}`);
+    console.log(`[Smart Hedge] 🛡️ TIGHT SL: $${stopLoss.toFixed(2)} (${slPips} pips)`);
+    console.log(`[Smart Hedge] 🎯 TP: $${takeProfit.toFixed(2)} (${tpPips} pips)`);
     
     try {
       const result = await metaApi.executeTrade(
         this.metaApiAccountId,
         symbol,
         direction,
-        this.smartHedgeState.config.testLotSize
+        this.smartHedgeState.config.testLotSize,
+        stopLoss,
+        takeProfit
       );
       
       if (result && result.positionId) {
@@ -323,7 +349,7 @@ class AISignalScanner {
           id: result.positionId,
           symbol,
           type: direction,
-          entryPrice: result.openPrice || 0,
+          entryPrice: result.openPrice || currentPrice,
           lotSize: this.smartHedgeState.config.testLotSize,
           openTime: new Date()
         };
@@ -463,8 +489,25 @@ class AISignalScanner {
     const count = this.smartHedgeState.config.scalePositionCount;
     const lotSize = this.smartHedgeState.config.scaleLotSize;
     
+    // Get current price for TIGHT SL/TP
+    const entryPrice = this.smartHedgeState.testPosition?.entryPrice || 4200;
+    const slPips = this.smartHedgeState.config.goldStopLossPips;
+    const tpPips = this.smartHedgeState.config.goldTakeProfitPips;
+    
+    let stopLoss: number;
+    let takeProfit: number;
+    
+    if (direction === 'BUY') {
+      stopLoss = entryPrice - slPips;
+      takeProfit = entryPrice + tpPips;
+    } else {
+      stopLoss = entryPrice + slPips;
+      takeProfit = entryPrice - tpPips;
+    }
+    
     console.log(`[Smart Hedge] 🚀 ═══════════════════════════════════════════════════`);
     console.log(`[Smart Hedge] 🚀 SCALING UP: ${count}x ${direction} @ ${lotSize} lots each`);
+    console.log(`[Smart Hedge] 🛡️ TIGHT SL: $${stopLoss.toFixed(2)} | TP: $${takeProfit.toFixed(2)}`);
     console.log(`[Smart Hedge] 🚀 ═══════════════════════════════════════════════════`);
     
     for (let i = 0; i < count; i++) {
@@ -473,7 +516,9 @@ class AISignalScanner {
           this.metaApiAccountId,
           'XAUUSD',
           direction,
-          lotSize
+          lotSize,
+          stopLoss,
+          takeProfit
         );
         
         if (result && result.positionId) {
