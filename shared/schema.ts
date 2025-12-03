@@ -9,15 +9,26 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
 });
 
+export const metaapiTokens = pgTable("metaapi_tokens", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  label: text("label").notNull(),
+  token: text("token").notNull(),
+  accountType: text("account_type").notNull().default("demo"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const mt5Accounts = pgTable("mt5_accounts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id),
   accountId: text("account_id").notNull(),
   broker: text("broker").notNull(),
   login: text("login").notNull(),
-  password: text("password").notNull(), // Encrypted
+  password: text("password").notNull(),
   server: text("server").notNull(),
   metaApiAccountId: text("meta_api_account_id"),
+  metaApiTokenId: varchar("metaapi_token_id"),
   isConnected: boolean("is_connected").default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -166,6 +177,12 @@ export const insertUserSchema = createInsertSchema(users).pick({
   password: true,
 });
 
+export const insertMetaapiTokenSchema = createInsertSchema(metaapiTokens).omit({
+  id: true,
+  isActive: true,
+  createdAt: true,
+});
+
 export const insertMt5AccountSchema = createInsertSchema(mt5Accounts).omit({
   id: true,
   isConnected: true,
@@ -221,6 +238,9 @@ export const insertTradeJournalInsightSchema = createInsertSchema(tradeJournalIn
 // Types
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+export type InsertMetaapiToken = z.infer<typeof insertMetaapiTokenSchema>;
+export type MetaapiToken = typeof metaapiTokens.$inferSelect;
 
 export type InsertMt5Account = z.infer<typeof insertMt5AccountSchema>;
 export type Mt5Account = typeof mt5Accounts.$inferSelect;
