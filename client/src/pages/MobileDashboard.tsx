@@ -268,6 +268,42 @@ export default function MobileDashboard() {
     },
   });
 
+  // Deployed accounts query (for quick connect)
+  const { data: deployedAccounts, refetch: refetchDeployedAccounts } = useQuery({
+    queryKey: ['deployed-accounts'],
+    queryFn: async () => {
+      const response = await fetch('/api/deployed-accounts?userId=default-user');
+      if (!response.ok) throw new Error('Failed to fetch deployed accounts');
+      return response.json();
+    },
+    enabled: activeTab === 'account',
+  });
+
+  // Quick connect mutation
+  const quickConnectMutation = useMutation({
+    mutationFn: async (metaApiAccountId: string) => {
+      const response = await fetch('/api/mt5/quick-connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ metaApiAccountId, userId: 'default-user' })
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to connect');
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({ title: "Connected!", description: `Connected to ${data.login} on ${data.server}` });
+      queryClient.invalidateQueries({ queryKey: ['mt5-accounts'] });
+      queryClient.invalidateQueries({ queryKey: ['positions'] });
+      refetchDeployedAccounts();
+    },
+    onError: (error: Error) => {
+      toast({ title: "Connection Failed", description: error.message, variant: "destructive" });
+    },
+  });
+
   const closePositionMutation = useMutation({
     mutationFn: (positionId: string) => {
       if (!metaApiAccountId) throw new Error('No account connected');
@@ -1538,6 +1574,68 @@ export default function MobileDashboard() {
                   <Power className="h-4 w-4 mr-2" />
                   Connect Broker Account
                 </Button>
+              </Card>
+            )}
+
+            {/* Quick Account Selection */}
+            {deployedAccounts && deployedAccounts.length > 0 && (
+              <Card className="glass-panel p-4">
+                <h3 className="font-semibold mb-3 flex items-center gap-2">
+                  <Zap className="h-4 w-4 text-primary" />
+                  Quick Connect
+                </h3>
+                <p className="text-xs text-muted-foreground mb-3">
+                  Tap an account to connect instantly
+                </p>
+                <div className="space-y-2">
+                  {deployedAccounts.map((acc: any) => {
+                    const isCurrentAccount = connectedAccount?.metaApiAccountId === acc.metaApiAccountId;
+                    return (
+                      <button
+                        key={acc.metaApiAccountId}
+                        className={`w-full p-3 rounded-lg text-left transition-all ${
+                          isCurrentAccount
+                            ? 'bg-primary/20 border-2 border-primary'
+                            : 'bg-secondary/30 border border-border/30 hover:border-primary/50'
+                        }`}
+                        onClick={() => {
+                          if (!isCurrentAccount) {
+                            quickConnectMutation.mutate(acc.metaApiAccountId);
+                          }
+                        }}
+                        disabled={quickConnectMutation.isPending || isCurrentAccount}
+                        data-testid={`button-quick-connect-${acc.login}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-sm font-medium">{acc.name || `Account ${acc.login}`}</p>
+                            <p className="text-xs text-muted-foreground">
+                              #{acc.login} | {acc.server}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {isCurrentAccount ? (
+                              <Badge className="bg-primary text-primary-foreground">
+                                <Check className="h-3 w-3 mr-1" />
+                                Active
+                              </Badge>
+                            ) : (
+                              <Badge 
+                                variant="outline" 
+                                className={acc.connectionStatus === 'CONNECTED' ? 'text-primary border-primary/50' : 'text-muted-foreground'}
+                              >
+                                {acc.connectionStatus === 'CONNECTED' ? 'Ready' : acc.state}
+                              </Badge>
+                            )}
+                            {quickConnectMutation.isPending && !isCurrentAccount && (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            )}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </Card>
             )}
 

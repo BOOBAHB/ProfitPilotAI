@@ -306,6 +306,110 @@ export async function registerRoutes(
     }
   });
 
+  // Get deployed accounts from active token for quick connect
+  app.get("/api/deployed-accounts", async (req, res) => {
+    try {
+      const userId = (req.query.userId as string) || 'default-user';
+      
+      // Check for active user token first
+      let metaApi;
+      const activeToken = await storage.getActiveMetaapiToken(userId);
+      
+      if (activeToken) {
+        const decryptedToken = decrypt(activeToken.token);
+        metaApi = getMetaApiServiceWithToken(decryptedToken);
+      } else if (hasMetaApiToken()) {
+        metaApi = getMetaApiService();
+      } else {
+        return res.json([]);
+      }
+
+      const accounts = await metaApi.getAccounts();
+      
+      // Return simplified account info for quick connect
+      const deployedAccounts = accounts.map((acc: any) => ({
+        metaApiAccountId: acc._id,
+        login: acc.login,
+        server: acc.server,
+        name: acc.name,
+        state: acc.state,
+        connectionStatus: acc.connectionStatus,
+        type: acc.type,
+        baseCurrency: acc.baseCurrency
+      }));
+      
+      res.json(deployedAccounts);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Quick connect to an existing MetaAPI deployed account
+  app.post("/api/mt5/quick-connect", async (req, res) => {
+    try {
+      const { metaApiAccountId, userId = 'default-user' } = req.body;
+      
+      if (!metaApiAccountId) {
+        return res.status(400).json({ error: "MetaAPI account ID required" });
+      }
+
+      // Check for active user token first
+      let metaApi;
+      const activeToken = await storage.getActiveMetaapiToken(userId);
+      
+      if (activeToken) {
+        const decryptedToken = decrypt(activeToken.token);
+        metaApi = getMetaApiServiceWithToken(decryptedToken);
+      } else if (hasMetaApiToken()) {
+        metaApi = getMetaApiService();
+      } else {
+        return res.status(400).json({ error: "No MetaAPI token available" });
+      }
+
+      // Get account details from MetaAPI
+      const accounts = await metaApi.getAccounts();
+      const account = accounts.find((a: any) => a._id === metaApiAccountId);
+      
+      if (!account) {
+        return res.status(404).json({ error: "Account not found in MetaAPI" });
+      }
+
+      // Check if already in database
+      const existingAccounts = await storage.getMt5AccountsByUserId(userId);
+      let mt5Account = existingAccounts.find(a => a.metaApiAccountId === metaApiAccountId);
+      
+      if (!mt5Account) {
+        // Create new entry in database
+        mt5Account = await storage.createMt5Account({
+          userId,
+          accountId: account.login,
+          broker: account.server?.split('-')[0] || 'Unknown',
+          login: account.login,
+          password: encrypt('connected-via-metaapi'),
+          server: account.server,
+          metaApiAccountId
+        });
+      }
+
+      await storage.updateMt5AccountConnection(mt5Account.id, true, metaApiAccountId);
+
+      // Start streaming market data
+      stopSimulatedDataStream();
+      marketDataStreamCleanup = await startMarketDataStream(metaApiAccountId, mt5Account.id) || null;
+
+      res.json({ 
+        success: true, 
+        accountId: mt5Account.id,
+        metaApiAccountId,
+        login: account.login,
+        server: account.server
+      });
+    } catch (error: any) {
+      console.error("Quick connect error:", error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
   // MT5 Account Routes
   app.post("/api/mt5/connect", async (req, res) => {
     try {
