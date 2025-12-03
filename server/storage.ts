@@ -10,7 +10,8 @@ import {
   type WithdrawalRequest, type InsertWithdrawalRequest,
   type TradeJournalEntry, type InsertTradeJournalEntry,
   type TradeJournalInsight, type InsertTradeJournalInsight,
-  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking, dailyProfitTracking, withdrawalRequests, tradeJournalEntries, tradeJournalInsights
+  type MetaapiToken, type InsertMetaapiToken,
+  users, mt5Accounts, trades, detectedPatterns, tradeSignals, dailyLossTracking, dailyProfitTracking, withdrawalRequests, tradeJournalEntries, tradeJournalInsights, metaapiTokens
 } from "@shared/schema";
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
 
@@ -19,6 +20,12 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+
+  // MetaAPI Tokens
+  getMetaapiToken(id: string): Promise<MetaapiToken | undefined>;
+  getMetaapiTokensByUserId(userId: string): Promise<MetaapiToken[]>;
+  createMetaapiToken(token: InsertMetaapiToken): Promise<MetaapiToken>;
+  deleteMetaapiToken(id: string): Promise<void>;
 
   // MT5 Accounts
   getMt5Account(id: string): Promise<Mt5Account | undefined>;
@@ -89,6 +96,27 @@ export class DbStorage implements IStorage {
   async createUser(insertUser: InsertUser): Promise<User> {
     const result = await db.insert(users).values(insertUser).returning();
     return result[0];
+  }
+
+  // MetaAPI Tokens
+  async getMetaapiToken(id: string): Promise<MetaapiToken | undefined> {
+    const result = await db.select().from(metaapiTokens).where(eq(metaapiTokens.id, id));
+    return result[0];
+  }
+
+  async getMetaapiTokensByUserId(userId: string): Promise<MetaapiToken[]> {
+    return await db.select().from(metaapiTokens)
+      .where(eq(metaapiTokens.userId, userId))
+      .orderBy(desc(metaapiTokens.createdAt));
+  }
+
+  async createMetaapiToken(token: InsertMetaapiToken): Promise<MetaapiToken> {
+    const result = await db.insert(metaapiTokens).values(token).returning();
+    return result[0];
+  }
+
+  async deleteMetaapiToken(id: string): Promise<void> {
+    await db.delete(metaapiTokens).where(eq(metaapiTokens.id, id));
   }
 
   // MT5 Accounts
