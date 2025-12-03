@@ -157,8 +157,7 @@ export async function registerRoutes(
         userId,
         label,
         token: encryptedToken,
-        accountType,
-        isActive: true
+        accountType
       });
 
       res.json({ 

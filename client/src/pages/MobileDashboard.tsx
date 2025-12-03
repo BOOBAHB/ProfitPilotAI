@@ -15,7 +15,8 @@ import {
   Wallet, LineChart, Power, ArrowUpCircle, ArrowDownCircle,
   X, ChevronUp, ChevronDown, Zap, Shield, Target,
   Home, PieChart, Clock, User, Menu, AlertTriangle,
-  Check, Loader2, Crown, BookOpen, Award, Lightbulb, LogOut
+  Check, Loader2, Crown, BookOpen, Award, Lightbulb, LogOut,
+  Key, Plus, Trash2
 } from "lucide-react";
 import { mt5Api, tradeApi, aiScannerApi, journalApi, type AIScannerStatus, type JournalEntry, type JournalStats, type JournalInsights } from "@/lib/api";
 
@@ -78,6 +79,8 @@ export default function MobileDashboard() {
     password: '',
   });
   const [selectedBroker, setSelectedBroker] = useState('');
+  const [showAddTokenModal, setShowAddTokenModal] = useState(false);
+  const [tokenForm, setTokenForm] = useState({ label: '', token: '', accountType: 'demo' });
   
   const { data: accounts } = useQuery({
     queryKey: ['mt5-accounts'],
@@ -182,6 +185,33 @@ export default function MobileDashboard() {
     queryFn: () => mt5AccountId ? journalApi.getInsights(mt5AccountId) : null,
     enabled: !!mt5AccountId && activeTab === 'journal',
     refetchInterval: 20000,
+  });
+
+  // MetaAPI tokens query
+  const { data: metaapiTokens, refetch: refetchTokens } = useQuery({
+    queryKey: ['metaapi-tokens'],
+    queryFn: async () => {
+      const response = await fetch('/api/metaapi-tokens?userId=default');
+      if (!response.ok) throw new Error('Failed to fetch tokens');
+      return response.json();
+    },
+    enabled: activeTab === 'account',
+  });
+
+  // Delete token mutation
+  const deleteTokenMutation = useMutation({
+    mutationFn: async (tokenId: string) => {
+      const response = await fetch(`/api/metaapi-tokens/${tokenId}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error('Failed to delete token');
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Token Deleted", description: "MetaAPI token removed successfully" });
+      refetchTokens();
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
   });
 
   const closePositionMutation = useMutation({
@@ -1504,6 +1534,78 @@ export default function MobileDashboard() {
               </Card>
             )}
 
+            {/* MetaAPI Token Management */}
+            <Card className="glass-panel p-4">
+              <h3 className="font-semibold mb-3 flex items-center gap-2">
+                <Key className="h-4 w-4 text-primary" />
+                MetaAPI Tokens
+              </h3>
+              <p className="text-xs text-muted-foreground mb-3">
+                Manage multiple MetaAPI tokens to connect accounts from different subscriptions
+              </p>
+              
+              <div className="space-y-2 mb-3">
+                {/* Default environment token */}
+                <div className="p-3 rounded-lg bg-secondary/30 border border-primary/30">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">Primary Token</p>
+                      <p className="text-xs text-muted-foreground">Default (from environment)</p>
+                    </div>
+                    <Badge className="bg-primary text-primary-foreground">
+                      Active
+                    </Badge>
+                  </div>
+                </div>
+                
+                {/* User's stored tokens */}
+                {metaapiTokens && metaapiTokens.length > 0 && metaapiTokens.map((token: any) => (
+                  <div key={token.id} className="p-3 rounded-lg bg-secondary/30 border border-border/30">
+                    <div className="flex items-center justify-between">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{token.label}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {token.accountType === 'live' ? 'Live' : 'Demo'} account
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="text-muted-foreground border-border/50">
+                          Added
+                        </Badge>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:bg-destructive/20"
+                          onClick={() => deleteTokenMutation.mutate(token.id)}
+                          disabled={deleteTokenMutation.isPending}
+                          data-testid={`button-delete-token-${token.id}`}
+                        >
+                          {deleteTokenMutation.isPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              
+              <Button
+                variant="outline"
+                className="w-full"
+                onClick={() => setShowAddTokenModal(true)}
+                data-testid="button-add-metaapi-token"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Add MetaAPI Token
+              </Button>
+              <p className="text-[10px] text-muted-foreground text-center mt-2">
+                Use separate MetaAPI accounts to bypass rate limits
+              </p>
+            </Card>
+
             {/* Version Info */}
             <div className="text-center text-xs text-muted-foreground pt-4">
               <p>Quantum AI Trader v1.0.0</p>
@@ -1758,6 +1860,124 @@ export default function MobileDashboard() {
                 setShowConnectForm(false);
                 setConnectForm({ broker: '', server: '', login: '', password: '' });
                 setSelectedBroker('');
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Add MetaAPI Token Modal */}
+      {showAddTokenModal && (
+        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-end" onClick={() => setShowAddTokenModal(false)}>
+          <div 
+            className="w-full bg-card rounded-t-3xl p-6 max-h-[80vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-1 bg-muted rounded-full mx-auto mb-4" />
+            <h3 className="text-lg font-bold mb-4 text-center">Add MetaAPI Token</h3>
+            
+            <p className="text-sm text-muted-foreground text-center mb-4">
+              Add a MetaAPI token from a different subscription to connect more broker accounts
+            </p>
+            
+            <div className="space-y-4">
+              <div>
+                <p className="text-sm text-muted-foreground mb-1">Label</p>
+                <Input
+                  placeholder="e.g. My Second MetaAPI"
+                  value={tokenForm.label}
+                  onChange={(e) => setTokenForm(prev => ({ ...prev, label: e.target.value }))}
+                  data-testid="input-token-label"
+                />
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground mb-1">MetaAPI Token</p>
+                <Input
+                  type="password"
+                  placeholder="Paste your MetaAPI token here"
+                  value={tokenForm.token}
+                  onChange={(e) => setTokenForm(prev => ({ ...prev, token: e.target.value }))}
+                  data-testid="input-metaapi-token"
+                />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Get your token from metaapi.cloud dashboard
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground mb-1">Account Type</p>
+                <div className="flex gap-2">
+                  <Button
+                    variant={tokenForm.accountType === 'demo' ? 'default' : 'outline'}
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setTokenForm(prev => ({ ...prev, accountType: 'demo' }))}
+                  >
+                    Demo
+                  </Button>
+                  <Button
+                    variant={tokenForm.accountType === 'live' ? 'default' : 'outline'}
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setTokenForm(prev => ({ ...prev, accountType: 'live' }))}
+                  >
+                    Live
+                  </Button>
+                </div>
+              </div>
+            </div>
+            
+            <Button
+              className="w-full h-12 mt-6"
+              onClick={async () => {
+                try {
+                  const response = await fetch('/api/metaapi-tokens', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      userId: 'default',
+                      label: tokenForm.label,
+                      token: tokenForm.token,
+                      accountType: tokenForm.accountType
+                    })
+                  });
+                  
+                  const data = await response.json();
+                  
+                  if (!response.ok) {
+                    throw new Error(data.error || 'Failed to add token');
+                  }
+                  
+                  toast({
+                    title: "Token Added",
+                    description: `${tokenForm.label} has been added successfully`,
+                  });
+                  
+                  setShowAddTokenModal(false);
+                  setTokenForm({ label: '', token: '', accountType: 'demo' });
+                  queryClient.invalidateQueries({ queryKey: ['metaapi-tokens'] });
+                } catch (error: any) {
+                  toast({
+                    title: "Error",
+                    description: error.message,
+                    variant: "destructive"
+                  });
+                }
+              }}
+              disabled={!tokenForm.label || !tokenForm.token}
+              data-testid="button-submit-token"
+            >
+              <Key className="h-5 w-5 mr-2" />
+              Validate & Add Token
+            </Button>
+            
+            <Button
+              variant="ghost"
+              className="w-full mt-3"
+              onClick={() => {
+                setShowAddTokenModal(false);
+                setTokenForm({ label: '', token: '', accountType: 'demo' });
               }}
             >
               Cancel
