@@ -1547,6 +1547,41 @@ export async function registerRoutes(
     });
   });
 
+  // ==================== SMART HEDGE MODE ROUTES ====================
+  
+  // Start Smart Hedge Mode
+  app.post("/api/ai-scanner/smart-hedge/start", async (req, res) => {
+    try {
+      await aiSignalScanner.startSmartHedgeMode();
+      res.json({ 
+        success: true, 
+        message: 'Smart Hedge Mode started - Opening test trade',
+        status: aiSignalScanner.getSmartHedgeStatus()
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  // Stop Smart Hedge Mode
+  app.post("/api/ai-scanner/smart-hedge/stop", async (req, res) => {
+    try {
+      await aiSignalScanner.stopSmartHedgeMode();
+      res.json({ 
+        success: true, 
+        message: 'Smart Hedge Mode stopped',
+        status: aiSignalScanner.getSmartHedgeStatus()
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+  
+  // Get Smart Hedge Mode status
+  app.get("/api/ai-scanner/smart-hedge/status", (req, res) => {
+    res.json(aiSignalScanner.getSmartHedgeStatus());
+  });
+
   // ==================== GOLD EA BULK TRADING ROUTES ====================
   
   // Get Gold EA bulk position status

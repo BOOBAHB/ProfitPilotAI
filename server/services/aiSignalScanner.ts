@@ -87,6 +87,33 @@ interface RecoveryState {
   isInRecoveryMode: boolean;
 }
 
+// SMART HEDGE MODE - Test 1 trade, scale 10 more if winning
+interface SmartHedgeState {
+  isActive: boolean;
+  phase: 'IDLE' | 'TEST_TRADE' | 'MONITORING' | 'SCALED_UP' | 'CLOSING';
+  testPosition: {
+    id: string;
+    symbol: string;
+    type: 'BUY' | 'SELL';
+    entryPrice: number;
+    lotSize: number;
+    openTime: Date;
+  } | null;
+  scaledPositions: string[];
+  profitableDirection: 'BUY' | 'SELL' | null;
+  monitoringStartTime: Date | null;
+  totalProfit: number;
+  config: {
+    testLotSize: number;
+    scaleLotSize: number;
+    scalePositionCount: number;
+    profitThresholdToScale: number;  // $ profit needed to trigger scale up
+    monitoringDurationMs: number;    // How long to monitor test trade
+    takeProfitTarget: number;        // $ profit to close all
+    maxLossToAbort: number;          // $ loss to abort and close all
+  };
+}
+
 class AISignalScanner {
   private isRunning = false;
   private scanInterval: NodeJS.Timeout | null = null;
@@ -107,6 +134,28 @@ class AISignalScanner {
   private xauusdScalpingMode: boolean = false; // XAUUSD-only scalping mode
   private recoveryStates: Map<string, RecoveryState> = new Map(); // Safe Mode Recovery tracking
   private metaApiService: MetaApiService | null = null; // User-injected MetaAPI service
+  
+  // SMART HEDGE MODE - Test 1 trade, scale 10 more if winning, close on profit
+  private smartHedgeState: SmartHedgeState = {
+    isActive: false,
+    phase: 'IDLE',
+    testPosition: null,
+    scaledPositions: [],
+    profitableDirection: null,
+    monitoringStartTime: null,
+    totalProfit: 0,
+    config: {
+      testLotSize: 0.01,           // Small test trade
+      scaleLotSize: 0.1,           // Bigger trades when scaling
+      scalePositionCount: 10,      // Open 10 more trades if winning
+      profitThresholdToScale: 1.0, // $1 profit to trigger scale up
+      monitoringDurationMs: 10000, // 10 seconds to decide
+      takeProfitTarget: 50.0,      // $50 profit to close all
+      maxLossToAbort: 20.0,        // $20 loss to abort
+    }
+  };
+  private smartHedgeMonitorInterval: NodeJS.Timeout | null = null;
+  
   private smartConfig: Partial<SmartTradeConfig> = {
     maxPositionsPerSymbol: 999999, // UNLIMITED positions per symbol
     maxTotalPositions: 999999, // UNLIMITED total positions
@@ -171,6 +220,314 @@ class AISignalScanner {
 
   isXauusdScalpingMode(): boolean {
     return this.xauusdScalpingMode;
+  }
+
+  // ============================================
+  // SMART HEDGE MODE - Test 1, Scale 10 if winning
+  // ============================================
+  
+  async startSmartHedgeMode(): Promise<void> {
+    if (!this.metaApiAccountId) {
+      console.log('[Smart Hedge] ❌ No MetaAPI account connected');
+      return;
+    }
+    
+    if (this.smartHedgeState.isActive) {
+      console.log('[Smart Hedge] ⚠️ Already active');
+      return;
+    }
+    
+    console.log('[Smart Hedge] ═══════════════════════════════════════════════════');
+    console.log('[Smart Hedge] 🎯 SMART HEDGE MODE ACTIVATED');
+    console.log('[Smart Hedge] ═══════════════════════════════════════════════════');
+    console.log('[Smart Hedge] Strategy:');
+    console.log('[Smart Hedge]   1. Open 1 test trade');
+    console.log('[Smart Hedge]   2. Monitor for profitability');
+    console.log('[Smart Hedge]   3. If winning, open 10 more in same direction');
+    console.log('[Smart Hedge]   4. Close all on profit target');
+    console.log('[Smart Hedge] ═══════════════════════════════════════════════════');
+    
+    this.smartHedgeState.isActive = true;
+    this.smartHedgeState.phase = 'TEST_TRADE';
+    this.smartHedgeState.scaledPositions = [];
+    this.smartHedgeState.profitableDirection = null;
+    this.smartHedgeState.totalProfit = 0;
+    
+    // Open initial test trade based on current market analysis
+    await this.openSmartHedgeTestTrade();
+    
+    // Start monitoring
+    this.smartHedgeMonitorInterval = setInterval(async () => {
+      await this.monitorSmartHedge();
+    }, 2000); // Check every 2 seconds
+  }
+  
+  async stopSmartHedgeMode(): Promise<void> {
+    if (!this.smartHedgeState.isActive) {
+      return;
+    }
+    
+    console.log('[Smart Hedge] 🛑 Stopping Smart Hedge Mode');
+    
+    if (this.smartHedgeMonitorInterval) {
+      clearInterval(this.smartHedgeMonitorInterval);
+      this.smartHedgeMonitorInterval = null;
+    }
+    
+    // Close all positions
+    await this.closeAllSmartHedgePositions('Manual stop');
+    
+    this.smartHedgeState.isActive = false;
+    this.smartHedgeState.phase = 'IDLE';
+    this.smartHedgeState.testPosition = null;
+    this.smartHedgeState.scaledPositions = [];
+    
+    console.log('[Smart Hedge] ✅ Smart Hedge Mode stopped');
+  }
+  
+  getSmartHedgeStatus() {
+    return {
+      isActive: this.smartHedgeState.isActive,
+      phase: this.smartHedgeState.phase,
+      testPosition: this.smartHedgeState.testPosition,
+      scaledPositionsCount: this.smartHedgeState.scaledPositions.length,
+      profitableDirection: this.smartHedgeState.profitableDirection,
+      totalProfit: this.smartHedgeState.totalProfit,
+      config: this.smartHedgeState.config
+    };
+  }
+  
+  private async openSmartHedgeTestTrade(): Promise<void> {
+    if (!this.metaApiAccountId) return;
+    
+    const metaApi = this.getMetaApi();
+    const symbol = 'XAUUSD';
+    
+    // Analyze market to determine initial direction
+    const signal = await goldExpertAdvisor.analyzeGold();
+    let direction: 'BUY' | 'SELL' = signal?.action || 'BUY'; // Default to BUY if no signal
+    
+    console.log(`[Smart Hedge] 🎲 Opening TEST trade: ${direction} ${symbol}`);
+    console.log(`[Smart Hedge] 📊 Lot size: ${this.smartHedgeState.config.testLotSize}`);
+    
+    try {
+      const result = await metaApi.executeTrade(
+        this.metaApiAccountId,
+        symbol,
+        direction,
+        this.smartHedgeState.config.testLotSize
+      );
+      
+      if (result && result.positionId) {
+        this.smartHedgeState.testPosition = {
+          id: result.positionId,
+          symbol,
+          type: direction,
+          entryPrice: result.openPrice || 0,
+          lotSize: this.smartHedgeState.config.testLotSize,
+          openTime: new Date()
+        };
+        this.smartHedgeState.phase = 'MONITORING';
+        this.smartHedgeState.monitoringStartTime = new Date();
+        
+        console.log(`[Smart Hedge] ✅ TEST trade opened: ${result.positionId}`);
+        console.log(`[Smart Hedge] ⏱️ Monitoring for profitability...`);
+      }
+    } catch (error) {
+      console.error('[Smart Hedge] ❌ Failed to open test trade:', error);
+      this.smartHedgeState.phase = 'IDLE';
+      this.smartHedgeState.isActive = false;
+    }
+  }
+  
+  private async monitorSmartHedge(): Promise<void> {
+    if (!this.metaApiAccountId || !this.smartHedgeState.isActive) return;
+    
+    const metaApi = this.getMetaApi();
+    
+    try {
+      // Get current positions
+      const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
+      
+      if (this.smartHedgeState.phase === 'MONITORING' && this.smartHedgeState.testPosition) {
+        // Find test position
+        const testPos = positions?.find(p => p.id === this.smartHedgeState.testPosition!.id);
+        
+        if (!testPos) {
+          console.log('[Smart Hedge] ⚠️ Test position closed externally');
+          await this.resetSmartHedge();
+          return;
+        }
+        
+        const profit = testPos.profit || 0;
+        console.log(`[Smart Hedge] 📊 Test trade P/L: $${profit.toFixed(2)}`);
+        
+        // Check if profitable enough to scale
+        if (profit >= this.smartHedgeState.config.profitThresholdToScale) {
+          console.log(`[Smart Hedge] 🎉 TEST TRADE IS WINNING! +$${profit.toFixed(2)}`);
+          console.log(`[Smart Hedge] 🚀 SCALING UP with ${this.smartHedgeState.config.scalePositionCount} more trades!`);
+          
+          this.smartHedgeState.profitableDirection = this.smartHedgeState.testPosition.type;
+          await this.scaleUpSmartHedge();
+          return;
+        }
+        
+        // Check if lost too much
+        if (profit <= -this.smartHedgeState.config.maxLossToAbort) {
+          console.log(`[Smart Hedge] ❌ Test trade losing: $${profit.toFixed(2)} - ABORTING`);
+          await this.closeAllSmartHedgePositions('Max loss hit');
+          await this.resetSmartHedge();
+          return;
+        }
+        
+        // Check if monitoring duration exceeded - flip direction and try again
+        const monitoringTime = Date.now() - (this.smartHedgeState.monitoringStartTime?.getTime() || 0);
+        if (monitoringTime > this.smartHedgeState.config.monitoringDurationMs) {
+          if (profit < 0) {
+            console.log(`[Smart Hedge] ⏰ Monitoring timeout, trade not winning. Trying opposite direction...`);
+            await this.closeAllSmartHedgePositions('Timeout - not profitable');
+            
+            // Flip direction for next test
+            const newDirection = this.smartHedgeState.testPosition.type === 'BUY' ? 'SELL' : 'BUY';
+            this.smartHedgeState.testPosition = null;
+            
+            // Open opposite trade
+            const metaApi = this.getMetaApi();
+            const result = await metaApi.executeTrade(
+              this.metaApiAccountId!,
+              'XAUUSD',
+              newDirection,
+              this.smartHedgeState.config.testLotSize
+            );
+            
+            if (result && result.positionId) {
+              this.smartHedgeState.testPosition = {
+                id: result.positionId,
+                symbol: 'XAUUSD',
+                type: newDirection,
+                entryPrice: result.openPrice || 0,
+                lotSize: this.smartHedgeState.config.testLotSize,
+                openTime: new Date()
+              };
+              this.smartHedgeState.monitoringStartTime = new Date();
+              console.log(`[Smart Hedge] 🔄 Flipped to ${newDirection} - monitoring again...`);
+            }
+          }
+        }
+      }
+      
+      // Monitor scaled positions for profit target
+      if (this.smartHedgeState.phase === 'SCALED_UP') {
+        let totalProfit = 0;
+        const allPositionIds = [
+          this.smartHedgeState.testPosition?.id,
+          ...this.smartHedgeState.scaledPositions
+        ].filter(Boolean);
+        
+        for (const pos of positions || []) {
+          if (allPositionIds.includes(pos.id)) {
+            totalProfit += pos.profit || 0;
+          }
+        }
+        
+        this.smartHedgeState.totalProfit = totalProfit;
+        console.log(`[Smart Hedge] 💰 Total P/L: $${totalProfit.toFixed(2)} (Target: $${this.smartHedgeState.config.takeProfitTarget})`);
+        
+        // Check profit target
+        if (totalProfit >= this.smartHedgeState.config.takeProfitTarget) {
+          console.log(`[Smart Hedge] 🎉🎉🎉 PROFIT TARGET HIT! +$${totalProfit.toFixed(2)}`);
+          console.log(`[Smart Hedge] 💵 CLOSING ALL POSITIONS FOR PROFIT!`);
+          await this.closeAllSmartHedgePositions('Profit target hit');
+          await this.resetSmartHedge();
+          return;
+        }
+        
+        // Check max loss
+        if (totalProfit <= -this.smartHedgeState.config.maxLossToAbort) {
+          console.log(`[Smart Hedge] ❌ Max loss hit: $${totalProfit.toFixed(2)} - CLOSING ALL`);
+          await this.closeAllSmartHedgePositions('Max loss protection');
+          await this.resetSmartHedge();
+          return;
+        }
+      }
+    } catch (error) {
+      console.error('[Smart Hedge] Monitor error:', error);
+    }
+  }
+  
+  private async scaleUpSmartHedge(): Promise<void> {
+    if (!this.metaApiAccountId || !this.smartHedgeState.profitableDirection) return;
+    
+    const metaApi = this.getMetaApi();
+    const direction = this.smartHedgeState.profitableDirection;
+    const count = this.smartHedgeState.config.scalePositionCount;
+    const lotSize = this.smartHedgeState.config.scaleLotSize;
+    
+    console.log(`[Smart Hedge] 🚀 ═══════════════════════════════════════════════════`);
+    console.log(`[Smart Hedge] 🚀 SCALING UP: ${count}x ${direction} @ ${lotSize} lots each`);
+    console.log(`[Smart Hedge] 🚀 ═══════════════════════════════════════════════════`);
+    
+    for (let i = 0; i < count; i++) {
+      try {
+        const result = await metaApi.executeTrade(
+          this.metaApiAccountId,
+          'XAUUSD',
+          direction,
+          lotSize
+        );
+        
+        if (result && result.positionId) {
+          this.smartHedgeState.scaledPositions.push(result.positionId);
+          console.log(`[Smart Hedge] ✅ Scaled position ${i + 1}/${count}: ${result.positionId}`);
+        }
+        
+        // Small delay between orders
+        await new Promise(resolve => setTimeout(resolve, 100));
+      } catch (error) {
+        console.error(`[Smart Hedge] ❌ Failed to open scaled position ${i + 1}:`, error);
+      }
+    }
+    
+    this.smartHedgeState.phase = 'SCALED_UP';
+    console.log(`[Smart Hedge] ✅ Scaling complete: ${this.smartHedgeState.scaledPositions.length} positions opened`);
+    console.log(`[Smart Hedge] 🎯 Monitoring for profit target: $${this.smartHedgeState.config.takeProfitTarget}`);
+  }
+  
+  private async closeAllSmartHedgePositions(reason: string): Promise<void> {
+    if (!this.metaApiAccountId) return;
+    
+    const metaApi = this.getMetaApi();
+    const allPositionIds = [
+      this.smartHedgeState.testPosition?.id,
+      ...this.smartHedgeState.scaledPositions
+    ].filter(Boolean) as string[];
+    
+    console.log(`[Smart Hedge] 📤 Closing ${allPositionIds.length} positions - Reason: ${reason}`);
+    
+    for (const posId of allPositionIds) {
+      try {
+        await metaApi.closePosition(this.metaApiAccountId, posId);
+        console.log(`[Smart Hedge] ✅ Closed: ${posId}`);
+      } catch (error) {
+        console.error(`[Smart Hedge] ❌ Failed to close ${posId}:`, error);
+      }
+    }
+  }
+  
+  private async resetSmartHedge(): Promise<void> {
+    this.smartHedgeState.phase = 'IDLE';
+    this.smartHedgeState.testPosition = null;
+    this.smartHedgeState.scaledPositions = [];
+    this.smartHedgeState.profitableDirection = null;
+    this.smartHedgeState.totalProfit = 0;
+    this.smartHedgeState.isActive = false;
+    
+    if (this.smartHedgeMonitorInterval) {
+      clearInterval(this.smartHedgeMonitorInterval);
+      this.smartHedgeMonitorInterval = null;
+    }
+    
+    console.log('[Smart Hedge] 🔄 Reset complete - Ready for next cycle');
   }
 
   private async createJournalEntry(position: any, reason: string): Promise<void> {
