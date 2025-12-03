@@ -597,11 +597,22 @@ export async function registerRoutes(
   // Get live account info from MetaAPI
   app.get("/api/mt5/live-account-info/:metaApiAccountId", async (req, res) => {
     try {
-      if (!hasMetaApiToken()) {
-        return res.status(400).json({ error: "MetaAPI token not configured" });
+      const { metaApiAccountId } = req.params;
+      const userId = (req.query.userId as string) || 'default-user';
+      
+      // Try to get user's active token first
+      let metaApi;
+      const activeToken = await storage.getActiveMetaapiToken(userId);
+      
+      if (activeToken) {
+        const decryptedToken = decrypt(activeToken.token);
+        metaApi = getMetaApiServiceWithToken(decryptedToken);
+      } else if (hasMetaApiToken()) {
+        metaApi = getMetaApiService();
+      } else {
+        return res.status(400).json({ error: "No MetaAPI token available" });
       }
 
-      const { metaApiAccountId } = req.params;
       const cacheKey = `accountInfo:${metaApiAccountId}`;
       
       const response = await metaApiCache.fetchWithCacheResponse(
@@ -609,7 +620,6 @@ export async function registerRoutes(
         'accountInfo',
         'accountInfo',
         async () => {
-          const metaApi = getMetaApiService();
           return metaApi.getAccountInformation(metaApiAccountId);
         }
       );
@@ -647,11 +657,22 @@ export async function registerRoutes(
   // Get open positions from MetaAPI
   app.get("/api/mt5/positions/:metaApiAccountId", async (req, res) => {
     try {
-      if (!hasMetaApiToken()) {
-        return res.status(400).json({ error: "MetaAPI token not configured" });
+      const { metaApiAccountId } = req.params;
+      const userId = (req.query.userId as string) || 'default-user';
+      
+      // Try to get user's active token first
+      let metaApi;
+      const activeToken = await storage.getActiveMetaapiToken(userId);
+      
+      if (activeToken) {
+        const decryptedToken = decrypt(activeToken.token);
+        metaApi = getMetaApiServiceWithToken(decryptedToken);
+      } else if (hasMetaApiToken()) {
+        metaApi = getMetaApiService();
+      } else {
+        return res.status(400).json({ error: "No MetaAPI token available" });
       }
 
-      const { metaApiAccountId } = req.params;
       const cacheKey = `positions:${metaApiAccountId}`;
       
       const response = await metaApiCache.fetchWithCacheResponse(
@@ -659,7 +680,6 @@ export async function registerRoutes(
         'positions',
         'positions',
         async () => {
-          const metaApi = getMetaApiService();
           return metaApi.getOpenPositions(metaApiAccountId);
         }
       );

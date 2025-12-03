@@ -59,7 +59,7 @@ export const mt5Api = {
     request<any>(`/mt5/account-info/${accountId}`),
 
   // Live MetaAPI endpoints
-  getLiveAccountInfo: (metaApiAccountId: string) =>
+  getLiveAccountInfo: (metaApiAccountId: string, userId: string = 'default-user') =>
     request<{
       balance: number;
       equity: number;
@@ -71,9 +71,9 @@ export const mt5Api = {
       server: string;
       platform: string;
       _meta?: ApiMeta;
-    }>(`/mt5/live-account-info/${metaApiAccountId}`),
+    }>(`/mt5/live-account-info/${metaApiAccountId}?userId=${userId}`),
 
-  getPositions: (metaApiAccountId: string) =>
+  getPositions: (metaApiAccountId: string, userId: string = 'default-user') =>
     request<{
       positions: Array<{
         id: string;
@@ -90,7 +90,7 @@ export const mt5Api = {
         openTime: string;
       }>;
       _meta?: ApiMeta;
-    }>(`/mt5/positions/${metaApiAccountId}`),
+    }>(`/mt5/positions/${metaApiAccountId}?userId=${userId}`),
 
   getSymbolPrice: (metaApiAccountId: string, symbol: string) =>
     request<{
