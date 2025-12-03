@@ -1,4 +1,4 @@
-import { getMetaApiService } from './metaapi';
+import { getMetaApiService, type MetaApiService } from './metaapi';
 
 interface HedgePosition {
   positionId: string;
@@ -41,6 +41,7 @@ class HedgedGoldScalper {
   private isRunning = false;
   private monitorInterval: NodeJS.Timeout | null = null;
   private balance = 0;
+  private metaApiService: MetaApiService | null = null;
 
   constructor() {
     this.state = {
@@ -74,6 +75,18 @@ class HedgedGoldScalper {
 
   setBalance(balance: number) {
     this.balance = balance;
+  }
+
+  setMetaApiService(service: MetaApiService) {
+    this.metaApiService = service;
+    console.log('[Hedge Bot] Using injected MetaAPI service with user token');
+  }
+
+  private getMetaApi(): MetaApiService {
+    if (this.metaApiService) {
+      return this.metaApiService;
+    }
+    return getMetaApiService();
   }
 
   updateConfig(newConfig: Partial<HedgeConfig>) {
@@ -154,7 +167,7 @@ class HedgedGoldScalper {
     if (!this.metaApiAccountId || !this.config.enabled) return;
     if (this.state.status !== 'IDLE') return;
 
-    const metaApi = getMetaApiService();
+    const metaApi = this.getMetaApi();
     const lotSize = this.config.lotSize;
 
     console.log('[Hedge Bot] 🔄 ═══════════════════════════════════════════════════');
@@ -263,7 +276,7 @@ class HedgedGoldScalper {
   private async monitorHedgedPositions(): Promise<void> {
     if (!this.metaApiAccountId) return;
 
-    const metaApi = getMetaApiService();
+    const metaApi = this.getMetaApi();
     const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
 
     if (!positions || positions.length === 0) {
@@ -332,12 +345,12 @@ class HedgedGoldScalper {
   private async closeLoserAndScalp(winner: 'BUY' | 'SELL'): Promise<void> {
     if (!this.metaApiAccountId) return;
 
-    const metaApi = getMetaApiService();
+    const metaApi = this.getMetaApi();
     const loser = winner === 'BUY' ? this.state.sellPosition : this.state.buyPosition;
 
     if (loser) {
       try {
-        await metaApi.closeTrade(this.metaApiAccountId, loser.positionId);
+        await metaApi.closePosition(this.metaApiAccountId, loser.positionId);
         console.log(`[Hedge Bot] ❌ Closed loser ${loser.type}: $${loser.profit.toFixed(2)}`);
         this.state.totalProfit += loser.profit;
       } catch (error) {
@@ -360,7 +373,7 @@ class HedgedGoldScalper {
   private async monitorScalpingPosition(): Promise<void> {
     if (!this.metaApiAccountId) return;
 
-    const metaApi = getMetaApiService();
+    const metaApi = this.getMetaApi();
     const winningPosition = this.state.winningLeg === 'BUY' 
       ? this.state.buyPosition 
       : this.state.sellPosition;
@@ -392,7 +405,7 @@ class HedgedGoldScalper {
 
     if (currentProfit >= tpTarget) {
       console.log(`[Hedge Bot] 🎉 TAKE PROFIT HIT! +$${currentProfit.toFixed(2)}`);
-      await metaApi.closeTrade(this.metaApiAccountId, winningPosition.positionId);
+      await metaApi.closePosition(this.metaApiAccountId, winningPosition.positionId);
       this.state.totalProfit += currentProfit;
       this.resetState();
       return;
@@ -400,7 +413,7 @@ class HedgedGoldScalper {
 
     if (currentProfit <= -tpTarget * 0.5) {
       console.log(`[Hedge Bot] 🛡️ Protective stop hit: $${currentProfit.toFixed(2)}`);
-      await metaApi.closeTrade(this.metaApiAccountId, winningPosition.positionId);
+      await metaApi.closePosition(this.metaApiAccountId, winningPosition.positionId);
       this.state.totalProfit += currentProfit;
       this.resetState();
     }
@@ -416,11 +429,11 @@ class HedgedGoldScalper {
   private async closeAllPositions(): Promise<void> {
     if (!this.metaApiAccountId) return;
 
-    const metaApi = getMetaApiService();
+    const metaApi = this.getMetaApi();
 
     if (this.state.buyPosition) {
       try {
-        await metaApi.closeTrade(this.metaApiAccountId, this.state.buyPosition.positionId);
+        await metaApi.closePosition(this.metaApiAccountId, this.state.buyPosition.positionId);
         console.log('[Hedge Bot] Closed BUY position');
       } catch (error) {
         console.error('[Hedge Bot] Error closing BUY:', error);
@@ -429,7 +442,7 @@ class HedgedGoldScalper {
 
     if (this.state.sellPosition) {
       try {
-        await metaApi.closeTrade(this.metaApiAccountId, this.state.sellPosition.positionId);
+        await metaApi.closePosition(this.metaApiAccountId, this.state.sellPosition.positionId);
         console.log('[Hedge Bot] Closed SELL position');
       } catch (error) {
         console.error('[Hedge Bot] Error closing SELL:', error);

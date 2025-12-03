@@ -1,5 +1,5 @@
 import { patternRecognitionService, type Candle, type IndicatorConfluence, type MarketRegime } from './patternRecognition';
-import { getMetaApiService, hasMetaApiToken } from './metaapi';
+import { getMetaApiService, getMetaApiServiceWithToken, hasMetaApiToken, type MetaApiService } from './metaapi';
 import { storage } from '../storage';
 import { smartTradingEngine, type TradeOpportunity, type PositionTracker, type SmartTradeConfig } from './smartTradingEngine';
 import { journalAnalysis } from './journalAnalysis';
@@ -106,6 +106,7 @@ class AISignalScanner {
   private activePositions: Map<string, PositionTracker> = new Map();
   private xauusdScalpingMode: boolean = false; // XAUUSD-only scalping mode
   private recoveryStates: Map<string, RecoveryState> = new Map(); // Safe Mode Recovery tracking
+  private metaApiService: MetaApiService | null = null; // User-injected MetaAPI service
   private smartConfig: Partial<SmartTradeConfig> = {
     maxPositionsPerSymbol: 999999, // UNLIMITED positions per symbol
     maxTotalPositions: 999999, // UNLIMITED total positions
@@ -130,6 +131,19 @@ class AISignalScanner {
   setMetaApiAccountId(accountId: string) {
     this.metaApiAccountId = accountId;
     console.log('[AI Scanner] MetaAPI account set:', accountId);
+  }
+
+  setMetaApiService(service: MetaApiService) {
+    this.metaApiService = service;
+    goldExpertAdvisor.setMetaApiService(service);
+    console.log('[AI Scanner] Using injected MetaAPI service with user token');
+  }
+
+  private getMetaApi(): MetaApiService {
+    if (this.metaApiService) {
+      return this.metaApiService;
+    }
+    return getMetaApiService();
   }
 
   setDbAccountId(accountId: string) {
@@ -250,7 +264,7 @@ class AISignalScanner {
     if (!this.metaApiAccountId) return;
 
     try {
-      const metaApi = getMetaApiService();
+      const metaApi = this.getMetaApi();
       const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
 
       // UPDATE IN PLACE: Preserve tick-derived peaks by not clearing the map
@@ -968,7 +982,7 @@ class AISignalScanner {
       // Standard single trade execution
       console.log('[Gold EA] 🚀 Executing professional gold trade...');
       
-      const metaApi = getMetaApiService();
+      const metaApi = this.getMetaApi();
       
       // Use Gold EA calculated lot size and levels
       const result = await metaApi.executeTrade(
@@ -1047,7 +1061,7 @@ class AISignalScanner {
         return result;
       }
 
-      const metaApi = getMetaApiService();
+      const metaApi = this.getMetaApi();
       const candles = await metaApi.getCandles(this.metaApiAccountId, symbol, '1m', undefined, 100);
       
       if (!candles || candles.length < 50) {
@@ -1566,7 +1580,7 @@ class AISignalScanner {
       console.log('[AI Scanner] 🚀 Executing trade:', signal.symbol, signal.action, 
         this.xauusdScalpingMode ? '(GOLD MODE - 95% conf)' : '');
       
-      const metaApi = getMetaApiService();
+      const metaApi = this.getMetaApi();
       
       const isGold = signal.symbol.includes('XAU');
       const isSilver = signal.symbol.includes('XAG');
@@ -1680,7 +1694,7 @@ class AISignalScanner {
     if (!this.metaApiAccountId) return;
 
     try {
-      const metaApi = getMetaApiService();
+      const metaApi = this.getMetaApi();
       const positions = await metaApi.getOpenPositions(this.metaApiAccountId);
 
       if (!positions || positions.length === 0) return;
@@ -1917,7 +1931,7 @@ class AISignalScanner {
     
     // Execute instant closures
     if (positionsToClose.length > 0) {
-      const metaApi = getMetaApiService();
+      const metaApi = this.getMetaApi();
       for (const pos of positionsToClose) {
         try {
           console.log(`[TICK CLOSE] ${pos.reason}`);

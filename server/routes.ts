@@ -1471,9 +1471,31 @@ export async function registerRoutes(
           aiSignalScanner.setDbAccountId(resolvedDbAccountId);
         }
         
-        // Get account balance for position sizing
+        // Inject user's MetaAPI service with their active token
         try {
-          const metaApi = getMetaApiService();
+          const activeToken = await storage.getActiveMetaapiToken('default-user');
+          if (activeToken) {
+            const decryptedToken = decrypt(activeToken.token);
+            const metaApiService = getMetaApiServiceWithToken(decryptedToken);
+            aiSignalScanner.setMetaApiService(metaApiService);
+            hedgedGoldScalper.setMetaApiService(metaApiService);
+            console.log(`[AI Scanner] Injected user MetaAPI service: ${activeToken.label}`);
+          } else {
+            console.log('[AI Scanner] No active user token found, using environment token');
+          }
+        } catch (e) {
+          console.log('[AI Scanner] Error getting user token, falling back to env token:', e);
+        }
+        
+        // Get account balance for position sizing using the correct service
+        try {
+          const activeToken = await storage.getActiveMetaapiToken('default-user');
+          let metaApi;
+          if (activeToken) {
+            metaApi = getMetaApiServiceWithToken(decrypt(activeToken.token));
+          } else {
+            metaApi = getMetaApiService();
+          }
           const accountInfo = await metaApi.getAccountInformation(metaApiAccountId);
           if (accountInfo?.balance) {
             aiSignalScanner.setAccountBalance(accountInfo.balance);
@@ -2409,9 +2431,31 @@ export async function registerRoutes(
         aiSignalScanner.setMetaApiAccountId(connectedAccount.metaApiAccountId);
         aiSignalScanner.setDbAccountId(connectedAccount.id);
         
-        // Get account balance for position sizing
+        // Inject user's MetaAPI service with their active token
         try {
-          const metaApi = getMetaApiService();
+          const activeToken = await storage.getActiveMetaapiToken('default-user');
+          if (activeToken) {
+            const decryptedToken = decrypt(activeToken.token);
+            const metaApiService = getMetaApiServiceWithToken(decryptedToken);
+            aiSignalScanner.setMetaApiService(metaApiService);
+            hedgedGoldScalper.setMetaApiService(metaApiService);
+            console.log(`[AUTO-START] Injected user MetaAPI service: ${activeToken.label}`);
+          } else {
+            console.log('[AUTO-START] No active user token found, using environment token');
+          }
+        } catch (e) {
+          console.log('[AUTO-START] Error getting user token, falling back to env token:', e);
+        }
+        
+        // Get account balance for position sizing using correct service
+        try {
+          const activeToken = await storage.getActiveMetaapiToken('default-user');
+          let metaApi;
+          if (activeToken) {
+            metaApi = getMetaApiServiceWithToken(decrypt(activeToken.token));
+          } else {
+            metaApi = getMetaApiService();
+          }
           const accountInfo = await metaApi.getAccountInformation(connectedAccount.metaApiAccountId);
           if (accountInfo?.balance) {
             aiSignalScanner.setAccountBalance(accountInfo.balance);

@@ -1,5 +1,5 @@
 import { patternRecognitionService, type Candle, type IndicatorConfluence, type MarketRegime, type DetectedPattern } from './patternRecognition';
-import { getMetaApiService, hasMetaApiToken, type CandleData } from './metaapi';
+import { getMetaApiService, hasMetaApiToken, type CandleData, type MetaApiService } from './metaapi';
 
 // Helper to convert MetaAPI candles to pattern recognition format
 function convertCandles(candles: CandleData[]): Candle[] {
@@ -173,6 +173,7 @@ class GoldExpertAdvisor {
   private keyLevels: KeyLevel[] = [];
   private orderBlocks: OrderBlock[] = [];
   private lastSignal: GoldSignal | null = null;
+  private metaApiService: MetaApiService | null = null; // User-injected MetaAPI service
   
   // Advanced AI Intelligence Properties
   private tradeMemory: TradeMemory[] = [];
@@ -277,6 +278,18 @@ class GoldExpertAdvisor {
     this.balance = balance;
   }
 
+  setMetaApiService(service: MetaApiService) {
+    this.metaApiService = service;
+    console.log('[Gold EA] Using injected MetaAPI service with user token');
+  }
+
+  private getMetaApi(): MetaApiService {
+    if (this.metaApiService) {
+      return this.metaApiService;
+    }
+    return getMetaApiService();
+  }
+
   updateConfig(newConfig: Partial<typeof this.config>) {
     this.config = { ...this.config, ...newConfig };
     console.log('[Gold EA] Configuration updated:', this.config);
@@ -347,7 +360,7 @@ class GoldExpertAdvisor {
     
     console.log(`[Gold EA] 💎 Executing BULK ENTRY: ${bulk.positionsPerBulk}x ${bulkLotSize} lots`);
     
-    const metaApi = getMetaApiService();
+    const metaApi = this.getMetaApi();
     
     for (let i = 0; i < bulk.positionsPerBulk; i++) {
       try {
@@ -406,7 +419,7 @@ class GoldExpertAdvisor {
     console.log(`[Gold EA] 💰 Reason: ${reason}`);
     console.log(`[Gold EA] 💰 ═══════════════════════════════════════════════════`);
     
-    const metaApi = getMetaApiService();
+    const metaApi = this.getMetaApi();
     let closedCount = 0;
     let totalProfit = 0;
     
@@ -585,7 +598,7 @@ class GoldExpertAdvisor {
       return this.getDefaultAlignment();
     }
 
-    const metaApi = getMetaApiService();
+    const metaApi = this.getMetaApi();
     const alignment: TimeframeAlignment = {
       m1Trend: 'NEUTRAL',
       m5Trend: 'NEUTRAL',
