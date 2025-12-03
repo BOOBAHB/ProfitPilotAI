@@ -515,6 +515,30 @@ class AISignalScanner {
     const count = this.smartHedgeState.config.scalePositionCount;
     const lotSize = this.smartHedgeState.config.scaleLotSize;
     
+    // CHECK FOR A-GRADE SIGNAL CONFIRMATION
+    const goldSignal = await goldExpertAdvisor.analyzeGold();
+    if (goldSignal) {
+      const signalDirection = goldSignal.action;
+      const isAGrade = goldSignal.confidence >= 0.85; // A grade = 85%+ confidence
+      
+      console.log(`[Smart Hedge] 🔍 Gold EA Signal: ${signalDirection} (Conf: ${(goldSignal.confidence * 100).toFixed(0)}%)`);
+      
+      // Only scale if A-grade signal matches winning direction
+      if (!isAGrade) {
+        console.log(`[Smart Hedge] ⛔ BLOCKED: Signal confidence ${(goldSignal.confidence * 100).toFixed(0)}% < 85% (A-Grade required)`);
+        console.log(`[Smart Hedge] 🔄 Waiting for A-Grade signal...`);
+        return;
+      }
+      
+      if (signalDirection !== direction) {
+        console.log(`[Smart Hedge] ⛔ BLOCKED: A-Grade signal is ${signalDirection} but winner is ${direction}`);
+        console.log(`[Smart Hedge] 🔄 Signal mismatch - not scaling`);
+        return;
+      }
+      
+      console.log(`[Smart Hedge] ✅ A-GRADE SIGNAL CONFIRMED: ${direction}`);
+    }
+    
     // Get entry price from winning position
     const winningPosition = direction === 'BUY' 
       ? this.smartHedgeState.buyPosition 
@@ -537,7 +561,7 @@ class AISignalScanner {
     }
     
     console.log(`[Smart Hedge] 🚀 ═══════════════════════════════════════════════════`);
-    console.log(`[Smart Hedge] 🚀 SCALING UP: ${count}x ${direction} @ ${lotSize} lots each`);
+    console.log(`[Smart Hedge] 🚀 A-GRADE SCALING: ${count}x ${direction} @ ${lotSize} lots each`);
     console.log(`[Smart Hedge] 🛡️ TIGHT SL: $${stopLoss.toFixed(2)} | TP: $${takeProfit.toFixed(2)}`);
     console.log(`[Smart Hedge] 🚀 ═══════════════════════════════════════════════════`);
     
